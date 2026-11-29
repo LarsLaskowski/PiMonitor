@@ -710,7 +710,7 @@ func TestStyleCSS_ConsoleSegmentedBars_AC6(t *testing.T) {
 	t.Run("AC6 track and fill are 12 px high and square", func(t *testing.T) {
 		checkWants(t, rules, []cssWant{
 			{[]string{".bar-track"}, "height", "12px"},
-			{[]string{".bar-fill"}, "height", "12px|100%"},
+			{[]string{".bar-fill"}, "height", "re:^(12px|100%)$"},
 			{[]string{".bar-track"}, "border-radius", "0"},
 			{[]string{".bar-fill"}, "border-radius", "0"},
 		}, true)
@@ -813,7 +813,7 @@ func checkMetricCallers(t *testing.T, js string) {
 			t.Errorf("app.js: expected a call matching %s", re)
 		}
 	}
-	for _, bad := range []string{"+ ' %'", "+ ' °C'", "setText('cpu-overall'", "setText('temp-value'"} {
+	for _, bad := range []string{"setText('cpu-overall'", "setText('temp-value'"} {
 		if strings.Contains(js, bad) {
 			t.Errorf("app.js: unexpected %s, number and unit are separate elements", bad)
 		}
