@@ -22,6 +22,8 @@ or the filesystem.
 Usage, from the repository root, after *Test with coverage* from `.squad/stack.md`:
     python3 .squad/tools/coverage-check.py
 
+An untracked production file is refused too: the gate cannot see its lines (stage it with `git add -A` first).
+
 Exit code 0 when both values reach their threshold, 1 otherwise; an overall value measured over zero lines
 fails too, since it would meet any threshold without checking anything. When the diff contains neither production
 nor test code, the overall value is only reported: such a change cannot make coverage worse, so a gap that
@@ -311,15 +313,14 @@ def new_code_coverage(hits, conditions=None):
     return (covered / coverable * 100 if coverable else 100.0), *totals
 
 
-def warn_untracked():
-    """Name the untracked production files: neither `git diff` nor `git ls-files` sees them, so the gate
-    would silently leave them out of both values and could fail at a false low percentage."""
+def refuse_untracked():
+    """Refuse to run while a production file is untracked: neither `git diff` nor `git ls-files` sees it, so its
+    lines would be left out of both values and the gate could pass on code it never measured
+    (DockerUpdateGuard#595)."""
     untracked = production_files("--others", "--exclude-standard")
     if untracked:
-        print("WARNING: untracked production files ignored by this gate (stage them with `git add` first):")
-        for path in sorted(untracked):
-            print(f"  {path}")
-        print()
+        sys.exit("untracked production files, which this gate cannot measure: "
+                 + ", ".join(sorted(untracked)) + " - stage them with `git add -A` and run the gate again")
 
 
 def main():
@@ -328,7 +329,7 @@ def main():
     overall_threshold = float(getattr(settings, "COVERAGE_OVERALL_THRESHOLD", threshold))
 
     os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-    warn_untracked()
+    refuse_untracked()
     refuse_stale_reports()
     hits = merged_hits()
     overall, total_hit, total = overall_coverage(hits)

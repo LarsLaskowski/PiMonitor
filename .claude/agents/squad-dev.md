@@ -45,9 +45,8 @@ The orchestrator tells you which **mode** to run:
    Lead instead of into the code.
 2. Stage every new file you created with `git add <file>` before you hand back, in every launch (skeleton,
    implementation, documentation or fix round): staging is yours, not the orchestrator's, since the *Coverage
-   gate* only counts files Git tracks; where the permission check denies `git add`, the report lists the new files
-   as untracked and the orchestrator stages them with the step's commit. A file the plan deletes is removed and
-   staged as *Git and GitHub* in `.squad/team.md` says. Run *Build*, *Test with coverage* and the *Coverage gate*
+   gate* only counts files Git tracks. A file the plan deletes is removed and staged, and a denied `git add` is
+   reported, as *Git and GitHub* in `.squad/team.md` says. Run *Build*, *Test with coverage* and the *Coverage gate*
    from `stack.md`, and, when the change touches an input the container image's build is sensitive to, the *Image
    build check* (*Criteria verified only in CI* in `.squad/routing.md`); report their results. Uncovered changed
    lines go to the Tester, or you make them testable (hard-to-test code is a design signal — seams, injected

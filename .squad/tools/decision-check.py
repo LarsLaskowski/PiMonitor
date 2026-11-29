@@ -19,7 +19,11 @@ Checks, run from anywhere inside the repository (it takes no arguments):
   `Area:` field, or no record at all, fails as well;
 - a record is *released* once the commit that added it is contained in a release tag (`v*`). A released
   record is never deleted and never changed except for its status becoming `Superseded by NNNN`; an
-  unreleased record is never `Superseded` (it is edited in place or deleted instead).
+  unreleased record is never `Superseded` (it is edited in place or deleted instead). The one exception is a
+  wording-only edit the Product Manager approved (an internal name taken out, Vandox#495): every commit since the
+  release that changed the record carries a `Wording-only edit: <reason>` line (after a squash merge the one commit on
+  `main`, whose message is the pull request's description) and no line was added or removed (empty lines stay empty);
+  it is reported as a warning with its reasons instead of an error.
 
 `docs/decisions/process.md` holds the squad's process decisions; the template overwrites it on every refresh, so it
 is no record and is not checked: it needs no number, status or index row, and a link to it is no link to a record.
@@ -75,6 +79,9 @@ AREA_INDEX_BLOCK = re.compile(r"<!-- project:begin area-index -->(.*?)<!-- proje
 ASSIGNMENT_SECTION = re.compile(r"^## Area assignment[ \t]*\n((?:(?!^## ).)*)", re.MULTILINE | re.DOTALL)
 AREA_LINK = re.compile(r"^\[([^\]]+)\]\(([^)]+\.md)\)$")
 SUPERSEDED_BY = re.compile(r"^Superseded by (\d{4})$")
+WORDING_TRAILER = "Wording-only edit"
+# The line of a wording-only edit, also as a list item of a pull request description (#496).
+WORDING_LINE = re.compile(rf"^(?:[-*+][ \t]++)?{WORDING_TRAILER}:[ \t]*(\S.*?)[ \t]*$", re.MULTILINE)
 NUMBER = re.compile(r"\b(\d{4})\b")
 INDEX_BLOCK = re.compile(r"<!-- project:begin index -->(.*?)<!-- project:end index -->", re.DOTALL)
 INDEX_NUMBER = re.compile(r"^\d{4}$")
@@ -321,14 +328,38 @@ def find_released(root, records, errors):
     return released
 
 
-def check_released_record(root, record, tag, errors):
+def same_lines(old, new):
+    """The two texts differ only inside lines: as many lines, and every empty line still empty."""
+    old_lines, new_lines = old.split("\n"), new.split("\n")
+    return len(old_lines) == len(new_lines) and all(
+        (a.strip() == "") == (b.strip() == "") for a, b in zip(old_lines, new_lines, strict=True))
+
+
+def wording_reasons(root, record, tag):
+    """The reasons of a wording-only edit since `tag`: the `Wording-only edit:` line of every commit's message that changed
+    the record, or None when one of them has none (or the file was not committed since)."""
+    log = git(root, "log", "--format=%x1e%B", f"{tag}..HEAD", "--", record["rel"])
+    commits = [WORDING_LINE.findall(message) for message in (log or "").split("\x1e")[1:]]
+    if not commits or any(not reasons for reasons in commits):
+        return None
+    return sorted({reason.strip() for reasons in commits for reason in reasons})
+
+
+def check_released_record(root, record, tag, errors, warnings=None):
     old = git(root, "show", f"{tag}:{record['rel']}")
     if old is None:
         return
     old = old.replace("\r\n", "\n").lstrip("\ufeff")
-    if without_status(old) != without_status(record["text"]):
+    old_text, new_text = without_status(old), without_status(record["text"])
+    reasons = wording_reasons(root, record, tag) if old_text != new_text and same_lines(old_text, new_text) else None
+    if reasons and warnings is not None:
+        warnings.append(f"{record['rel']}: released in {tag} and edited as wording only "
+                        f"({WORDING_TRAILER}: {'; '.join(reasons)}) - the Product Manager approved it")
+    elif old_text != new_text:
         errors.append(f"{record['rel']}: released in {tag} and changed since - only its status may change "
-                      f"(supersede it with a new record instead)")
+                      f"(supersede it with a new record instead, or, for a wording-only edit the Product Manager "
+                      f"approved, keep every line and give each commit and the pull request's description a "
+                      f"'{WORDING_TRAILER}: <reason>' line)")
     old_status = STATUS_LINE.search(old)
     if old_status and old_status.group(1).strip() != record["status"] \
             and not SUPERSEDED_BY.match(record["status"]):
@@ -387,7 +418,7 @@ def check_freeze(root, records, errors, warnings, tags_fetched=False):
         return None
     released = find_released(root, records, errors)
     for number, tag in released.items():
-        check_released_record(root, records[number], tag, errors)
+        check_released_record(root, records[number], tag, errors, warnings)
     check_deleted(root, tags, records, errors)
     return set(released)
 

@@ -522,10 +522,13 @@ def check_project_size(warnings, new_only=False, counts=None):
 
 def doubles_text(text):
     """The *Test doubles* sections of a Markdown text, each to the next heading of its level or a higher one (a
-    repository with several profiles has one per profile), or None without one."""
-    lines, level = [], None
+    repository with several profiles has one per profile), or None without one; a `#` line inside a fenced code block
+    is no heading (#474)."""
+    lines, level, fenced = [], None, False
     for line in text.split("\n"):
-        heading = HEADING.match(line)
+        if line.lstrip().startswith(("```", "~~~")):
+            fenced = not fenced
+        heading = None if fenced else HEADING.match(line)
         if heading and (level is None or len(heading.group(1)) <= level):
             level = len(heading.group(1)) if heading.group(2).strip().startswith(TEST_DOUBLES) else None
         if level is not None:

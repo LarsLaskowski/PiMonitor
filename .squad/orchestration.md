@@ -67,7 +67,8 @@ No lesson: a SonarQube rule the local analyzers do not report (the Code Officer 
 same change), a stop hook's demand for a commit (*The stop hook*), and a size or form warning of `.squad/project.md`
 or of *Test doubles* in `docs/UNIT_TESTS.md` (fixed in the run: `routing.md`, *Scope of a product PR*).
 
-One run's lessons go into at most one issue per label; the labels are created when missing. Before "no lessons",
+One run's lessons go into at most one issue per label; the labels are created when missing. When creating an issue
+with its labels fails, create it without them and add the labels in a second call. Before "no lessons",
 the orchestrator checks its log for these **candidates**; each is a lesson unless it says nothing about the squad's
 rules, agents or tools (a Lead `decide` that settled a product question):
 
@@ -85,6 +86,8 @@ lessons`; `squad-log.py --summary` exits 5 without it and lists the candidates t
 Every member is launched with the model and effort of its agent file, except: every `squad-tester` launch of a run
 whose `plan.md` names tier `security` gets `model: opus` (effort unchanged), passed explicitly from the first launch
 on. `squad-next.py` prints the model of every launch, and `squad-log.py` warns when a launch ran on another one.
+At intake `squad-next.py` warns when the orchestrating session itself runs on a model priced above Sonnet: switch the
+model before the first launch, or state in `log.md` why the run continues on it.
 
 ## Continuing a member
 
@@ -94,7 +97,8 @@ agent id, or the Agent tool's resume) with the findings and the new head SHA; so
 the first launch of any other mode and a launch after a session restart (the agent id is gone) or after one that
 ended on an API error; so is, with a short hand-over (the plan or task group, what the earlier rounds settled, the
 open findings and the head SHA), the next launch of an agent continued five times or from 250,000 reported tokens
-on, run on another model than *Launch model* names, or already continued in another mode. `squad-next.py` names for
+on, run on another model than *Launch model* names, or already continued in another mode; pass on the
+`Hand-over text:` that `squad-next.py` prints for it rather than continue past the cap. `squad-next.py` names for
 every launch the agent it continues, or why it is fresh; keep the agent id of every fresh launch, since that agent is
 not always the member's last one. What a continued member may do: `team.md` (*Shared rules*).
 

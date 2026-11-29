@@ -24,7 +24,9 @@ BASE_REF (`.squad/tools/squad_settings.py`, default origin/main; working tree in
    else that still holds) or fix.
 
 The values in `FIGURE_TRIVIAL` (`squad_settings.py`; by default the single digits, 10 and 100, which prose uses for
-list items, steps and counts) are not searched.
+list items, steps and counts) are not searched, and the names in `FIGURE_NAMES` (`squad_settings.py`, default none: a
+product or game name with a number, such as `Anno 117`) are taken out of a documentation line before it is searched,
+so the number of a name states no figure (Censio#252).
 
 The script takes no options, so nothing user-supplied reaches git, the shell or the filesystem.
 
@@ -45,6 +47,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from analyzer_common import merge_base, settings  # noqa: E402  (shared helpers next to this script)
 
 TRIVIAL = {str(value) for value in getattr(settings, "FIGURE_TRIVIAL", [*range(10), 10, 100])}
+# Names with a number (`Anno 117`): their number is part of the name, never a figure the documentation states.
+NAMES = [re.compile(rf"(?<!\w){re.escape(name)}(?!\w)") for name in getattr(settings, "FIGURE_NAMES", [])]
 SOURCE_EXCLUDES = list(getattr(settings, "FIGURE_EXCLUDES", ["*.lock", "package-lock.json", "npm-shrinkwrap.json",
                                                              "pnpm-lock.yaml", "go.sum", "packages.lock.json", "*.svg"]))
 TEST_PATHSPECS = list(getattr(settings, "COVERAGE_TEST_PATHSPECS", getattr(settings, "COVERAGE_EXCLUDES", [])))
@@ -271,6 +275,8 @@ def read_document(path):
 
 def matches(line, numbers, strings):
     """The old values a documentation line states: numbers (with or without thousands separators) and constants."""
+    for name in NAMES:
+        line = name.sub(" ", line)
     found = [token.replace(",", "") for token in DOCUMENT_NUMBER.findall(DATE.sub(" ", line))]
     hits = [value for value in dict.fromkeys(found) if value in numbers]
     return hits + [value for value, pattern in strings if value in line and pattern.search(line)]

@@ -156,7 +156,8 @@ create the follow-up issues the Lead decides on.
     body, the plan or a decision record says the change breaks existing users); a PR the session already has for the
     branch (`list_pull_requests` with `head: "<owner>:<branch>"`) gets its title, body and that label updated instead
     (`update_pull_request`, `draft: true`). The body describes the bug, the fix and the reproducing test (or that the
-    fix is not verifiable without a real external system), `Closes #<number>` under Issues and the decision records,
+    fix is not verifiable without a real external system), `Closes #<number>` under Issues and the decision records (with every `Wording-only edit:` line
+    of a commit, `docs/decisions/README.md`),
     the matrix as *Test Plan*; Next Steps lists **only linked GitHub issues** (create them now, the verification
     issues included) or "None".
 11. **After the PR.** Subscribe to the PR's activity at once (`subscribe_pr_activity`; without it, check CI and the
