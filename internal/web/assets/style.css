@@ -37,6 +37,14 @@
   --radius-chip: 8px;
   --card-padding: 8px 18px 18px;
   --gap: 16px;
+  --ok-fill: #16a34a;
+  --spark-line-width: 2;
+  --spark-shape: line;
+  --spark-fill: fade;
+  --spark-dot: ring;
+  --spark-grid: none;
+  --gauge-width: 9;
+  --gauge-cap: round;
 }
 
 /* Dark palette. Applied either by an explicit user choice
@@ -81,6 +89,14 @@
   --radius-chip: 8px;
   --card-padding: 8px 18px 18px;
   --gap: 16px;
+  --ok-fill: #22c55e;
+  --spark-line-width: 2;
+  --spark-shape: line;
+  --spark-fill: fade;
+  --spark-dot: ring;
+  --spark-grid: none;
+  --gauge-width: 9;
+  --gauge-cap: round;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -122,6 +138,162 @@
     --radius-chip: 8px;
     --card-padding: 8px 18px 18px;
     --gap: 16px;
+    --ok-fill: #22c55e;
+    --spark-line-width: 2;
+    --spark-shape: line;
+    --spark-fill: fade;
+    --spark-dot: ring;
+    --spark-grid: none;
+    --gauge-width: 9;
+    --gauge-cap: round;
+  }
+}
+
+/* Console theme (`data-style="console"`): the same three blocks as Clear. Accent, on-accent
+   and the ok fill are literals so the contrast checks can read them. */
+:root[data-style="console"] {
+  --bg: #f4f5f6;
+  --card-bg: #ffffff;
+  --text: #111418;
+  --muted: #5a626e;
+  --border: #d5d9df;
+  --track: #dde0e5;
+  --accent: #111418;
+  --on-accent: #ffffff;
+  --ok: #16a34a;
+  --ok-ink: #15803d;
+  --warn: #d97706;
+  --warn-ink: #92400e;
+  --crit: #dc2626;
+  --crit-ink: #b91c1c;
+  --shadow: 0 0 0 transparent;
+  --accent-system: #111418;
+  --accent-updates: #111418;
+  --accent-uptime: #111418;
+  --accent-cpu: #111418;
+  --accent-load: #111418;
+  --accent-temperature: #111418;
+  --accent-memory: #111418;
+  --accent-disks: #111418;
+  --accent-network: #111418;
+  --accent-openhab: #111418;
+  --chip-tint: 0%;
+  --btn-tint: 0%;
+  --btn-border-tint: 100%;
+  --spark-fill-alpha: 0.07;
+  --dialog-shadow: 0 0 0 transparent;
+  --backdrop: rgba(0, 0, 0, 0.5);
+  --radius-card: 6px;
+  --radius-control: 6px;
+  --radius-button: 6px;
+  --radius-chip: 0;
+  --card-padding: 0 14px 14px;
+  --gap: 12px;
+  --ok-fill: #111418;
+  --spark-line-width: 1.5;
+  --spark-shape: step;
+  --spark-fill: flat;
+  --spark-dot: none;
+  --spark-grid: lines;
+  --gauge-width: 5;
+  --gauge-cap: butt;
+}
+
+:root[data-style="console"][data-theme="dark"] {
+  --bg: #0b0c0e;
+  --card-bg: #121417;
+  --text: #e6e8eb;
+  --muted: #98a0ab;
+  --border: #282c33;
+  --track: #2b2f36;
+  --accent: #e6e8eb;
+  --on-accent: #121417;
+  --ok: #22c55e;
+  --ok-ink: #4ade80;
+  --warn: #f59e0b;
+  --warn-ink: #fbbf24;
+  --crit: #ef4444;
+  --crit-ink: #f87171;
+  --shadow: 0 0 0 transparent;
+  --accent-system: #e6e8eb;
+  --accent-updates: #e6e8eb;
+  --accent-uptime: #e6e8eb;
+  --accent-cpu: #e6e8eb;
+  --accent-load: #e6e8eb;
+  --accent-temperature: #e6e8eb;
+  --accent-memory: #e6e8eb;
+  --accent-disks: #e6e8eb;
+  --accent-network: #e6e8eb;
+  --accent-openhab: #e6e8eb;
+  --chip-tint: 0%;
+  --btn-tint: 0%;
+  --btn-border-tint: 100%;
+  --spark-fill-alpha: 0.09;
+  --dialog-shadow: 0 0 0 transparent;
+  --backdrop: rgba(0, 0, 0, 0.5);
+  --radius-card: 6px;
+  --radius-control: 6px;
+  --radius-button: 6px;
+  --radius-chip: 0;
+  --card-padding: 0 14px 14px;
+  --gap: 12px;
+  --ok-fill: #e6e8eb;
+  --spark-line-width: 1.5;
+  --spark-shape: step;
+  --spark-fill: flat;
+  --spark-dot: none;
+  --spark-grid: lines;
+  --gauge-width: 5;
+  --gauge-cap: butt;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-style="console"]:not([data-theme]) {
+    --bg: #0b0c0e;
+    --card-bg: #121417;
+    --text: #e6e8eb;
+    --muted: #98a0ab;
+    --border: #282c33;
+    --track: #2b2f36;
+    --accent: #e6e8eb;
+    --on-accent: #121417;
+    --ok: #22c55e;
+    --ok-ink: #4ade80;
+    --warn: #f59e0b;
+    --warn-ink: #fbbf24;
+    --crit: #ef4444;
+    --crit-ink: #f87171;
+    --shadow: 0 0 0 transparent;
+    --accent-system: #e6e8eb;
+    --accent-updates: #e6e8eb;
+    --accent-uptime: #e6e8eb;
+    --accent-cpu: #e6e8eb;
+    --accent-load: #e6e8eb;
+    --accent-temperature: #e6e8eb;
+    --accent-memory: #e6e8eb;
+    --accent-disks: #e6e8eb;
+    --accent-network: #e6e8eb;
+    --accent-openhab: #e6e8eb;
+    --chip-tint: 0%;
+    --btn-tint: 0%;
+    --btn-border-tint: 100%;
+    --spark-fill-alpha: 0.09;
+    --dialog-shadow: 0 0 0 transparent;
+    --backdrop: rgba(0, 0, 0, 0.5);
+    --radius-card: 6px;
+    --radius-control: 6px;
+    --radius-button: 6px;
+    --radius-chip: 0;
+    --card-padding: 0 14px 14px;
+    --gap: 12px;
+    --ok-fill: #e6e8eb;
+    --spark-line-width: 1.5;
+    --spark-shape: step;
+    --spark-fill: flat;
+    --spark-dot: none;
+    --spark-grid: lines;
+    --gauge-width: 5;
+    --gauge-cap: butt;
   }
 }
 

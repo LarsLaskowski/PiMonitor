@@ -1,6 +1,33 @@
 // Minimal canvas sparkline renderer. Deliberately hand-rolled instead of
 // vendoring a charting library: the dashboard only needs a handful of
 // small trend lines, not zoom/pan/tooltip interactivity.
+// sparkStyle reads the sparkline drawing properties of the active theme and
+// returns { shape, lineWidth, fill, fillAlpha, dot, grid, cardBg, border }.
+// Skeleton: not implemented.
+function sparkStyle() {
+  return undefined;
+}
+
+// drawSparkGrid draws the baseline and the two dashed grid lines in `color`.
+// Skeleton: not implemented.
+function drawSparkGrid(ctx, width, height, color) {
+}
+
+// traceSparkline adds the path through the points xy ({ x, y }) to ctx, held
+// horizontally to the next x when `stepped`. Skeleton: not implemented.
+function traceSparkline(ctx, xy, stepped) {
+}
+
+// fillSparkline fills the area under the traced line in `color` as `style`
+// (see sparkStyle) says. Skeleton: not implemented.
+function fillSparkline(ctx, xy, height, color, style) {
+}
+
+// drawSparkDot draws the newest-point dot at `last` ({ x, y }) with a ring in
+// `cardBg`. Skeleton: not implemented.
+function drawSparkDot(ctx, last, color, cardBg) {
+}
+
 function drawSparkline(canvas, points, opts) {
   opts = opts || {};
   const color = opts.color || themeColor('--accent');
