@@ -43,3 +43,5 @@ RECORD_MAX_OPTIONS = 8  # the options under *Options considered* of an unrelease
 # for list items, steps and counts), and source files whose values it does not read (lock files, generated files).
 FIGURE_TRIVIAL = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "100"]
 FIGURE_EXCLUDES = ["go.sum", "*.svg"]
+# Names with a number whose number is no figure (a product or game name such as "Anno 117").
+FIGURE_NAMES = []

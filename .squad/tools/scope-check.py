@@ -13,7 +13,8 @@ included; BASE_REF from `.squad/tools/squad_settings.py`, default origin/main):
   inside its `<!-- project:… -->` blocks; `AGENTS.md` and its mirror are neither added nor deleted, and a project
   block they share is the same in both (a pull request from a fork changes neither file at all);
 - no changed Markdown file contains a control character (Unicode categories Cc, Cf, Zl, Zp other than tab
-  and line break) or a carriage return that no line feed follows;
+  and line break) or a carriage return that no line feed follows, and no other changed text file a raw
+  bidirectional character (U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069: SonarQube's S6389, Vandox#491);
 - with `--no-specs` (after squad step 10, and in every review after the PR is open): no working record
   under `specs/` is left in the diff, only `specs/README.md` and `specs/_template/` may change;
 - with `--tier docs`: every changed file is product documentation as the `docs` tier defines it
@@ -77,6 +78,7 @@ DOCS_TIER = ["README.md", "SECURITY.md", ".squad/stack.md", ".squad/project.md",
 DOCS_TIER_DIRS = ["docs/"]
 DOCS_TIER_EXCLUDED = ["docs/decisions/", "docs/areas/"]
 LONE_CR = re.compile(r"\r(?!\n)")
+BIDI = re.compile("[\u200e\u200f\u202a-\u202e\u2066-\u2069]")
 PROJECT_BLOCK = re.compile(r"<!-- project:begin ([\w-]+) -->\n.*?<!-- project:end \1 -->\n?", re.S)
 PATCH_MAX_LINES = getattr(settings, "PATCH_MAX_LINES", 30)
 TEST_DOCUMENT = "docs/UNIT_TESTS.md"
@@ -225,6 +227,15 @@ def control_character_error(path, source):
     return f"{path}: control characters {', '.join(found)} (write them as text escapes)" if found else None
 
 
+def bidi_character_error(path, source):
+    """A raw bidirectional character in a changed text file other than Markdown (which the control-character check
+    covers): SonarQube Cloud reports it (S6389) where no local analyzer does (Vandox#491)."""
+    text = None if path.endswith(".md") else source.after(path)
+    found = sorted({f"U+{ord(ch):04X}" for ch in BIDI.findall(text)}) if text and "\0" not in text else None
+    return (f"{path}: raw bidirectional characters {', '.join(found)} (write them as escapes, e.g. \\u202E)"
+            if found else None)
+
+
 def lone_cr_error(path, source):
     """A carriage return that no line feed follows in a changed Markdown file: Git then stores the file as text with
     CRLF it cannot diff and `git diff --check` reports every line (DockerUpdateGuard#489)."""
@@ -252,7 +263,8 @@ def file_errors(path, source, tier, no_specs, fork=False):
          f"{path}: not product documentation - tier docs allows no such file (raise the tier)"),
     ]
     errors = [message for applies, message in findings if applies]
-    extra = [error for error in (control_character_error(path, source), lone_cr_error(path, source)) if error]
+    extra = [error for error in (control_character_error(path, source), bidi_character_error(path, source),
+                                  lone_cr_error(path, source)) if error]
     return errors + extra
 
 

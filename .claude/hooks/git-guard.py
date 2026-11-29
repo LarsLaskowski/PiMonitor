@@ -119,6 +119,8 @@ SHELLS = {"sh", "bash", "zsh", "dash", "ksh"}
 GIT_INSTEAD = {
     "git rm": "To delete a file the change removes, run `rm <path>`, then `git add <path>`, and name it in your report.",
     "git mv": "To move a file, run `mv <old> <new>`, then `git add <old> <new>`, and name both in your report.",
+    "git stash": "To run a test against the base or another revision, run it in a scratch worktree "
+                 "(`git worktree add --detach <dir> <ref>`) and remove the worktree afterwards.",
 }
 MEMBER_PREFIX = "squad-"
 

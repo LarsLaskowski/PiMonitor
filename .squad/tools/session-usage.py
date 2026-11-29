@@ -37,7 +37,10 @@ Usage, from anywhere:
     python3 .squad/tools/session-usage.py [--session <session id>]
 
 Prints Markdown tables (per model, per subagent type), then the orchestrating session's own share of the weighted
-figure, with a note naming its model when that share is above `ORCHESTRATOR_NOTE` percent. Exit code 0 when a transcript was read,
+figure, with a note naming its model when that share is above `ORCHESTRATOR_NOTE` percent, and what built the
+orchestrator's context: its API turns, its context at the first and the last turn, and the size of its tool results
+per category (`TOOL_CATEGORIES`, in characters; only the counts, never the text).
+Exit code 0 when a transcript was read,
 2 when none was found (not a Claude Code session, or the id is unknown): it then prints "not provided", which the
 wrap-up records as it stands.
 """
@@ -79,6 +82,15 @@ NOT_PROVIDED = "not provided (no Claude Code session transcript found)"
 # From this share of the weighted figure on, the summary names the orchestrating session's model (in percent).
 ORCHESTRATOR_NOTE = 50
 NAME = re.compile(r"[\w.-]{1,64}")
+# The categories of the orchestrator's tool results, in the order printed; a call is put in the first that matches
+# (`tool_category`).
+TOOL_CATEGORIES = ("Rule-file reads", "Work-folder reads", "Gate runs", "gh", "git", "Member hand-backs", "Other")
+RULE_FILE = re.compile(r"\.squad/[\w-]+\.md|\.claude/(?:agents|skills)/|(?:AGENTS|CLAUDE)\.md")
+WORK_FOLDER = re.compile(r"(?:^|[\s/'\"])specs/")
+GATE_TOOL = re.compile(r"(?:gate-stamp|analyzer-check|coverage-check|scope-check|sonar-check|figure-check|config-check|"
+                       r"decision-check|plan-check)\.py")
+MEMBER_TOOLS = frozenset({"Agent", "Task", "SendMessage"})
+CONTEXT_LINE = "Orchestrator context"
 TOTAL = "**Total**"
 JSONL = ".jsonl"
 NONE = "–"
@@ -256,8 +268,9 @@ def content_blocks(record):
 class Rounds:
     """Where the rounds of a subagent's transcript start: at a message to the agent once it has answered, unless that
     message answers the `SubagentHandback` call of the agent's latest tool use (the harness replies to it with a plain
-    message within seconds; PiMonitor#211). Such a message ends the wait and starts no round; a later message, or
-    one that comes after the orchestrator's turn, starts the next one."""
+    message within seconds; PiMonitor#211) or is the completion notification of the launch, at any time
+    (DockerUpdateGuard#595). Such a message ends the wait and starts no round; a later message, or one that comes after
+    the orchestrator's turn, starts the next one."""
 
     def __init__(self):
         self.pending = set()
@@ -272,7 +285,8 @@ class Rounds:
         self.pending -= {block.get("tool_use_id") for block in blocks if block.get("type") == "tool_result"}
         if not is_message_to_agent(record):
             return False
-        waiting, self.pending = bool(self.pending) and self.replied_at_once(record), set()
+        answers = self.replied_at_once(record) or opened_by_notification(record)
+        waiting, self.pending = bool(self.pending) and answers, set()
         return answered and not waiting
 
     def called_tools(self, record, blocks):
@@ -466,13 +480,83 @@ def orchestrator_lines(per_model, own):
     return [""] + lines
 
 
-def report(per_model, agents, own=None):
+def tool_category(name, data):
+    """The `TOOL_CATEGORIES` entry of a tool call by its name and input."""
+    if name in MEMBER_TOOLS:
+        return "Member hand-backs"
+    if name.startswith("mcp__github__"):
+        return "gh"
+    text = " ".join(str(value) for value in data.values()) if isinstance(data, dict) else ""
+    command = data.get("command") if isinstance(data, dict) and name == "Bash" else None
+    checks = ((GATE_TOOL, "Gate runs"), (RULE_FILE, "Rule-file reads"), (WORK_FOLDER, "Work-folder reads"))
+    if isinstance(command, str):
+        head = command.lstrip()
+        for prefix, category in (("gh ", "gh"), ("git ", "git")):
+            if head.startswith(prefix) and not GATE_TOOL.search(head):
+                return category
+    return next((category for pattern, category in checks if pattern.search(text)), "Other")
+
+
+def result_size(block):
+    """The characters of a tool result's content (text blocks only)."""
+    content = block.get("content")
+    if isinstance(content, str):
+        return len(content)
+    if isinstance(content, list):
+        return sum(len(part.get("text")) for part in content
+                   if isinstance(part, dict) and isinstance(part.get("text"), str))
+    return 0
+
+
+def context_profile(path):
+    """{"turns", "start", "end", "results": {category: [calls, characters]}} of the session's own transcript: its API
+    responses (once per message id), the context (the four token kinds) of the first and the last, and its tool
+    results by category."""
+    calls, seen = {}, set()
+    profile = {"turns": 0, "start": 0, "end": 0, "results": {name: [0, 0] for name in TOOL_CATEGORIES}}
+    for record in records(path):
+        for block in content_blocks(record):
+            if block.get("type") == "tool_use" and isinstance(block.get("name"), str):
+                calls[block.get("id")] = tool_category(block["name"], block.get("input"))
+            elif block.get("type") == "tool_result" and block.get("tool_use_id") in calls:
+                entry = profile["results"][calls.pop(block["tool_use_id"])]
+                entry[0] += 1
+                entry[1] += result_size(block)
+        found = response_usage(record)
+        if not found or (found[0] and found[0] in seen):
+            continue
+        seen.add(found[0])
+        context = sum(value for field, _ in TOKEN_FIELDS if isinstance(value := found[2].get(field), int))
+        profile["turns"] += 1
+        profile["start"] = profile["start"] or context
+        profile["end"] = context
+    return profile
+
+
+def context_lines(profile):
+    """The orchestrator's turns, start and end context, and a table of its tool results per category."""
+    if not profile or not profile["turns"]:
+        return []
+    lines = ["", f"{CONTEXT_LINE}: {number(profile['turns'])} turns, {number(profile['start'])} tokens at the first, "
+                 f"{number(profile['end'])} at the last.", "",
+             "| Tool results | Calls | Characters |", "| --- | ---: | ---: |"]
+    for name in TOOL_CATEGORIES:
+        calls, size = profile["results"][name]
+        lines.append(f"| {name} | {number(calls)} | {number(size)} |")
+    calls = sum(entry[0] for entry in profile["results"].values())
+    size = sum(entry[1] for entry in profile["results"].values())
+    lines.append(f"| {TOTAL} | {number(calls)} | {number(size)} |")
+    return lines
+
+
+def report(per_model, agents, own=None, profile=None):
     lines = ["Tokens per model (the session and all its subagents; Claude Code's own background calls are not in "
              "the transcripts, so this is a lower bound):", ""]
     lines += model_table(per_model)
     lines += ["", "Subagents:", ""]
     lines += agent_table(agents) if agents else ["No subagent was launched in this session."]
     lines += orchestrator_lines(per_model, own or {})
+    lines += context_lines(profile)
     lines += ["", WEIGHTED_NOTE]
     return "\n".join(lines)
 
@@ -485,7 +569,7 @@ def main(argv=None):
     if not path:
         print(NOT_PROVIDED)
         return 2
-    print(report(*read_session(path)))
+    print(report(*read_session(path), profile=context_profile(path)))
     return 0
 
 

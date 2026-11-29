@@ -56,8 +56,9 @@ Checks, in the work folder `specs/<folder>/`:
   says so when the log has a row of step 4 or later) its size is a warning only: an approved plan is not reopened for
   its size, also not when a merge of `main` brought a lower limit (`.squad/orchestration.md`, *Merge conflicts*).
 
-An area document that the plan's *Areas* names (`docs/areas/<name>.md`) and whose size plus the words the plan says
-the change adds or removes (`+N words` or `-N words` on the line) passes `AREA_MAX_WORDS` (`squad_settings.py`,
+An area document that the plan's *Areas* names (`docs/areas/<name>.md`) and whose size on the merge base with BASE_REF
+(the current size without one) plus the words the plan says the change adds or removes (`+N words` or `-N words` on
+the line, in total, also once the Dev has written them) passes `AREA_MAX_WORDS` (`squad_settings.py`,
 default 5000), or that is within 500 words of it with no such statement, is a warning: the split is planned now
 (Censio#38). A line of the plan that names `.squad/project.md` and says it gains more than `PROJECT_MAX_GROWTH` words
 (`+N words`; `squad_settings.py`, default 200), or names *Test doubles* of `docs/UNIT_TESTS.md` and says it gains more
@@ -82,7 +83,9 @@ head (the last commit outside `specs/`). A unit criterion's tests are looked up 
 a file that names a test the plan gives, or that carries the criterion id (`docs/UNIT_TESTS.md`, *Criterion ids*)
 and is a file the criterion's row names or one the branch changes against its merge base with BASE_REF (uncommitted
 and untracked files included), makes it `pass`, since the matrix runs on a head the gates of step 7 passed on; an id
-in a test file the branch leaves alone is an earlier change's test and counts for nothing. No such file makes it
+in a test file the branch leaves alone is an earlier change's test and counts for nothing. A test name is read as a
+whole identifier (`…Name` and `Name…` as its end or start); one that more than `MATRIX_MAX_FILES` test files hold names
+no test of its own and lists none of them, `to record` when no other file is found. No such file makes it
 `MISSING` and the exit code 1. A *Verification without tests* line of another kind than the criterion's *Tests per
 criterion* row is printed as a `CONFLICT` row below it, also exit code 1. Every other kind prints the result still
 to fill in (`squad-issue`, step 10).
@@ -124,7 +127,7 @@ AREA_HEADROOM = 500
 # file's line of *Documentation updates* (`.squad/project.md (+N words)`).
 PROJECT_MAX_GROWTH = getattr(settings, "PROJECT_MAX_GROWTH", 200)
 TEST_DOUBLES_MAX_GROWTH = getattr(settings, "TEST_DOUBLES_MAX_GROWTH", 100)
-# (what a line names, how the warning names it, the limit's setting and value), first match per line.
+# (what a line names, how the warning names it, the limit's setting and value).
 GROWTH_LIMITS = (
     (re.compile(r"docs/UNIT_TESTS\.md\b.*?\bTest doubles\b", re.I), "docs/UNIT_TESTS.md (Test doubles)",
      "TEST_DOUBLES_MAX_GROWTH", TEST_DOUBLES_MAX_GROWTH),
@@ -828,16 +831,32 @@ def signed_words(adds):
     return int(adds.group("n").replace(",", "")) * (1 if adds.group("plus") else -1)
 
 
+def base_words(path):
+    """The words of the file on the merge base with BASE_REF (0 when the merge base lacks it), or None without a merge
+    base."""
+    base = git_output("merge-base", BASE_REF, "HEAD").strip()
+    if not base:
+        return None
+    if not git_output("cat-file", "-t", f"{base}:{path}").strip():
+        return 0
+    return len(git_output("show", f"{base}:{path}").split())
+
+
 def area_size_warning(path, adds):
-    """The warning for one area document a line of *Areas* names, or None: its current size plus the words the plan
-    says the change adds passes AREA_MAX_WORDS, or it is within AREA_HEADROOM of it with no such statement."""
+    """The warning for one area document a line of *Areas* names, or None: its size plus the words the plan says the
+    change adds passes AREA_MAX_WORDS, or its current size is within AREA_HEADROOM of it with no such statement. The
+    stated words are added to the size on the merge base, so a document the Dev has written already is not counted
+    with its new words twice (Censio#252); without a merge base, to the current size."""
     if not os.path.isfile(path):
         return None
     current = len(read(path, []).split())
     added = signed_words(adds)
-    if current + (added or 0) <= (AREA_MAX_WORDS if adds else AREA_MAX_WORDS - AREA_HEADROOM):
+    before = base_words(path) if adds else None
+    size = current if before is None else before
+    if size + (added or 0) <= (AREA_MAX_WORDS if adds else AREA_MAX_WORDS - AREA_HEADROOM):
         return None
-    states = f"{current} words now" + (f" and {added} added" if adds else "")
+    states = f"{current} words now" if before is None else f"{before} words on the merge base"
+    states += f" and {added} added" if adds else ""
     return (f"plan.md: {path} has {states} (AREA_MAX_WORDS {AREA_MAX_WORDS}): plan the split into a new area document "
             "now (name and scope for the index, in the spec's Area documents), or state the words the change adds on "
             "the line (`+N words`, or `-N words` when it shrinks)")
@@ -850,9 +869,10 @@ EARLY_PR_LINE = re.compile(r"^\s*(?:[-*]\s*)?Early draft PR:\s*(?:yes|no)\b", re
 def early_pr_unstated(plan):
     """True when the Lead's own text names an early draft PR in prose but no line of its own states `Early draft PR:
     yes` or `: no`: the template's line `Early draft PR: no`, kept unchanged, counts as unset then (#464), since the
-    prose may ask for one. `squad-next.py` asks the Lead for the line; a plan that declines writes `Early draft PR:
-    no — <why>`, which is its own line."""
-    lines = [line for line in strip_comments(plan).splitlines() if line.strip() and line.strip() not in template_lines()]
+    prose may ask for one. The sections of NOTES_HEADING are no prose of the Lead's (#474). `squad-next.py` asks the
+    Lead for the line; a plan that declines writes `Early draft PR: no — <why>`, which is its own line."""
+    lines = [line for line in outside_notes(strip_comments(plan).splitlines())
+             if line.strip() and line.strip() not in template_lines()]
     if any(EARLY_PR_LINE.match(line) for line in lines):
         return False
     return any(EARLY_PR_NAMED.search(line) for line in lines)
@@ -878,24 +898,44 @@ def check_area_sizes(plan, warnings):
         warnings.extend(warning for warning in found if warning)
 
 
-def growth_warning(line):
-    """The warning for a line of the plan that states `.squad/project.md` or the *Test doubles* of
-    `docs/UNIT_TESTS.md` gain more words than their limit (GROWTH_LIMITS), or None."""
+# The end of a path in a line of the plan: a count before the next path states that file's growth (#474); in any case
+# and before any character (`UNIT_TESTS.MD`, `_.squad/project.md_`), so the matched file's own name always ends at one.
+LINE_PATH = re.compile(r"\.md", re.I)
+
+
+def growth_warnings(line):
+    """The warnings for a line of the plan that states `.squad/project.md` or the *Test doubles* of
+    `docs/UNIT_TESTS.md` gain more words than their limit (GROWTH_LIMITS): each file is checked with the count that
+    follows its own name, before the next path on the line, not with the first count of the line (#474); without a
+    count before the next path (a pointer that links an area document, then its count), the first count after it;
+    and without one after it, a count before its name when no other path stands before it (`| +250 words |
+    .squad/project.md | pointer to docs/areas/x.md |`; the count after `docs/areas/storage.md (+300 words), ` is that
+    file's). The file's own name ends at its `.md`, so a count between `docs/UNIT_TESTS.md` and *Test doubles* is its
+    own."""
+    found = []
     for pattern, label, name, limit in GROWTH_LIMITS:
-        if pattern.search(line):
-            added = signed_words(AREA_ADDS.search(line))
-            if added is None or added <= limit:
-                return None
-            return (f"plan.md: {label} (+{added} words) passes {name} {limit}: plan the new entries as pointers that "
-                    "name the files and link the area document or decision record, within the limit "
-                    "(.squad/routing.md, *Scope of a product PR*)")
-    return None
+        match = pattern.search(line)
+        if match is None:
+            continue
+        name_end = LINE_PATH.search(line, match.start())
+        rest = line[name_end.end() if name_end else match.end():]
+        following = LINE_PATH.search(rest)
+        own = AREA_ADDS.search(rest[:following.start()]) if following else None
+        added = signed_words(own or AREA_ADDS.search(rest))
+        before = line[:match.start()]
+        if added is None and LINE_PATH.search(before) is None:
+            added = signed_words(AREA_ADDS.search(before))
+        if added is not None and added > limit:
+            found.append(f"plan.md: {label} (+{added} words) passes {name} {limit}: plan the new entries as pointers "
+                         "that name the files and link the area document or decision record, within the limit "
+                         "(.squad/routing.md, *Scope of a product PR*)")
+    return found
 
 
 def check_project_growth(plan, warnings):
-    """A warning for every line of the plan that `growth_warning` reports."""
-    found = (growth_warning(line) for line in strip_comments(plan).splitlines())
-    warnings.extend(warning for warning in found if warning)
+    """A warning for every line of the plan that `growth_warnings` reports."""
+    for line in strip_comments(plan).splitlines():
+        warnings.extend(growth_warnings(line))
 
 
 def template_lines():
@@ -979,6 +1019,8 @@ def listed_spans(text):
 
 
 # A code span that names a source file (`CatalogDocumentReaderTests.cs`, `internal/x/parse_test.go`), not a test.
+# A test name in more test files than this names no test of its own (`--matrix`, #486).
+MATRIX_MAX_FILES = 3
 SOURCE_FILE = re.compile(r"^[\w./-]*\w\.(?:cs|vb|fs|go|py|ts|tsx|js|jsx|mjs|cjs|java|kt|rs|rb|sh|ps1|swift)$")
 
 
@@ -997,9 +1039,11 @@ def test_names(text):
             names.append(name)
             continue
         name = re.sub(r"\([^()]*\)$", "", name)
-        name = name.replace("\u2026", "").replace("...", "").strip()
+        name = name.replace("...", "\u2026").strip()
         if name and " " not in name:
             name = name.split("/")[0].rsplit(".", 1)[-1]
+        if name.strip("\u2026") == "":
+            continue
         if name and not (spans and " " in name):
             names.append(name)
     return names
@@ -1102,7 +1146,7 @@ def carriers(criterion, verification, sources, changed):
     touches carry the same `AC4` (Censio#137, Censio#140), and the id in a file the branch leaves alone belongs to the
     test of an earlier change."""
     _, _, names, files = verification
-    named = [path for path, text in sources.items() if any(names_test(name, path, text) for name in names)]
+    named, _ = named_carriers(names, sources)
     if named:
         return named
     pattern = re.compile(rf"(?<![A-Za-z0-9]){criterion}(?![0-9])")
@@ -1111,10 +1155,28 @@ def carriers(criterion, verification, sources, changed):
 
 
 def names_test(name, path, text):
-    """True when a test name of a cell names this test file: a file name by its path, a test by the file's text."""
+    """True when a test name of a cell names this test file: a file name by its path, a test by the file's text as a
+    whole identifier, a shortened one (`…QuotesCommas`, `ReaderLoad…`) as the end or the start of one (#486: a part of
+    an identifier matched every file that holds it)."""
     if SOURCE_FILE.match(name):
         return path == name or path.endswith("/" + name.lstrip("./"))
-    return name in text
+    written = name.strip("\u2026")
+    before = r"" if name.startswith("\u2026") else r"(?<![\w])"
+    after = r"" if name.endswith("\u2026") else r"(?![\w])"
+    return re.search(before + re.escape(written) + after, text) is not None
+
+
+def named_carriers(names, sources):
+    """(the test files that hold one of the named tests, the names found in more than MATRIX_MAX_FILES files): a test is
+    declared in one file, so a name that many files hold names no test of its own and lists none of them (#486)."""
+    named, ambiguous = [], []
+    for name in names:
+        found = [path for path, text in sources.items() if names_test(name, path, text)]
+        if len(found) > MATRIX_MAX_FILES and not SOURCE_FILE.match(name):
+            ambiguous.append(name)
+        else:
+            named += [path for path in found if path not in named]
+    return named, ambiguous
 
 
 def manual_owner(check):
@@ -1157,9 +1219,14 @@ def matrix_row(criterion, planned, settled, sources, head, changed=frozenset()):
     if kind != "unit":
         return [criterion, kind, check, RESULTS[kind]], False
     found = carriers(criterion, planned[criterion], sources, changed)
-    result = f"pass on `{head}`: {', '.join(found)}" if found else \
-        f"MISSING: no test file names {', '.join(names)}, and none its row names or the branch changes carries {criterion}"
-    return [criterion, kind, check, result], not found
+    if found:
+        return [criterion, kind, check, f"pass on `{head}`: {', '.join(found)}"], False
+    _, ambiguous = named_carriers(names, sources)
+    if ambiguous:
+        return [criterion, kind, check, f"to record: {', '.join(ambiguous)} is in more than {MATRIX_MAX_FILES} test "
+                                        "files, no test of its own: the result of the named test"], False
+    return [criterion, kind, check, f"MISSING: no test file names {', '.join(names)}, and none its row names or the "
+                                    f"branch changes carries {criterion}"], True
 
 
 def conflict_row(criterion, row, line):

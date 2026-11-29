@@ -48,7 +48,8 @@ with a `{{TODO: …}}` placeholder is refused. *Test (project)* fills its `<NAME
 coverage*, whose report it reads.
 
 The stamp names a commit: it refuses to run while a file outside `specs/` is changed or untracked (commit first; a
-scratch file belongs outside the repository), and it fails when HEAD moves while the gates run.
+scratch file belongs outside the repository), and it fails when HEAD moves to other code while the gates run (a commit
+that touches only `specs/`, a `log.md` row, keeps the stamp: Vandox#505).
 
 `--verify` exits 0 only when the log's last stamp passed, HEAD holds the same code (everything outside `specs/`) as
 the commit it names, the tier it names is still the run's tier, nothing outside `specs/` is uncommitted, and BASE_REF
@@ -583,7 +584,7 @@ def stamp_command(options, root, name, log_path, after_pr, stream=None):
     hits = figure_hits(root, stream) if figure else None
     if context.get("project"):
         project_warnings(root, stream)
-    if head(root) != sha:
+    if head(root) != sha and not same_code(root, sha):
         results.append(("HEAD", f"moved to {head(root)} while the gates ran"))
     verdict = "PASS" if all(status == PASSED for _, status in results) else "FAIL"
     row = squad_log().append_row(log_path, AFTER_PR_STEP if after_pr else STAMP_STEP, ORCHESTRATOR,

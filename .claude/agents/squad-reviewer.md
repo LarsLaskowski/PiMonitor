@@ -119,6 +119,8 @@ repository names this thing, and is that statement still true?**
   pass? Check the rules listed there as easy to get wrong by hand.
 - **Code style**: the conventions in *Writing code* (`stack.md`) and the
   code style section of `AGENTS.md`.
+- **Duplication**: the same block of five or more lines added in several files is blocking unless it has one shared
+  home; SonarQube's duplication condition on new code fails the pull request, and no local gate measures it.
 - **Error handling**: are failures from external systems (network, file system, parsers, child processes) handled
   rather than allowed to kill a long-running loop or silently produce wrong data? A fabricated or defaulted value
   stored or shown as if it were real is a finding.

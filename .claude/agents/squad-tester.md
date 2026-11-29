@@ -66,7 +66,9 @@ Mode `coverage` (after the Dev's implementation):
    uncovered, (b) for a resource bound the plan names (memory, size, time ratio), or (c) for a test a reviewer
    asked for (for example after a surviving mutation). For a test asked for against a named mutation, apply that
    mutation once in a scratch `git worktree` (`.squad/team.md`, *Git and GitHub*), confirm the new test fails there
-   and passes without it, report both runs, and remove the worktree. Guards, pins of existing behavior and
+   and passes without it, report both runs, and remove the worktree. In a run whose tests-first step was skipped
+   (tiers `trivial` and `tests`), a new test of changed behavior is checked the same way against the base ref: it
+   fails there and passes on the head (`git stash` is denied). Guards, pins of existing behavior and
    determinism tests beyond that are not written: every test is kept green in every later round. A test that only
    executes lines without asserting behavior does not count. Report lines you believe no unit test can cover, with
    the reason, for the Lead; a whole file (a script without a test runner, a generated file) belongs in the plan's
@@ -82,10 +84,14 @@ Rules:
 - Follow `docs/UNIT_TESTS.md` and *Writing tests* in `stack.md` (framework, test doubles, naming, one
   assertion message per assertion where the framework supports it). Write tests the analyzers accept from
   the start (the Code Officer hands test-design findings back to you) and run the *Analyzer gate* and *Format*
-  (`.squad/team.md`) before handing over.
+  (`.squad/team.md`) before handing over. A finding the *Analyzer gate* reports in a test file you wrote is yours to
+  fix in mode `coverage`, without a structural change, and you run the gate on it again; findings in any other file
+  stay the Code Officer's.
 - A test asserts what the plan requires: where the plan fixes a format or an error text, compare the exact
   text instead of forbidding substrings, and make sure the test's own names and paths can neither satisfy
   nor defeat the check (the stack's *Writing tests* section names the pitfalls).
+- Write control and bidirectional characters in test data as escapes (`\u202E`), never as the raw character:
+  `scope-check.py` fails on a raw one.
 - **Runtime budget:** no single test takes more than 10 s under the *Test* command of `stack.md`, and a
   package stays well under half of the CI timeout; size stress tests with the smallest input that still
   detects the failure, and measure before handing over.

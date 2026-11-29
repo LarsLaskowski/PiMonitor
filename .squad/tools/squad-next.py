@@ -12,10 +12,12 @@ for it, and prints the next step of `.squad/routing.md` (*Pipeline*) for the run
   agent, the Lead's mode `plan` after mode `spec` continues its spec agent, the next task group continues the member's
   last agent of the same mode, named by the step cell of its fresh launch — and the first launch of another mode, an
   agent continued five times or from 250,000 tokens on, or one that ran on another model than *Launch model* names is a
-  fresh launch (the cap and the model: with a short hand-over); what to hand over, with the exact verdict line of the
-  Reviewer, the Devil's Advocate, Security and the Lead in mode `decide` to quote in the prompt, so the member does
-  not depend on its agent file being current; and the `squad-log.py` command that logs it;
-- **the orchestrator's own step**: the row to log (a skipped challenge with the reason `plan-check.py` prints, the
+  fresh launch (the cap and the model: with a short hand-over, printed ready to pass on); what to hand over, with the
+  exact verdict line of the Reviewer, the Devil's Advocate, Security and the Lead in mode `decide` to quote in the
+  prompt, so the member does not depend on its agent file being current; and the `squad-log.py` command that logs it;
+- **the orchestrator's own step**: at intake a warning when the orchestrating session runs on a model family priced
+  above Sonnet (Opus, Fable, Mythos; read from its transcript as `session-usage.py` reads it, nothing without one);
+  the row to log (a skipped challenge with the reason `plan-check.py` prints, the
   steps a plan without production or test code skips, the approval by checklist), notes to append verbatim, the
   question for the Product Manager;
 - **the gates** due at step 7 for the tier (`gate-stamp.py`, which runs them and logs the stamp), and the review set
@@ -157,6 +159,8 @@ NOTES_ROW = re.compile(r"\bnotes\b", re.I)
 # A `7 Manual test` row that reports a failure (`FAIL` in capitals), and the task groups a failed manual test may
 # add before the Lead escalates (*Loop limits*, *Manual criterion fails*).
 MANUAL_FAILED = re.compile(r"\bFAIL(?:ED|S)?\b")
+# A Lead decision on a failed manual test whose measured result stands (an amended criterion): no rerun (Vandox#505).
+NO_MANUAL_RERUN = re.compile(r"\bNO MANUAL RERUN:")
 # The Tester's `6 Private check` row says the same in any case ("AC1 failed: ...").
 # The Tester's `6 Private check` row states `PASS` or `FAIL` in capitals per criterion; one `FAIL` fails the row.
 VERDICT_PASS = re.compile(r"\bPASS(?:ED|ES)?\b")
@@ -209,13 +213,21 @@ BASE_HANDOVER = "the base ref, the head SHA"
 REVIEW_HANDOVER = ("the base ref, the exact code SHA of the stamp, {record} and the stamp's gate output (the file "
                    "its `Full gate output:` line names); later commits during the round may only touch specs/")
 
+# A brace group inside a path of a *Files* cell, innermost, its choices without spaces: `UI/Item{A,B}Data.cs`.
+BRACE_GROUP = re.compile(r"\{[ \t]*+([^{},\s]*+(?:[ \t]*+,[ \t]*+[^{},\s]*+)++)[ \t]*+\}")
+# What ends the path around a brace group: a space always, a comma or a brace of an enclosing group (#494).
+PATH_SPACE = set(" \t\n")
+# Model families of the orchestrating session that intake warns about: priced above Sonnet (`session-usage.py`).
+EXPENSIVE_ORCHESTRATOR = {"opus", "fable", "mythos"}
+
 Row = collections.namedtuple("Row", "index step number who result")
 
 _MODULES = {}
 
 
 def module(name):
-    """A tool next to this script as a module, loaded once: `squad-log`, `gate-stamp` or `plan-check`."""
+    """A tool next to this script as a module, loaded once: `squad-log`, `gate-stamp`, `plan-check` or
+    `session-usage`."""
     if name not in _MODULES:
         spec = importlib.util.spec_from_file_location(name.replace("-", "_"), os.path.join(HERE, f"{name}.py"))
         loaded = importlib.util.module_from_spec(spec)
@@ -311,13 +323,14 @@ def agent_chains(run, agent):
         if not continued:
             fresh = last = by_step[row.step] = len(chains)
             chains.append({"step": row.step, "mode": mode_of(agent, row.number, row.step), "tokens": tokens,
-                           "launch": model, "continuations": 0, "mixed": None})
+                           "launch": model, "continuations": 0, "mixed": None, "steps": [row.step]})
             continue
         index = by_step.get(origin) if origin else fresh
         if index is not None:
             chain = chains[index]
             chain["tokens"] += tokens
             chain["continuations"] += 1
+            chain["steps"].append(row.step)
             if chain["mixed"] is None and other_mode(agent, chain["mode"], row):
                 chain["mixed"] = row.step
             by_step.setdefault(row.step, index)
@@ -362,9 +375,10 @@ def default_rule(agent, mode):
 
 
 def pick_chain(run, agent, mode, rule):
-    """(the chain to continue or None, why a fresh launch, whether it is the member's last fresh launch)."""
+    """(the chain to continue or None, why a fresh launch, whether it is the member's last fresh launch, the spent
+    chain a fresh launch replaces or None)."""
     if rule == FRESH:
-        return None, f"the first launch of mode {mode}", False
+        return None, f"the first launch of mode {mode}", False, None
     chains, fresh, last = agent_chains(run, agent)
     if rule == LAST:
         index = last
@@ -372,10 +386,10 @@ def pick_chain(run, agent, mode, rule):
         same = [i for i, chain in enumerate(chains) if chain["mode"] == mode]
         index = same[-1] if same else None
     if index is None:
-        return None, (f"no earlier {agent} launch" if rule == LAST else f"the first launch of mode {mode}"), False
+        return None, (f"no earlier {agent} launch" if rule == LAST else f"the first launch of mode {mode}"), False, None
     chain = chains[index]
     why = spent(run, agent, chain)
-    return (None, why, False) if why else (chain, None, index == fresh)
+    return (None, why, False, chain) if why else (chain, None, index == fresh, None)
 
 
 def spent(run, agent, chain):
@@ -403,7 +417,7 @@ def log_command(run, step, who, continuation=""):
 
 def launch(run, agent, mode, step, handover, rule=None, purpose=""):
     """The lines of one launch: agent and mode, model, fresh or continued, hand-over and log command."""
-    chain, why, is_last = pick_chain(run, agent, mode, rule or default_rule(agent, mode))
+    chain, why, is_last, replaced = pick_chain(run, agent, mode, rule or default_rule(agent, mode))
     model, source = expected_model(run, agent)
     lines = [f"  Launch: {agent}, mode {mode}" + (f" — {purpose}" if purpose else ""), f"  Model: {model} ({source})"]
     if chain is None:
@@ -418,12 +432,25 @@ def launch(run, agent, mode, step, handover, rule=None, purpose=""):
     short = " — short: the plan or task group, what earlier rounds settled, the open findings, the head SHA" \
         if why and "short hand-over" in why else ""
     lines.append(f"  Hand over: {handover}{short}")
+    if replaced:
+        lines.append("  Hand-over text: " + short_handover(run, agent, replaced))
     verdict = verdict_format(agent, mode)
     if verdict:
         place = "it starts the report" if agent == REVIEWER else "it ends the report"
         lines.append(f"  Verdict line: quote it in the prompt, exactly as here; {place}: {verdict}")
     lines.append(log_command(run, step, agent, continuation))
     return lines
+
+
+def short_handover(run, agent, chain):
+    """A ready hand-over for the fresh launch that replaces a spent agent (Vandox#505): it points to the work folder
+    and the log rows of the earlier rounds instead of repeating them, so a fresh launch costs less than a
+    continuation."""
+    rows = ", ".join(f'"{step}"' for step in chain["steps"][-4:])
+    return (f"You take over this run's {agent} work from an earlier agent. Read specs/{run.name}/plan.md"
+            + (" and your group's rows of tasks.md" if run.tasks else "")
+            + f", and in specs/{run.name}/log.md the results of {rows}: what they settled stands. Then do what this "
+            "launch hands over, on the head SHA given (`git rev-parse HEAD`).")
 
 
 def verdict_format(agent, mode):
@@ -536,10 +563,32 @@ def no_verdict(row):
 # Stages ----------------------------------------------------------------------------------------------------------
 
 
+def orchestrator_model():
+    """The model of the orchestrating session's latest API response, read from its Claude Code transcript
+    (`CLAUDE_CODE_SESSION_ID`, found as `session-usage.py` finds it), or None outside Claude Code."""
+    usage = module("session-usage")
+    path = usage.find_transcript(usage.projects_dir(), os.environ.get("CLAUDE_CODE_SESSION_ID", ""))
+    model = None
+    for record in usage.records(path) if path else ():
+        found = usage.response_usage(record)
+        if found and found[1] != "unknown":
+            model = found[1]
+    return model
+
+
+def model_warning():
+    """The intake warning when the orchestrating session runs on a family priced above Sonnet; empty otherwise."""
+    model = orchestrator_model()
+    if module("session-usage").family(model) not in EXPENSIVE_ORCHESTRATOR:
+        return []
+    return [f"  Warning: this session runs on {model}, priced above Sonnet: switch the orchestrator to Sonnet before "
+            "the first launch, or state in log.md why the run continues on it"]
+
+
 def intake(run):
     if run.of(ORCHESTRATOR, {"1"}) or run.rows:
         return None
-    return heading("step 1 — Intake (*Bug or feature* first)") + [
+    return heading("step 1 — Intake (*Bug or feature* first)") + model_warning() + [
         DO + "decide bug or feature, branch off the latest main, create the work folder from specs/_template/, commit "
         "and push",
         orchestrator_log(run, "1 Intake", "<feature|bug>: <what decided it>; branch <name>")]
@@ -886,9 +935,51 @@ def groups(run):
     return [(name, *state) for name, state in found.items()] or [("", False, False)]
 
 
+def path_start(text, start):
+    """Where the path around a brace group starting at `start` begins: after a space, or after the comma or opening
+    brace of an enclosing group; a group before it on the path (`{a,b}/` of `src/{a,b}/{c,d}.go`) is part of it."""
+    depth = 0
+    while start > 0:
+        char = text[start - 1]
+        if char in PATH_SPACE or (depth == 0 and char in ",{"):
+            break
+        depth += {"}": 1, "{": -1}.get(char, 0)
+        start -= 1
+    return start
+
+
+def path_end(text, end):
+    """Where the path around a brace group ending at `end` ends: before a space, or before the comma or closing
+    brace of an enclosing group; a later group on the path (`/{c,d}.go`) is part of it and expands in the next pass."""
+    depth = 0
+    while end < len(text):
+        char = text[end]
+        if char in PATH_SPACE or (depth == 0 and char in ",}"):
+            break
+        depth += {"{": 1, "}": -1}.get(char, 0)
+        end += 1
+    return end
+
+
+def expand_braces(text):
+    """The text with every brace group of a path expanded (`a/{B,C}.cs` to `a/B.cs a/C.cs`), innermost first, so the
+    commas inside a group do not split the path (DockerUpdateGuard#595); every group of a path expands
+    (`src/{a,b}/{c,d}.go` to four paths), and a nested group's choices join its enclosing group's (#494)."""
+    group = BRACE_GROUP.search(text)
+    while group:
+        start, end = path_start(text, group.start()), path_end(text, group.end())
+        before, after = text[start:group.start()], text[group.end():end]
+        nested = start > 0 and text[start - 1] in ",{" and end < len(text) and text[end] in ",}"
+        choices = ("," if nested else " ").join(before + choice.strip() + after for choice in group.group(1).split(","))
+        text = text[:start] + choices + text[end:]
+        group = BRACE_GROUP.search(text)
+    return text
+
+
 def cell_paths(text):
-    """The paths a *Files* cell names, in parentheses too."""
-    paths = [word.strip(".,;:()`'\"") for word in re.split(r"[\s,]+", (text or "").replace("`", " "))]
+    """The paths a *Files* cell names, in parentheses too; a brace group names one path per choice."""
+    words = re.split(r"[\s,]+", expand_braces((text or "").replace("`", " ")))
+    paths = [word.strip(".,;:()`'\"") for word in words]
     return [path for path in paths if "/" in path or "." in path.strip(".")]
 
 
@@ -1452,6 +1543,8 @@ def failed_gates(run, last):
     if "Format check" in names:
         lines.append(DO + "run *Format*, git restore -- every file it changed outside the change, commit, stamp again")
     if "Analyzer gate" in names:
+        lines.append(DO + "when the analyzer output names only test files the Tester wrote, launch squad-tester in "
+                     "mode coverage with it instead of the Code Officer (Vandox#505)")
         lines += launch(run, OFFICER, "code-check", run.step_cell("7", "Code check"), "the base ref and the stamp's "
                         "analyzer output; structural items it hands back go to the Dev (tests: the Tester)",
                         purpose="analyzer diagnostics and style findings that need reading")
@@ -1551,6 +1644,8 @@ def manual_failure(run):
             "task group for the options it takes, which runs steps 4–7 and the manual test again (*Loop limits*)")
     if last_full_stamp_row(run) < decided[-1].index:
         return manual_rework(run, decided[0])
+    if any(NO_MANUAL_RERUN.search(row.result) for row in decided):
+        return None
     return heading(f"step 7 — the manual test again, on the stamp after the added task group (run {runs + 1})") + [
         DO + "ask the Product Manager (or the stand-in the plan names) to run it on the stamped head, as the plan "
         "says, and wait",

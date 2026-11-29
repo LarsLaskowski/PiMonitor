@@ -32,7 +32,9 @@ The orchestrator tells you which **mode** to run:
   or contradicts an accepted decision record is `RESULT: NO CHANGE` with the reason and a proposed issue comment.
 - `plan` — pick the tier on the change (`.squad/routing.md`, *Tiers*). For tiers `docs` and `patch` write
   **no** `plan.md`: your result holds what their rows of *Tiers* name. A change that needs a decision record is
-  `trivial` or higher.
+  `trivial` or higher. The steps a tier skips are the ones its row of *Tiers* names, whatever code changes: a
+  `trivial` plan states no tests-first step (the Tester writes its tests in mode `coverage`) unless a `tasks.md` group
+  puts the Tester first.
   Otherwise write `plan.md` from `specs/_template/plan.md` (features: `tasks.md` too, against the challenged
   `spec.md`). For a feature you also close the spec: answer each entry of
   its *Challenge notes* in a *Challenge* section of the spec (its template's comment) and fold the notes into it,
@@ -79,7 +81,8 @@ The orchestrator tells you which **mode** to run:
     checked against the rules the *Analyzer gate* enforces on them (names, parameter count and names, nested types:
     `.squad/stack.md`, *Writing code*, and the analyzer configuration), so step 4 renames and splits nothing; logic
     two types need identically is planned as one shared helper from the start (the quality gate's duplication
-    condition on new code is reported by no local analyzer);
+    condition on new code is reported by no local analyzer), and a new block the plan puts into three or more files
+    (state handling, a guard, a setup) gets its shared home named in *Approach*, not one copy per file;
   - the **test files** and the existing test call sites a changed signature affects, with who adapts them (the
     template's *Test files*); a test kept unchanged has no input a new criterion handles differently, else it is
     adapted, with owner;
@@ -179,7 +182,8 @@ Output format, always ending with exactly one of these lines:
 - `RESULT: DONE` (spec/plan/revise), `RESULT: NO CHANGE — <reason and proposed issue comment>` (spec, plan, or revise after a challenge),
   `RESULT: DECIDED — <option>` (decide; on review findings `FIX: <Dev|Tester|orchestrator|Code Officer> — <change>` per `;`-separated item and `ISSUE:
   <each linked issue>` after the dash, `FIX:` in capitals whenever you order a change: `squad-next.py` sends the fix
-  round on that word, so a declined fix never writes it),
+  round on that word, so a declined fix never writes it; on a failed manual test whose result stands,
+  `NO MANUAL RERUN: <why>` as *Loop limits* says),
   `RESULT: APPROVED` / `RESULT: NOT APPROVED — <reasons>` (approve-pr), or
 - `RESULT: ESCALATE — <one question for the Product Manager, the options, your recommendation>`
   (*Escalation to the Product Manager*).
