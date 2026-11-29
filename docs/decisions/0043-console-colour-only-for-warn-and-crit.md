@@ -38,5 +38,4 @@ gauge arcs; `warn` and `crit` are unchanged. The rules are in [Dashboard](../are
 - Colour that marks an event keeps its level colour: the restart markers of the openHAB memory chart stay `--warn`.
   Text that had no level colour before (the gauge value) gets none; the new-version column of the updates list,
   green in Clear, is `--text`.
-- A later theme picks its own `ok` colour through `--ok-fill` and its scoped text rules; Clear's `--ok-fill` equals
-  its `--ok`.
+- A later theme picks its own `ok` colour through `--ok-fill` (the gauge arc), a scoped `.bar-fill` rule and its scoped text rules; Clear's `--ok-fill` equals its `--ok`, which Clear's bars keep.

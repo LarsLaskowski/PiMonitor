@@ -158,7 +158,7 @@ client of the [HTTP API](http-api.md) like any third-party integration and has n
 
 - CPU usage, temperature, memory, swap and each filesystem are colored `crit` when the value is greater than or
   equal to the matching `*_crit` threshold from `/api/v1/config`, otherwise `warn` when greater than or equal to the
-  `*_warn` threshold, otherwise `ok` — the same comparison the alert engine uses.
+  `*_warn` threshold, otherwise `ok` — the same comparison the alert engine uses. The levels are the same in every theme; only the color of `ok` differs: green in Clear, `--text` in Console, where color marks only `warn` and `crit` (*Look*, [0043](../decisions/0043-console-colour-only-for-warn-and-crit.md)).
 - The load-average gauges (1, 5 and 15 min) run from 0 to the CPU core count and are colored against the CPU
   thresholds scaled to the core count (`cores × cpu_warn_percent / 100`, `cores × cpu_crit_percent / 100`).
 - Coloring follows the raw value of every poll and is independent of alert state: a value can be colored `crit`
@@ -243,11 +243,11 @@ client of the [HTTP API](http-api.md) like any third-party integration and has n
   and no rule outside them holds a color literal. Both the text and the fills of the page use
   these tokens, so a mode switch changes tokens only.
 - Status text (values, percentages, badges, the alert banner, the API-key error) uses the `*-ink` variant of
-  `ok`/`warn`/`crit`; bar fills and the card border of an alerting card use the base color (`--ok-fill` for the ok fill). Text on an accent fill
+  `ok`/`warn`/`crit`; bar fills and the card border of an alerting card use the base color (for `ok`: `--ok` on Clear's bars, `--ok-fill` on the gauge arc and on Console's bars). Text on an accent fill
   uses `--on-accent`.
 - Console colors `ok` text with `--text` (`.metric-ok` and the new-version column of the update list); color
   appears only for `warn` and `crit`, plus the Pi-hole status dot (green when up to date, amber with an update).
-  The ok fill of bars and gauge arc is `--ok-fill`: Clear's green, Console's `--text`
+  The ok fill of the gauge arc and of Console's bars is `--ok-fill`: Clear's green (equal to its `--ok`, which Clear's bars use), Console's `--text`
   ([0043](../decisions/0043-console-colour-only-for-warn-and-crit.md)).
 - A bar label shows the percentage emphasised, colored only at `warn` and `crit`, and the byte sizes muted beside it.
 - The load gauge draws an arc of `--gauge-width` (Clear 9 px with round caps, Console 5 px with butt caps) on the
@@ -263,7 +263,7 @@ client of the [HTTP API](http-api.md) like any third-party integration and has n
 - Console's bars are 12 px high and square, drawn as a repeating gradient of 6 px segments with 2 px gaps on the
   track and on the fill, both from the track's left edge; its card heading is a 44 px strip with a bottom border
   across the card, and in a clickable card the whole strip is the button.
-- A card's own color appears only on its 28 px icon chip and on the hover/focus highlight of a clickable card; cards
+- A card's own color appears only on its icon chip (28 px in Clear; Console draws a 14 px icon in `--muted` without a chip and sets every card color to `--text`) and on the hover/focus highlight of a clickable card; cards
   have no colored top border. Clickable cards end their heading with a chevron.
 - Icons are inline SVG drawn in `currentColor`, hidden from assistive technology; the page uses no emoji. The mode
   button shows the moon in light mode and the sun in dark mode, chosen by CSS. The network card names its rates
@@ -314,6 +314,7 @@ client of the [HTTP API](http-api.md) like any third-party integration and has n
 - [0040](../decisions/0040-dashboard-icons-inline-svg.md): inline SVG icons
 - [0041](../decisions/0041-theme-choice-per-browser-as-pimonitor-style.md): theme choice per browser
 - [0042](../decisions/0042-theme-registry-in-theme-init-js.md): theme registry in `theme-init.js`
+- [0043](../decisions/0043-console-colour-only-for-warn-and-crit.md): in Console, colour only for `warn` and `crit`
 
 ## Not here
 
