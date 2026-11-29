@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -99,8 +100,30 @@ func (r cssRule) has(selector string) bool {
 	return false
 }
 
+// paletteSelectors returns the three palette selectors (light, explicit dark,
+// OS dark) of every theme the registry of theme-init.js holds, Clear's first.
+var paletteSelectors = sync.OnceValue(func() map[string]bool {
+	data, err := assetsFS.ReadFile("assets/theme-init.js")
+	if err != nil {
+		panic("read theme-init.js: " + err.Error())
+	}
+	out := map[string]bool{selLight: true, selDark: true, selMediaDark: true}
+	for i, th := range parseThemeRegistry(string(data)) {
+		light, dark, media := themeSelectors(th.id, i == 0)
+		out[light], out[dark], out[media] = true, true, true
+	}
+	return out
+})
+
+// isPaletteRule reports whether r is a palette block of a registered theme:
+// the light, the explicit dark or the OS dark block.
 func isPaletteRule(r cssRule) bool {
-	return r.has(selLight) || r.has(selDark) || r.has(selMediaDark)
+	for _, s := range r.selectors {
+		if paletteSelectors()[s] {
+			return true
+		}
+	}
+	return false
 }
 
 // declsFor merges the declarations of every rule whose selector list holds
@@ -206,6 +229,16 @@ func expectedTokens(dark bool) map[string]string {
 		"--radius-chip":    "8px",
 		"--card-padding":   "8px 18px 18px",
 		"--gap":            "16px",
+
+		// Clear's drawing values (feature 219): its --ok-fill is the hex of its --ok.
+		"--ok-fill":          pick("#16a34a", "#22c55e"),
+		"--spark-line-width": "2",
+		"--spark-shape":      "line",
+		"--spark-fill":       "fade",
+		"--spark-dot":        "ring",
+		"--spark-grid":       "none",
+		"--gauge-width":      "9",
+		"--gauge-cap":        "round",
 	}
 }
 

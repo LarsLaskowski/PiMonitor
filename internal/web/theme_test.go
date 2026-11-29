@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -22,7 +23,7 @@ var (
 	themeEntryRE     = regexp.MustCompile(`Object\.freeze\(\{\s*id:\s*'([^']*)'\s*,\s*name:\s*'([^']*)'\s*\}\)`)
 	themeFallbackRE  = regexp.MustCompile(`(?s)const DRAWING_FALLBACKS = Object\.freeze\(\{(.*?)\}\);`)
 	themeFallbackKV  = regexp.MustCompile(`'(--[a-z-]+)'\s*:\s*'([^']*)'`)
-	themeReaderRE    = regexp.MustCompile(`theme(?:Color|Number)\(\s*'(--[a-z-]+)'`)
+	themeReaderRE    = regexp.MustCompile(`theme(?:Color|Number|Keyword)\(\s*'(--[a-z-]+)'`)
 	themeReturnRE    = regexp.MustCompile(`return '(--[a-z-]+)'`)
 	themeColorsRE    = regexp.MustCompile(`'openhab_[a-z_]+'\s*:\s*'(--[a-z-]+)'`)
 	themeEntryLitRE  = regexp.MustCompile(`\{\s*id:\s*'[^']*'\s*,\s*name:`)
@@ -560,6 +561,9 @@ func checkReadExtractors(t *testing.T) {
 	if m := themeColorsRE.FindStringSubmatch("{ 'openhab_heap_used_bytes': '--muted' }"); m == nil || m[1] != "--muted" {
 		t.Errorf("colors map match = %v, want --muted", m)
 	}
+	if m := themeReaderRE.FindStringSubmatch("const s = themeKeyword('--spark-shape', ['line', 'step']);"); m == nil || m[1] != "--spark-shape" {
+		t.Errorf("keyword read match = %v, want --spark-shape", m)
+	}
 }
 
 func TestIndexHTML_StylePickerIsRadioGroup_AC11(t *testing.T) {
@@ -752,4 +756,198 @@ func TestThemeInit_DrawingFallbacks_AC17(t *testing.T) {
 			}
 		}
 	})
+}
+
+var (
+	themeKeywordReadRE = regexp.MustCompile(`themeKeyword\(\s*'(--[a-z-]+)'\s*,\s*\[([^\]]*)\]\s*\)`)
+	themeNumberReadRE  = regexp.MustCompile(`themeNumber\(\s*'(--[a-z-]+)'\s*,\s*(-?[0-9.]+)\s*,\s*(-?[0-9.]+)\s*\)`)
+	quotedWordRE       = regexp.MustCompile(`'([^']*)'`)
+)
+
+// newDrawingReads are the properties the plan adds to the canvas readers, with the reader each one uses.
+var newDrawingReads = map[string]string{
+	"--border": "Color", "--ok-fill": "Color",
+	"--spark-line-width": "Number", "--gauge-width": "Number",
+	"--spark-shape": "Keyword", "--spark-fill": "Keyword", "--spark-dot": "Keyword",
+	"--spark-grid": "Keyword", "--gauge-cap": "Keyword",
+}
+
+// keywordReads returns the allowed words of every themeKeyword read of the canvas scripts, by property.
+func keywordReads(t *testing.T) map[string][]string {
+	t.Helper()
+	out := map[string][]string{}
+	for _, name := range []string{"chart.js", "gauge.js", "app.js"} {
+		for _, m := range themeKeywordReadRE.FindAllStringSubmatch(readAsset(t, name), -1) {
+			var words []string
+			for _, w := range quotedWordRE.FindAllStringSubmatch(m[2], -1) {
+				words = append(words, w[1])
+			}
+			out[m[1]] = words
+		}
+	}
+	return out
+}
+
+// numberReads returns the [min, max] bounds of every themeNumber read of the canvas scripts, by property.
+func numberReads(t *testing.T) map[string][2]float64 {
+	t.Helper()
+	out := map[string][2]float64{}
+	for _, name := range []string{"chart.js", "gauge.js", "app.js"} {
+		for _, m := range themeNumberReadRE.FindAllStringSubmatch(readAsset(t, name), -1) {
+			lo, errLo := strconv.ParseFloat(m[2], 64)
+			hi, errHi := strconv.ParseFloat(m[3], 64)
+			if errLo != nil || errHi != nil {
+				t.Fatalf("parse bounds of themeNumber(%s): %v %v", m[1], errLo, errHi)
+			}
+			out[m[1]] = [2]float64{lo, hi}
+		}
+	}
+	return out
+}
+
+// themeBlockSelectors returns the light, explicit dark and OS dark selectors of the themes clear and console.
+func themeBlockSelectors() map[string][3]string {
+	out := map[string][3]string{}
+	for _, id := range []string{"clear", "console"} {
+		light, dark, media := themeSelectors(id, id == "clear")
+		out[id] = [3]string{light, dark, media}
+	}
+	return out
+}
+
+func TestThemeInit_KeywordReader_AC14(t *testing.T) {
+	initJS := readAsset(t, "theme-init.js")
+	rules := parseCSSRules(readAsset(t, "style.css"))
+	fallbacks := parseDrawingFallbacks(initJS)
+
+	t.Run("AC14 themeKeyword returns an allowed computed value, else Clear's value, without a default", func(t *testing.T) {
+		checkThemeKeywordBody(t, jsFunctionBody(initJS, "function themeKeyword("))
+	})
+	t.Run("AC14 every new property is read through its reader", func(t *testing.T) {
+		checkNewReads(t)
+	})
+	t.Run("AC14 each keyword's allowed list holds Clear's fallback and every block's value", func(t *testing.T) {
+		checkKeywordLists(t, rules, fallbacks)
+	})
+	t.Run("AC14 each number's bounds hold Clear's and Console's value in every block", func(t *testing.T) {
+		checkNumberBounds(t, rules)
+	})
+	t.Run("AC14 Clear's three blocks hold each new property with the fallback's value", func(t *testing.T) {
+		checkClearNewTokens(t, rules, fallbacks)
+	})
+	t.Run("AC14 Clear's ok fill is the hex of its --ok in every block, and --ok is no longer read", func(t *testing.T) {
+		checkOkFillHex(t, rules, fallbacks)
+	})
+}
+
+// checkThemeKeywordBody checks the form of themeKeyword.
+func checkThemeKeywordBody(t *testing.T, body string) {
+	t.Helper()
+	requireContains(t, "themeKeyword", body, "themeValue(", "allowed", "DRAWING_FALLBACKS[name]")
+	if strings.Contains(body, "||") {
+		t.Error("themeKeyword: expected no || default, a missing or unknown value falls back to Clear's")
+	}
+	if !strings.Contains(body, "includes(") && !strings.Contains(body, "indexOf(") {
+		t.Error("themeKeyword: expected a membership test of the value in allowed (includes( or indexOf()")
+	}
+}
+
+// checkNewReads checks that each new property is read through the reader named in newDrawingReads.
+func checkNewReads(t *testing.T) {
+	t.Helper()
+	reads := drawingReads(t)
+	keywords, numbers := keywordReads(t), numberReads(t)
+	for _, prop := range sortedKeys(newDrawingReads) {
+		if !slices.Contains(reads, prop) {
+			t.Errorf("chart.js, gauge.js: %s is not read through theme%s", prop, newDrawingReads[prop])
+			continue
+		}
+		if newDrawingReads[prop] == "Keyword" && keywords[prop] == nil {
+			t.Errorf("%s: expected themeKeyword('%s', [allowed words])", prop, prop)
+		}
+		if _, ok := numbers[prop]; newDrawingReads[prop] == "Number" && !ok {
+			t.Errorf("%s: expected themeNumber('%s', min, max)", prop, prop)
+		}
+	}
+}
+
+// checkKeywordLists checks each keyword read's allowed words against Clear's fallback and every block's value.
+func checkKeywordLists(t *testing.T, rules []cssRule, fallbacks map[string]string) {
+	t.Helper()
+	keywords := keywordReads(t)
+	for _, prop := range sortedKeys(newDrawingReads) {
+		if newDrawingReads[prop] != "Keyword" {
+			continue
+		}
+		allowed := keywords[prop]
+		if !slices.Contains(allowed, fallbacks[prop]) {
+			t.Errorf("%s: allowed %v lacks Clear's fallback %q", prop, allowed, fallbacks[prop])
+		}
+		for _, sels := range themeBlockSelectors() {
+			for _, sel := range sels {
+				block, _ := blockTokens(rules, sel)
+				if v := block[prop]; !slices.Contains(allowed, v) {
+					t.Errorf("%s in %s = %q, want one of %v", prop, sel, v, allowed)
+				}
+			}
+		}
+	}
+}
+
+// checkNumberBounds checks that every block's number lies within the bounds of its themeNumber read.
+func checkNumberBounds(t *testing.T, rules []cssRule) {
+	t.Helper()
+	numbers := numberReads(t)
+	for _, prop := range []string{"--spark-line-width", "--gauge-width"} {
+		bounds, ok := numbers[prop]
+		if !ok {
+			t.Errorf("%s: no themeNumber read found", prop)
+			continue
+		}
+		for _, sels := range themeBlockSelectors() {
+			for _, sel := range sels {
+				block, _ := blockTokens(rules, sel)
+				v, err := strconv.ParseFloat(block[prop], 64)
+				if err != nil || v < bounds[0] || v > bounds[1] {
+					t.Errorf("%s in %s = %q, want a number within %v", prop, sel, block[prop], bounds)
+				}
+			}
+		}
+	}
+}
+
+// checkClearNewTokens checks Clear's blocks hold every new property and the fallbacks equal Clear's light values.
+func checkClearNewTokens(t *testing.T, rules []cssRule, fallbacks map[string]string) {
+	t.Helper()
+	for _, sel := range []string{selLight, selDark, selMediaDark} {
+		block, _ := blockTokens(rules, sel)
+		for _, prop := range sortedKeys(newDrawingReads) {
+			if _, ok := block[prop]; !ok {
+				t.Errorf("%s lacks %s", sel, prop)
+			}
+		}
+	}
+	light, _ := blockTokens(rules, selLight)
+	for _, prop := range sortedKeys(newDrawingReads) {
+		if normCSS(fallbacks[prop]) != normCSS(light[prop]) {
+			t.Errorf("DRAWING_FALLBACKS[%s] = %q, want Clear's light value %q", prop, fallbacks[prop], light[prop])
+		}
+	}
+}
+
+// checkOkFillHex checks Clear's --ok-fill is the hex of its --ok and that --ok is neither a fallback nor read.
+func checkOkFillHex(t *testing.T, rules []cssRule, fallbacks map[string]string) {
+	t.Helper()
+	for _, sel := range []string{selLight, selDark, selMediaDark} {
+		block, _ := blockTokens(rules, sel)
+		if block["--ok-fill"] != block["--ok"] || !strings.HasPrefix(block["--ok-fill"], "#") {
+			t.Errorf("%s: --ok-fill = %q, want the hex literal of --ok %q", sel, block["--ok-fill"], block["--ok"])
+		}
+	}
+	if _, ok := fallbacks["--ok"]; ok {
+		t.Error("theme-init.js: DRAWING_FALLBACKS holds --ok, which no renderer reads any more")
+	}
+	if slices.Contains(drawingReads(t), "--ok") {
+		t.Error("chart.js, gauge.js, app.js: --ok is still read by a canvas renderer, want --ok-fill")
+	}
 }

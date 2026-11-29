@@ -72,11 +72,37 @@ func gaugeArc(w, lineWidth, margin float64) (cy, radius float64) {
 	return cy, radius
 }
 
-// TestGaugeJS_ArcNeverClipped_AC8 guards the load gauge of feature 217: a 9 px
-// arc on the --track token whose radius bound is kept, so the arc (stroke and
-// round caps) lies inside the canvas at every gauge width from 72 px, and the
-// value NN.NN, positioned by CSS inside the arc, fits the arc's inner chord at
-// the top edge of the value box (the tightest point, not the baseline).
+// gaugeThemes are the themes whose arc the AC8 checks run for: the arc width is
+// the theme's --gauge-width token, the value width the em width of NN.NN in the
+// theme's face (88.88 in bold system-ui measures 2.89 em, plan.md fact 7 of
+// feature 217; in the monospace stack at weight 600 at most 3.1 em, fact 15 of
+// feature 219).
+var gaugeThemes = []struct {
+	name, selector string
+	valueEm        float64
+}{
+	{"Clear", selLight, 2.89},
+	{"Console", `:root[data-style="console"]`, 3.1},
+}
+
+// gaugeWidthToken returns the --gauge-width of the palette block with selector.
+func gaugeWidthToken(t *testing.T, css, selector string) float64 {
+	t.Helper()
+	block, _ := blockTokens(parseCSSRules(css), selector)
+	v, err := strconv.ParseFloat(block["--gauge-width"], 64)
+	if err != nil {
+		t.Fatalf("style.css: %s { --gauge-width } = %q, want a number", selector, block["--gauge-width"])
+	}
+	return v
+}
+
+// TestGaugeJS_ArcNeverClipped_AC8 guards the load gauge of feature 217 as
+// feature 219 declares it: an arc on the --track token whose width is the
+// --gauge-width token and whose radius bound is kept, so the arc (stroke and
+// caps) lies inside the canvas at every gauge width from 72 px for Clear's 9 px
+// and Console's 5 px, and the value NN.NN, positioned by CSS inside the arc,
+// fits the arc's inner chord at the top edge of the value box (the tightest
+// point, not the baseline) with each theme's glyph width.
 func TestGaugeJS_ArcNeverClipped_AC8(t *testing.T) {
 	js := readAsset(t, "gauge.js")
 	css := readAsset(t, "style.css")
@@ -93,30 +119,38 @@ func TestGaugeJS_ArcNeverClipped_AC8(t *testing.T) {
 		checkGaugeValueCSS(t, css)
 	})
 
-	lineWidth := gaugeNumber(t, "gauge.js", body, `const lineWidth\s*=\s*(\d+(?:\.\d+)?)\s*;`)
 	margin := gaugeNumber(t, "gauge.js", body, `const margin\s*=\s*(\d+(?:\.\d+)?)\s*;`)
 
-	for _, w := range []float64{72, 100, 150, 250, 400} {
-		t.Run("AC8 arc inside canvas at "+strconv.FormatFloat(w, 'f', -1, 64)+" px", func(t *testing.T) {
-			checkGaugeArcInside(t, w, lineWidth, margin)
-		})
+	for _, th := range gaugeThemes {
+		lineWidth := gaugeWidthToken(t, css, th.selector)
+		for _, w := range []float64{72, 100, 150, 250, 400} {
+			t.Run("AC8 "+th.name+" arc inside canvas at "+strconv.FormatFloat(w, 'f', -1, 64)+" px", func(t *testing.T) {
+				checkGaugeArcInside(t, w, lineWidth, margin)
+			})
+			t.Run("AC8 "+th.name+" value NN.NN fits the inner chord at "+strconv.FormatFloat(w, 'f', -1, 64)+" px", func(t *testing.T) {
+				checkGaugeValueChord(t, css, w, lineWidth, margin, th.valueEm)
+			})
+		}
 	}
-
-	t.Run("AC8 value NN.NN fits the inner chord at 72 px", func(t *testing.T) {
-		checkGaugeValueChord(t, css, lineWidth, margin)
-	})
 }
 
-// checkGaugeStroke checks the stroke width, the track token and the radius bound of drawGauge.
+// checkGaugeStroke checks the stroke width and cap through their tokens, the
+// track token and the radius bound of drawGauge.
 func checkGaugeStroke(t *testing.T, body string) {
 	t.Helper()
 	checkAssetParts(t, []assetCheck{
 		{"drawGauge", body, []string{
-			"const lineWidth = 9;", "'--track'",
+			"const lineWidth = themeNumber('--gauge-width', 1, 12);",
+			"themeKeyword('--gauge-cap', ['round', 'butt'])", "'--track'",
 			"Math.min(cssWidth / 2 - lineWidth / 2 - margin, cy - lineWidth / 2 - margin)",
 		}},
 	})
-	checkAssetPartsAbsent(t, []assetCheck{{"drawGauge", body, []string{"--gauge-track"}}})
+	checkAssetPartsAbsent(t, []assetCheck{
+		{"drawGauge", body, []string{"--gauge-track", "const lineWidth = 9;", "ctx.lineCap = 'round'", "ctx.lineCap = 'butt'"}},
+	})
+	if n := strings.Count(body, "ctx.lineCap = "); n != 2 {
+		t.Errorf("gauge.js drawGauge: %d assignments of ctx.lineCap, want 2 (track and value arc, both from the token)", n)
+	}
 }
 
 // checkGaugeValueCSS checks that the CSS positions the value inside the arc.
@@ -152,10 +186,9 @@ func checkGaugeArcInside(t *testing.T, w, lineWidth, margin float64) {
 	}
 }
 
-// checkGaugeValueChord checks that the value fits the inner chord at the top edge of its box, at 72 px.
-func checkGaugeValueChord(t *testing.T, css string, lineWidth, margin float64) {
+// checkGaugeValueChord checks that the value, valueEm wide per em of font, fits the inner chord at the top edge of its box in a gauge of width w.
+func checkGaugeValueChord(t *testing.T, css string, w, lineWidth, margin, valueEm float64) {
 	t.Helper()
-	const w = 72.0
 	decls := gaugeValueDecls(css)
 	m := regexp.MustCompile(`^clamp\((\d+(?:\.\d+)?)px,\s*(\d+(?:\.\d+)?)cqi,\s*(\d+(?:\.\d+)?)px\)$`).FindStringSubmatch(decls["font-size"])
 	if m == nil {
@@ -182,8 +215,42 @@ func checkGaugeValueChord(t *testing.T, css string, lineWidth, margin float64) {
 		t.Fatalf("value box top at y %.2f is outside the inner circle (cy %.2f, inner radius %.2f)", top, cy, inner)
 	}
 	chord := 2 * math.Sqrt(inner*inner-dy*dy)
-	// 88.88 in bold system-ui measures 2.89 em (plan.md, fact 7).
-	if width := 2.89 * font; width > chord {
-		t.Errorf("value width %.2f px (font %.2f px) exceeds the inner chord %.2f px at the top of the value box", width, font, chord)
+	if width := valueEm * font; width > chord {
+		t.Errorf("value width %.2f px (font %.2f px) exceeds the inner chord %.2f px at the top of the value box (gauge %.0f px)", width, font, chord, w)
 	}
+}
+
+// TestGaugeJS_OkFill_AC3 guards the colour of the arc at the ok level: the
+// gauge reads --ok-fill (Console draws it in --text, Clear in its green) and
+// no longer --ok, while warn and crit keep their base colours.
+func TestGaugeJS_OkFill_AC3(t *testing.T) {
+	js := readAsset(t, "gauge.js")
+	body := jsFunctionBody(js, "function gaugeColorVar(")
+
+	t.Run("AC3 ok maps to --ok-fill, warn and crit to their base colours", func(t *testing.T) {
+		requireContains(t, "gaugeColorVar", body,
+			"if (colorClass === 'metric-crit') return '--crit';",
+			"if (colorClass === 'metric-warn') return '--warn';",
+			"return '--ok-fill';")
+		if strings.Contains(body, "'--ok'") {
+			t.Error("gauge.js gaugeColorVar: expected no '--ok', the ok arc is drawn in --ok-fill")
+		}
+	})
+
+	t.Run("AC3 --ok-fill is --text in Console and --ok in Clear, in every block", func(t *testing.T) {
+		rules := parseCSSRules(readAsset(t, "style.css"))
+		for _, id := range []string{"clear", "console"} {
+			light, dark, media := themeSelectors(id, id == "clear")
+			for _, sel := range []string{light, dark, media} {
+				block, _ := blockTokens(rules, sel)
+				want := block["--ok"]
+				if id == "console" {
+					want = block["--text"]
+				}
+				if block["--ok-fill"] != want {
+					t.Errorf("%s: --ok-fill = %q, want %q", sel, block["--ok-fill"], want)
+				}
+			}
+		}
+	})
 }

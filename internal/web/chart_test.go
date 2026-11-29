@@ -13,11 +13,12 @@ import (
 // least this much.
 const sparkDotReach = 4 + 3
 
-// TestChartJS_Sparkline_AC7 guards the sparkline style of feature 217: a 2 px
-// round-joined accent line, a fill fading to transparent built without string
-// concatenation on the colour, a dot with a card-coloured ring at the newest
-// point, nothing drawn below two points, and a plot inset that keeps the dot
-// inside the canvas.
+// TestChartJS_Sparkline_AC7 guards the sparkline style of feature 217 as the
+// feature 219 declares it: Clear's 2 px round-joined accent line (the width
+// through the --spark-line-width token), a fill fading to transparent built
+// without string concatenation on the colour, a dot with a card-coloured ring
+// at the newest point, nothing drawn below two points, and a plot inset that
+// keeps the dot inside the canvas.
 func TestChartJS_Sparkline_AC7(t *testing.T) {
 	js := readAsset(t, "chart.js")
 	body := jsFunctionBody(js, "function drawSparkline(")
@@ -26,7 +27,7 @@ func TestChartJS_Sparkline_AC7(t *testing.T) {
 	}
 
 	t.Run("AC7 line, gradient fade and dot", func(t *testing.T) {
-		checkSparklineStyle(t, body)
+		checkSparklineStyle(t, js, body)
 	})
 
 	t.Run("AC7 fewer than two points draw nothing", func(t *testing.T) {
@@ -38,20 +39,62 @@ func TestChartJS_Sparkline_AC7(t *testing.T) {
 	})
 }
 
-// checkSparklineStyle checks the line, the gradient fade and the dot of drawSparkline.
-func checkSparklineStyle(t *testing.T, body string) {
+// checkSparklineStyle checks the line, the gradient fade and the dot of the
+// sparkline: drawSparkline takes its style from sparkStyle and draws grid,
+// fill, line and dot in that order; Clear's values are asserted from its block.
+func checkSparklineStyle(t *testing.T, js, body string) {
 	t.Helper()
 	checkAssetParts(t, []assetCheck{
 		{"drawSparkline", body, []string{
-			"ctx.lineWidth = 2;", "ctx.lineJoin = 'round'", "createLinearGradient(",
-			"destination-out", "source-over", "--spark-fill-alpha", "--card-bg", "arc(",
+			"sparkStyle(", "drawSparkGrid(", "fillSparkline(", "traceSparkline(", "drawSparkDot(",
+			"ctx.lineJoin = 'round'", "ctx.stroke()", "themeColor('--accent')",
+		}},
+		{"fillSparkline (fade)", jsFunctionBody(js, "function fillSparkline("), []string{
+			"createLinearGradient(", "destination-out", "source-over", "globalAlpha",
+		}},
+		{"drawSparkDot (ring)", jsFunctionBody(js, "function drawSparkDot("), []string{"arc(", "cardBg"}},
+		{"sparkStyle", jsFunctionBody(js, "function sparkStyle("), []string{
+			"themeNumber('--spark-line-width'", "themeNumber('--spark-fill-alpha'", "themeColor('--card-bg')",
 		}},
 	})
 	checkAssetPartsAbsent(t, []assetCheck{
-		{"drawSparkline (fill works for any CSS colour)", body, []string{"color + '", "lineWidth = 1.5"}},
+		{"drawSparkline (width through the token, fill works for any CSS colour)", body, []string{"color + '", "ctx.lineWidth = 2;", "lineWidth = 1.5"}},
 	})
-	if n := strings.Count(body, "arc("); n < 2 {
-		t.Errorf("chart.js drawSparkline: %d arc( calls, want at least 2 (ring and dot)", n)
+	if !regexp.MustCompile(`ctx\.lineWidth\s*=\s*\w+\.lineWidth\s*;`).MatchString(body) {
+		t.Error("chart.js drawSparkline: expected ctx.lineWidth = <style>.lineWidth; (the --spark-line-width token)")
+	}
+	if n := strings.Count(jsFunctionBody(js, "function drawSparkDot("), "arc("); n < 2 {
+		t.Errorf("chart.js drawSparkDot: %d arc( calls, want at least 2 (ring and dot)", n)
+	}
+	checkSparklineOrder(t, body)
+	checkClearSparklineTokens(t, readAsset(t, "style.css"))
+}
+
+// checkSparklineOrder checks that drawSparkline draws grid, fill, line and dot in that order.
+func checkSparklineOrder(t *testing.T, body string) {
+	t.Helper()
+	last := -1
+	for _, call := range []string{"drawSparkGrid(", "fillSparkline(", "ctx.stroke()", "drawSparkDot("} {
+		i := strings.Index(body, call)
+		if i < 0 || i < last {
+			t.Errorf("chart.js drawSparkline: %s at %d, want grid, fill, line, dot in that order (previous call at %d)", call, i, last)
+		}
+		last = i
+	}
+}
+
+// checkClearSparklineTokens checks Clear's drawing values (the blocks of all three of its palette selectors).
+func checkClearSparklineTokens(t *testing.T, css string) {
+	t.Helper()
+	rules := parseCSSRules(css)
+	want := map[string]string{
+		"--spark-line-width": "2", "--spark-shape": "line", "--spark-fill": "fade", "--spark-dot": "ring", "--spark-grid": "none",
+	}
+	for _, sel := range []string{selLight, selDark, selMediaDark} {
+		block, _ := blockTokens(rules, sel)
+		for _, d := range tokenDiffs(sel, block, want) {
+			t.Error(d)
+		}
 	}
 }
 
@@ -65,7 +108,10 @@ func checkSparklineGuard(t *testing.T, body string) {
 	if !strings.Contains(body[guard:guard+80], "return") {
 		t.Errorf("chart.js drawSparkline: the points.length < 2 guard does not return")
 	}
-	for _, call := range []string{"beginPath(", "stroke(", "fill(", "arc(", "createLinearGradient("} {
+	for _, call := range []string{
+		"beginPath(", "stroke(", "fill(", "arc(", "createLinearGradient(",
+		"drawSparkGrid(", "traceSparkline(", "fillSparkline(", "drawSparkDot(",
+	} {
 		if i := strings.Index(body, call); i >= 0 && i < guard {
 			t.Errorf("chart.js drawSparkline: %s comes before the points.length < 2 guard", call)
 		}
@@ -116,6 +162,96 @@ func TestChartJS_TimeChart_AC7(t *testing.T) {
 	for _, p := range patterns {
 		if !regexp.MustCompile(p.re).MatchString(body) {
 			t.Errorf("chart.js drawTimeChart: expected %s (pattern %s)", p.name, p.re)
+		}
+	}
+}
+
+// TestChartJS_ConsoleSparkline_AC7 guards Console's sparkline and detail chart:
+// a stepped line in --text (Console's --accent) with a flat low-opacity fill, a
+// solid baseline and two dashed grid lines and no end dot, all declared as
+// tokens and drawn by drawSparkline's helpers; the detail chart is drawn by
+// drawSparkline as well.
+func TestChartJS_ConsoleSparkline_AC7(t *testing.T) {
+	js := readAsset(t, "chart.js")
+	css := readAsset(t, "style.css")
+	body := jsFunctionBody(js, "function drawSparkline(")
+
+	t.Run("AC7 Console declares the stepped style and a --text line in all three blocks", func(t *testing.T) {
+		checkConsoleSparkTokens(t, css)
+	})
+	t.Run("AC7 sparkStyle reads every property with its allowed words", func(t *testing.T) {
+		checkAssetParts(t, []assetCheck{{"sparkStyle", jsFunctionBody(js, "function sparkStyle("), []string{
+			"themeKeyword('--spark-shape', ['line', 'step'])",
+			"themeKeyword('--spark-fill', ['fade', 'flat'])",
+			"themeKeyword('--spark-dot', ['ring', 'none'])",
+			"themeKeyword('--spark-grid', ['none', 'lines'])",
+			"themeColor('--border')",
+		}}})
+	})
+	t.Run("AC7 drawSparkline derives the stepping from the shape and draws grid and dot by the style", func(t *testing.T) {
+		checkSparklineBranches(t, body)
+	})
+	t.Run("AC7 a stepped path holds each point to the next x, then goes vertical", func(t *testing.T) {
+		trace := jsFunctionBody(js, "function traceSparkline(")
+		requireContains(t, "traceSparkline", trace, "moveTo(", "stepped")
+		if n := strings.Count(trace, "lineTo("); n < 2 {
+			t.Errorf("chart.js traceSparkline: %d lineTo( calls, want a horizontal and a vertical segment (at least 2)", n)
+		}
+	})
+	t.Run("AC7 the fill is flat or faded by the style", func(t *testing.T) {
+		requireContains(t, "fillSparkline", jsFunctionBody(js, "function fillSparkline("), "'flat'", "'fade'", "closePath(", "fillAlpha")
+	})
+	t.Run("AC7 the grid is a solid baseline and two dashed lines at 25 % and 62.5 % of the height", func(t *testing.T) {
+		checkSparkGrid(t, jsFunctionBody(js, "function drawSparkGrid("))
+	})
+	t.Run("AC7 the detail chart is drawn by drawSparkline", func(t *testing.T) {
+		requireContains(t, "renderDetailChart", jsFunctionBody(readAsset(t, "app.js"), "function renderDetailChart("), "drawSparkline(")
+	})
+}
+
+// checkConsoleSparkTokens checks Console's sparkline tokens and its --text line in its three blocks.
+func checkConsoleSparkTokens(t *testing.T, css string) {
+	t.Helper()
+	rules := parseCSSRules(css)
+	want := map[string]string{
+		"--spark-line-width": "1.5", "--spark-shape": "step", "--spark-fill": "flat", "--spark-dot": "none", "--spark-grid": "lines",
+	}
+	light, dark, media := themeSelectors("console", false)
+	for _, sel := range []string{light, dark, media} {
+		block, n := blockTokens(rules, sel)
+		if n != 1 {
+			t.Errorf("%s: %d rules, want 1", sel, n)
+		}
+		for _, d := range tokenDiffs(sel, block, want) {
+			t.Error(d)
+		}
+		if block["--accent"] != block["--text"] {
+			t.Errorf("%s: --accent = %q, want --text %q (the line is drawn in --accent)", sel, block["--accent"], block["--text"])
+		}
+	}
+}
+
+// checkSparklineBranches checks the style-dependent branches of drawSparkline.
+func checkSparklineBranches(t *testing.T, body string) {
+	t.Helper()
+	for _, re := range []string{
+		`\.shape\s*===\s*'step'`,
+		`\.grid\s*[!=]==\s*'(lines|none)'`,
+		`\.dot\s*[!=]==\s*'(ring|none)'`,
+	} {
+		if !regexp.MustCompile(re).MatchString(body) {
+			t.Errorf("chart.js drawSparkline: expected a match for %s", re)
+		}
+	}
+}
+
+// checkSparkGrid checks the baseline and the two dashed lines of drawSparkGrid.
+func checkSparkGrid(t *testing.T, grid string) {
+	t.Helper()
+	requireContains(t, "drawSparkGrid", grid, "setLineDash([2, 4])", "setLineDash([])", "stroke(", "strokeStyle")
+	for _, re := range []string{`0?\.25\b|/ 4\b`, `0?\.625\b|5 / 8\b`} {
+		if !regexp.MustCompile(re).MatchString(grid) {
+			t.Errorf("chart.js drawSparkGrid: expected a grid line position matching %s", re)
 		}
 	}
 }
