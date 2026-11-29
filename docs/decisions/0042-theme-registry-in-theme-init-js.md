@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-11-28
 - **Area:** Dashboard
-- **Source:** Issue #218
+- **Source:** Issue #218, issue #219
 - **Supersedes:** —
 
 ## Context
@@ -27,12 +27,17 @@ literal today, one of which turns a valid `0` into `0.28` and one of which has n
    without blocking, so `theme-init.js` would still need its own copy.
 4. **Readers and fallbacks in `chart.js`** — loaded before `gauge.js` and `app.js`. Cost: `chart.js` is a drawing
    library; the fallbacks belong next to the theme list they describe.
+5. **Non-colour drawing switches (line shape, end dot, fill, grid, caps) as numbers read by `themeNumber`**
+   (issue #219) — no third reader. Cost: a `0`/`1` that stands for a shape means nothing between its values, and a
+   theme that writes `step` silently gets Clear's drawing; a keyword reader names the shapes and checks them
+   against a fixed list.
 
 ## Decision
 
 Option 1. `theme-init.js` declares the registry `PIMONITOR_THEMES` (id and display name, default first), the map
 `DRAWING_FALLBACKS` of every custom property a canvas renderer reads with Clear's light value, and the readers
-`themeColor` and `themeNumber`; `app.js`, `chart.js` and `gauge.js` use only these. The rules are in
+`themeColor`, `themeNumber` and `themeKeyword` (a value from a fixed list, issue #219); `app.js`, `chart.js` and
+`gauge.js` use only these. The rules are in
 [Dashboard](../areas/dashboard.md#theme).
 
 ## Consequences

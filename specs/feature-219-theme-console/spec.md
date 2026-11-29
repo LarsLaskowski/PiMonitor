@@ -1,7 +1,7 @@
 # Spec: Theme Console (light and dark)
 
 Source: Issue #219
-Status: Draft
+Status: Approved by Lead
 
 ## Problem
 
@@ -152,9 +152,10 @@ only illustrate it.
 - What does the README show? Answered: a real screenshot of the built dashboard in Console light and dark beside
   `docs/dashboard.png`, not the mockups, which show elements this feature does not build; who takes it is the plan's.
 - Which canvas properties does Console need? Answered: today the readers serve exactly eight
-  ([Look](../../docs/areas/dashboard.md#look)); Console needs further ones (line shape, end dot, fill style, grid,
-  arc width, caps, the `ok` fill colour). Their names, and whether a non-colour property is a bounded number read
-  by `themeNumber` or a keyword from a fixed list read by a new reader, are the plan's; AC14 fixes their fallback.
+  ([Look](../../docs/areas/dashboard.md#look)); the plan adds `--border`, `--ok-fill`, two numbers (line and arc
+  width) and five keywords (line shape, fill, end dot, grid, arc caps) read by a new `themeKeyword` from a fixed
+  list ([plan.md](plan.md), [0042](../../docs/decisions/0042-theme-registry-in-theme-init-js.md)); AC14 fixes
+  their fallback.
 
 ## Area documents
 
