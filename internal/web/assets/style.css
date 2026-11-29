@@ -37,6 +37,14 @@
   --radius-chip: 8px;
   --card-padding: 8px 18px 18px;
   --gap: 16px;
+  --ok-fill: #16a34a;
+  --spark-line-width: 2;
+  --spark-shape: line;
+  --spark-fill: fade;
+  --spark-dot: ring;
+  --spark-grid: none;
+  --gauge-width: 9;
+  --gauge-cap: round;
 }
 
 /* Dark palette. Applied either by an explicit user choice
@@ -81,6 +89,14 @@
   --radius-chip: 8px;
   --card-padding: 8px 18px 18px;
   --gap: 16px;
+  --ok-fill: #22c55e;
+  --spark-line-width: 2;
+  --spark-shape: line;
+  --spark-fill: fade;
+  --spark-dot: ring;
+  --spark-grid: none;
+  --gauge-width: 9;
+  --gauge-cap: round;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -122,6 +138,162 @@
     --radius-chip: 8px;
     --card-padding: 8px 18px 18px;
     --gap: 16px;
+    --ok-fill: #22c55e;
+    --spark-line-width: 2;
+    --spark-shape: line;
+    --spark-fill: fade;
+    --spark-dot: ring;
+    --spark-grid: none;
+    --gauge-width: 9;
+    --gauge-cap: round;
+  }
+}
+
+/* Console theme (`data-style="console"`): the same three blocks as Clear. Accent, on-accent
+   and the ok fill are literals so the contrast checks can read them. */
+:root[data-style="console"] {
+  --bg: #f4f5f6;
+  --card-bg: #ffffff;
+  --text: #111418;
+  --muted: #5a626e;
+  --border: #d5d9df;
+  --track: #dde0e5;
+  --accent: #111418;
+  --on-accent: #ffffff;
+  --ok: #16a34a;
+  --ok-ink: #15803d;
+  --warn: #d97706;
+  --warn-ink: #92400e;
+  --crit: #dc2626;
+  --crit-ink: #b91c1c;
+  --shadow: 0 0 0 transparent;
+  --accent-system: #111418;
+  --accent-updates: #111418;
+  --accent-uptime: #111418;
+  --accent-cpu: #111418;
+  --accent-load: #111418;
+  --accent-temperature: #111418;
+  --accent-memory: #111418;
+  --accent-disks: #111418;
+  --accent-network: #111418;
+  --accent-openhab: #111418;
+  --chip-tint: 0%;
+  --btn-tint: 0%;
+  --btn-border-tint: 100%;
+  --spark-fill-alpha: 0.07;
+  --dialog-shadow: 0 0 0 transparent;
+  --backdrop: rgba(0, 0, 0, 0.5);
+  --radius-card: 6px;
+  --radius-control: 6px;
+  --radius-button: 6px;
+  --radius-chip: 0;
+  --card-padding: 0 14px 14px;
+  --gap: 12px;
+  --ok-fill: #111418;
+  --spark-line-width: 1.5;
+  --spark-shape: step;
+  --spark-fill: flat;
+  --spark-dot: none;
+  --spark-grid: lines;
+  --gauge-width: 5;
+  --gauge-cap: butt;
+}
+
+:root[data-style="console"][data-theme="dark"] {
+  --bg: #0b0c0e;
+  --card-bg: #121417;
+  --text: #e6e8eb;
+  --muted: #98a0ab;
+  --border: #282c33;
+  --track: #2b2f36;
+  --accent: #e6e8eb;
+  --on-accent: #121417;
+  --ok: #22c55e;
+  --ok-ink: #4ade80;
+  --warn: #f59e0b;
+  --warn-ink: #fbbf24;
+  --crit: #ef4444;
+  --crit-ink: #f87171;
+  --shadow: 0 0 0 transparent;
+  --accent-system: #e6e8eb;
+  --accent-updates: #e6e8eb;
+  --accent-uptime: #e6e8eb;
+  --accent-cpu: #e6e8eb;
+  --accent-load: #e6e8eb;
+  --accent-temperature: #e6e8eb;
+  --accent-memory: #e6e8eb;
+  --accent-disks: #e6e8eb;
+  --accent-network: #e6e8eb;
+  --accent-openhab: #e6e8eb;
+  --chip-tint: 0%;
+  --btn-tint: 0%;
+  --btn-border-tint: 100%;
+  --spark-fill-alpha: 0.09;
+  --dialog-shadow: 0 0 0 transparent;
+  --backdrop: rgba(0, 0, 0, 0.5);
+  --radius-card: 6px;
+  --radius-control: 6px;
+  --radius-button: 6px;
+  --radius-chip: 0;
+  --card-padding: 0 14px 14px;
+  --gap: 12px;
+  --ok-fill: #e6e8eb;
+  --spark-line-width: 1.5;
+  --spark-shape: step;
+  --spark-fill: flat;
+  --spark-dot: none;
+  --spark-grid: lines;
+  --gauge-width: 5;
+  --gauge-cap: butt;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-style="console"]:not([data-theme]) {
+    --bg: #0b0c0e;
+    --card-bg: #121417;
+    --text: #e6e8eb;
+    --muted: #98a0ab;
+    --border: #282c33;
+    --track: #2b2f36;
+    --accent: #e6e8eb;
+    --on-accent: #121417;
+    --ok: #22c55e;
+    --ok-ink: #4ade80;
+    --warn: #f59e0b;
+    --warn-ink: #fbbf24;
+    --crit: #ef4444;
+    --crit-ink: #f87171;
+    --shadow: 0 0 0 transparent;
+    --accent-system: #e6e8eb;
+    --accent-updates: #e6e8eb;
+    --accent-uptime: #e6e8eb;
+    --accent-cpu: #e6e8eb;
+    --accent-load: #e6e8eb;
+    --accent-temperature: #e6e8eb;
+    --accent-memory: #e6e8eb;
+    --accent-disks: #e6e8eb;
+    --accent-network: #e6e8eb;
+    --accent-openhab: #e6e8eb;
+    --chip-tint: 0%;
+    --btn-tint: 0%;
+    --btn-border-tint: 100%;
+    --spark-fill-alpha: 0.09;
+    --dialog-shadow: 0 0 0 transparent;
+    --backdrop: rgba(0, 0, 0, 0.5);
+    --radius-card: 6px;
+    --radius-control: 6px;
+    --radius-button: 6px;
+    --radius-chip: 0;
+    --card-padding: 0 14px 14px;
+    --gap: 12px;
+    --ok-fill: #e6e8eb;
+    --spark-line-width: 1.5;
+    --spark-shape: step;
+    --spark-fill: flat;
+    --spark-dot: none;
+    --spark-grid: lines;
+    --gauge-width: 5;
+    --gauge-cap: butt;
   }
 }
 
@@ -451,6 +623,12 @@ main {
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.1;
+}
+
+/* Clear sets the unit apart from the number by a space; Console replaces it
+   by a margin (scoped rules below). */
+.metric-unit::before {
+  content: " ";
 }
 
 .metric-sub {
@@ -1096,4 +1274,306 @@ footer {
 .net-rate .net-icon {
   width: 14px;
   height: 14px;
+}
+
+/* Console theme rules: every selector is scoped to the theme and every colour is a token. The monospace stack is written once. */
+
+:root[data-style="console"] body,
+:root[data-style="console"] button,
+:root[data-style="console"] input {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+}
+
+:root[data-style="console"] body {
+  font-size: 13px;
+}
+
+/* Header and banner */
+
+:root[data-style="console"] header {
+  padding: 16px 20px 8px;
+}
+
+:root[data-style="console"] main {
+  padding: 16px 20px 32px;
+}
+
+:root[data-style="console"] .logo-tile {
+  display: none;
+}
+
+:root[data-style="console"] header h1 {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+:root[data-style="console"] header .subtitle {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+:root[data-style="console"] .header-buttons .icon {
+  stroke-width: 1.75;
+}
+
+:root[data-style="console"] .alert-banner {
+  margin: 0 20px 16px;
+}
+
+:root[data-style="console"] .alert-banner.metric-warn {
+  border: 1px solid var(--warn);
+  background: color-mix(in srgb, var(--warn) 10%, transparent);
+}
+
+:root[data-style="console"] .alert-banner.metric-crit {
+  border: 1px solid var(--crit);
+  background: color-mix(in srgb, var(--crit) 10%, transparent);
+}
+
+:root[data-style="console"] .alert-badge,
+:root[data-style="console"] .stale-badge {
+  border-radius: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+:root[data-style="console"] .alert-badge {
+  font-size: 11px;
+}
+
+:root[data-style="console"] .stale-badge {
+  font-size: 11px;
+  border: 1px solid var(--warn);
+  background: color-mix(in srgb, var(--warn) 10%, transparent);
+}
+
+:root[data-style="console"] .alert-badge.metric-warn {
+  border: 1px solid var(--warn);
+  background: color-mix(in srgb, var(--warn) 10%, transparent);
+}
+
+:root[data-style="console"] .alert-badge.metric-crit {
+  border: 1px solid var(--crit);
+  background: color-mix(in srgb, var(--crit) 10%, transparent);
+}
+
+:root[data-style="console"] .alert-badge::before,
+:root[data-style="console"] .stale-badge::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  background: currentColor;
+  vertical-align: middle;
+}
+
+/* Cards: the heading is a strip; in a clickable card the whole strip is the button */
+
+:root[data-style="console"] .card h2 {
+  min-height: 44px;
+  margin: 0 -14px 12px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+:root[data-style="console"] .card-clickable h2 {
+  padding: 0;
+}
+
+:root[data-style="console"] .card-clickable .card-header-btn {
+  padding: 0 14px;
+}
+
+:root[data-style="console"] .card-icon {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+  background: none;
+}
+
+:root[data-style="console"] .card-icon .icon {
+  width: 14px;
+  height: 14px;
+}
+
+:root[data-style="console"] .card-header-btn .chevron {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+
+:root[data-style="console"] #card-system,
+:root[data-style="console"] #card-uptime {
+  padding: 0 14px 10px;
+}
+
+:root[data-style="console"] #card-system h2,
+:root[data-style="console"] #card-uptime h2 {
+  margin-bottom: 8px;
+}
+
+/* Rows */
+
+:root[data-style="console"] .kv-row {
+  font-size: 13px;
+  padding: 6px 0;
+  border-bottom: 1px dashed var(--border);
+}
+
+:root[data-style="console"] .kv-row:last-child,
+:root[data-style="console"] .pihole-section .kv-row {
+  border-bottom: none;
+}
+
+:root[data-style="console"] .kv-val {
+  font-weight: 400;
+}
+
+:root[data-style="console"] .net-row {
+  border-bottom: 1px dashed var(--border);
+}
+
+:root[data-style="console"] .net-row:last-child {
+  border-bottom: none;
+}
+
+:root[data-style="console"] .net-rate .net-icon {
+  width: 13px;
+  height: 13px;
+}
+
+:root[data-style="console"] .pihole-section {
+  border-top: 1px dashed var(--border);
+}
+
+:root[data-style="console"] .pihole-section .metric-sub {
+  font-size: 12px;
+}
+
+/* Colour only for warn and crit: ok text is --text; the Pi-hole status keeps a green dot */
+
+:root[data-style="console"] .metric-ok,
+:root[data-style="console"] .kv-val.metric-ok,
+:root[data-style="console"] .updates-table td.pkg-new {
+  color: var(--text);
+}
+
+:root[data-style="console"] #pihole-status::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  background: var(--muted);
+}
+
+:root[data-style="console"] #pihole-status.metric-ok::before {
+  background: var(--ok);
+}
+
+:root[data-style="console"] #pihole-status.metric-warn::before {
+  background: var(--warn);
+}
+
+/* Metric value, number and unit */
+
+:root[data-style="console"] .metric-value {
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+:root[data-style="console"] .metric-unit {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--muted);
+  margin-left: 4px;
+}
+
+:root[data-style="console"] .metric-unit::before {
+  content: none;
+}
+
+:root[data-style="console"] .metric-sub {
+  font-size: 12px;
+}
+
+/* Segmented bars: 6 px segments, 2 px gaps, both patterns start at the track's left edge */
+
+:root[data-style="console"] .bar-track {
+  height: 12px;
+  border-radius: 0;
+  background: repeating-linear-gradient(90deg, var(--track) 0 6px, transparent 6px 8px);
+}
+
+:root[data-style="console"] .bar-fill {
+  height: 12px;
+  border-radius: 0;
+  background: repeating-linear-gradient(90deg, var(--ok-fill) 0 6px, transparent 6px 8px);
+}
+
+:root[data-style="console"] .bar-fill.metric-warn {
+  background: repeating-linear-gradient(90deg, var(--warn) 0 6px, transparent 6px 8px);
+}
+
+:root[data-style="console"] .bar-fill.metric-crit {
+  background: repeating-linear-gradient(90deg, var(--crit) 0 6px, transparent 6px 8px);
+}
+
+:root[data-style="console"] .bar-row {
+  margin-bottom: 12px;
+}
+
+:root[data-style="console"] .bar-row:last-child {
+  margin-bottom: 0;
+}
+
+:root[data-style="console"] .bar-label {
+  font-size: 12px;
+}
+
+/* Charts and gauges */
+
+:root[data-style="console"] .sparkline {
+  height: 48px;
+}
+
+:root[data-style="console"] .gauge .gauge-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+:root[data-style="console"] .gauge .gauge-value {
+  font-weight: 600;
+}
+
+/* Buttons, dialogs and footer */
+
+:root[data-style="console"] .updates-button {
+  font-size: 13px;
+}
+
+:root[data-style="console"] .apikey-submit {
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--accent);
+}
+
+:root[data-style="console"] footer {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+:root[data-style="console"] footer a {
+  color: var(--text);
+  text-decoration: underline;
 }

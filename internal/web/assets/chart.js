@@ -1,6 +1,105 @@
 // Minimal canvas sparkline renderer. Deliberately hand-rolled instead of
 // vendoring a charting library: the dashboard only needs a handful of
 // small trend lines, not zoom/pan/tooltip interactivity.
+
+// sparkStyle reads the sparkline drawing properties of the active theme and
+// returns { shape, lineWidth, fill, fillAlpha, dot, grid, cardBg, border }.
+function sparkStyle() {
+  return {
+    shape: themeKeyword('--spark-shape', ['line', 'step']),
+    lineWidth: themeNumber('--spark-line-width', 0.5, 6),
+    fill: themeKeyword('--spark-fill', ['fade', 'flat']),
+    fillAlpha: themeNumber('--spark-fill-alpha', 0, 1),
+    dot: themeKeyword('--spark-dot', ['ring', 'none']),
+    grid: themeKeyword('--spark-grid', ['none', 'lines']),
+    cardBg: themeColor('--card-bg'),
+    border: themeColor('--border'),
+  };
+}
+
+// drawSparkGrid draws the baseline and the two dashed grid lines in `color`.
+function drawSparkGrid(ctx, width, height, color) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1;
+  ctx.lineCap = 'butt';
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.moveTo(0, height - 0.5);
+  ctx.lineTo(width, height - 0.5);
+  ctx.stroke();
+  ctx.setLineDash([2, 4]);
+  [0.25, 0.625].forEach(f => {
+    const y = Math.round(height * f) + 0.5;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(width, y);
+    ctx.stroke();
+  });
+  ctx.setLineDash([]);
+  ctx.restore();
+}
+
+// traceSparkline adds the path through the points xy ({ x, y }) to ctx, held
+// horizontally to the next x when `stepped`.
+function traceSparkline(ctx, xy, stepped) {
+  ctx.beginPath();
+  xy.forEach((p, i) => {
+    if (i === 0) {
+      ctx.moveTo(p.x, p.y);
+      return;
+    }
+    if (stepped) {
+      ctx.lineTo(p.x, xy[i - 1].y);
+    }
+    ctx.lineTo(p.x, p.y);
+  });
+}
+
+// fillSparkline fills the area under the line through xy in `color` as
+// `style` (see sparkStyle) says: flat at the fill alpha, or faded to
+// transparent towards the bottom. The gradient erases the fill
+// (destination-out) from none at the top to all of it at the bottom, so any
+// CSS colour works.
+function fillSparkline(ctx, xy, height, color, style) {
+  const first = xy[0];
+  const last = xy[xy.length - 1];
+  traceSparkline(ctx, xy, style.shape === 'step');
+  ctx.lineTo(last.x, height);
+  ctx.lineTo(first.x, height);
+  ctx.closePath();
+  ctx.save();
+  ctx.clip();
+  ctx.globalAlpha = style.fillAlpha;
+  ctx.fillStyle = color;
+  ctx.fill();
+  // A 'flat' fill (any word but 'fade') keeps the fill alpha alone.
+  if (style.fill === 'fade') {
+    ctx.globalAlpha = 1;
+    const fade = ctx.createLinearGradient(0, 0, 0, height);
+    fade.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    fade.addColorStop(1, 'rgba(0, 0, 0, 1)');
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = fade;
+    ctx.fillRect(first.x, 0, last.x - first.x, height);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  ctx.restore();
+}
+
+// drawSparkDot draws the newest-point dot at `last` ({ x, y }) with a ring in
+// `cardBg`.
+function drawSparkDot(ctx, last, color, cardBg) {
+  ctx.beginPath();
+  ctx.arc(last.x, last.y, 7, 0, 2 * Math.PI);
+  ctx.fillStyle = cardBg;
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(last.x, last.y, 4, 0, 2 * Math.PI);
+  ctx.fillStyle = color;
+  ctx.fill();
+}
+
 function drawSparkline(canvas, points, opts) {
   opts = opts || {};
   const color = opts.color || themeColor('--accent');
@@ -39,62 +138,24 @@ function drawSparkline(canvas, points, opts) {
     return cssHeight - pad - t * (cssHeight - pad * 2);
   };
 
-  const fillAlpha = themeNumber('--spark-fill-alpha', 0, 1);
-  const cardBg = themeColor('--card-bg');
-  const lastX = pad + (points.length - 1) * stepX;
-  const lastY = yFor(points[points.length - 1].v);
+  const style = sparkStyle();
+  const xy = points.map((p, i) => ({ x: pad + i * stepX, y: yFor(p.v) }));
 
-  const linePath = () => {
-    ctx.beginPath();
-    points.forEach((p, i) => {
-      const x = pad + i * stepX;
-      const y = yFor(p.v);
-      if (i === 0) {
-        ctx.moveTo(x, y);
-      } else {
-        ctx.lineTo(x, y);
-      }
-    });
-  };
+  if (style.grid !== 'none') {
+    drawSparkGrid(ctx, cssWidth, cssHeight, style.border);
+  }
+  fillSparkline(ctx, xy, cssHeight, color, style);
 
-  // Fill under the line in the line colour, faded to transparent towards
-  // the bottom: the gradient erases the fill (destination-out) from none at
-  // the top to all of it at the bottom, so any CSS colour works.
-  linePath();
-  ctx.lineTo(lastX, cssHeight);
-  ctx.lineTo(pad, cssHeight);
-  ctx.closePath();
-  ctx.save();
-  ctx.clip();
-  ctx.globalAlpha = fillAlpha;
-  ctx.fillStyle = color;
-  ctx.fill();
-  ctx.globalAlpha = 1;
-  const fade = ctx.createLinearGradient(0, 0, 0, cssHeight);
-  fade.addColorStop(0, 'rgba(0, 0, 0, 0)');
-  fade.addColorStop(1, 'rgba(0, 0, 0, 1)');
-  ctx.globalCompositeOperation = 'destination-out';
-  ctx.fillStyle = fade;
-  ctx.fillRect(0, 0, cssWidth, cssHeight);
-  ctx.globalCompositeOperation = 'source-over';
-  ctx.restore();
-
-  linePath();
+  traceSparkline(ctx, xy, style.shape === 'step');
   ctx.strokeStyle = color;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = style.lineWidth;
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   ctx.stroke();
 
-  // Newest point: a dot with a ring in the card colour.
-  ctx.beginPath();
-  ctx.arc(lastX, lastY, 7, 0, 2 * Math.PI);
-  ctx.fillStyle = cardBg;
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(lastX, lastY, 4, 0, 2 * Math.PI);
-  ctx.fillStyle = color;
-  ctx.fill();
+  if (style.dot !== 'none') {
+    drawSparkDot(ctx, xy[xy.length - 1], color, style.cardBg);
+  }
 }
 
 // Time-scaled line chart for series whose points are not evenly spaced

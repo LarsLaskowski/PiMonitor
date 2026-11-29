@@ -2,6 +2,7 @@
 // (Clear). A theme's id is its `data-style` value and the stored choice.
 const PIMONITOR_THEMES = Object.freeze([
   Object.freeze({ id: 'clear', name: 'Clear' }),
+  Object.freeze({ id: 'console', name: 'Console' }),
 ]);
 
 // Clear's light values of the custom properties the canvas renderers read.
@@ -10,10 +11,18 @@ const DRAWING_FALLBACKS = Object.freeze({
   '--muted': '#5f6876',
   '--card-bg': '#ffffff',
   '--track': '#e8eaef',
-  '--ok': '#16a34a',
   '--warn': '#d97706',
   '--crit': '#dc2626',
   '--spark-fill-alpha': '0.28',
+  '--border': '#e4e7ec',
+  '--ok-fill': '#16a34a',
+  '--spark-line-width': '2',
+  '--spark-shape': 'line',
+  '--spark-fill': 'fade',
+  '--spark-dot': 'ring',
+  '--spark-grid': 'none',
+  '--gauge-width': '9',
+  '--gauge-cap': 'round',
 });
 
 // themeValue returns the trimmed computed value of the custom property `name`.
@@ -35,6 +44,13 @@ function themeNumber(name, min, max) {
   const v = themeValue(name);
   const n = Number(v);
   return v !== '' && Number.isFinite(n) && n >= min && n <= max ? n : Number(DRAWING_FALLBACKS[name]);
+}
+
+// themeKeyword returns the trimmed computed value of the custom property
+// `name` when `allowed` holds it, else Clear's value.
+function themeKeyword(name, allowed) {
+  const v = themeValue(name);
+  return allowed.includes(v) ? v : DRAWING_FALLBACKS[name];
 }
 
 // Apply a previously chosen theme before the first paint to avoid a flash

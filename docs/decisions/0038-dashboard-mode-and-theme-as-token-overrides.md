@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-11-28
 - **Area:** Dashboard
-- **Source:** Issue #217, issue #218
+- **Source:** Issue #217, issue #218, issue #219
 - **Supersedes:** —
 
 ## Context
@@ -28,19 +28,25 @@ names, and each design has to be swappable without touching the markup or the sc
    — a theme is reviewed in one file. Cost: one more request revalidated on every load per theme, a link and asset
    tests per file, and the token key set test reads several files; the blocks are short, so `style.css` keeps them
    after Clear's palette.
+5. **Everything a theme changes as a token, so a theme is palette blocks only** (considered for Console, issue #219)
+   — no theme ever adds a rule. Cost: Console changes fonts, border styles, bar patterns, heading layout and hidden
+   elements; about thirty more tokens would enter all three blocks of every theme, Clear's included, where most
+   name a property Clear does not use.
 
 ## Decision
 
 Option 1. Light/dark is the *mode*; its storage key `pimonitor-theme` and attribute `data-theme` keep their names,
 since renaming them would reset every stored choice. The look is described in
 [Dashboard](../areas/dashboard.md#look); the per-card colours are tokens of the palette blocks like every other
-colour.
+colour. What a theme changes beyond a token value (a font family, a dashed border, a segmented bar, a hidden element)
+is a rule scoped to `:root[data-style="<id>"]` that uses only tokens (issue #219).
 
 ## Consequences
 
-- A later theme only adds override blocks — light, explicit dark and OS dark under its `data-style` value
-  ([0041](0041-theme-choice-per-browser-as-pimonitor-style.md)) — to `style.css`, after Clear's palette; `style.css`
-  holds no colour literal outside the palette blocks. The page has one DOM for every theme: no per-theme markup and
+- A later theme adds override blocks — light, explicit dark and OS dark under its `data-style` value
+  ([0041](0041-theme-choice-per-browser-as-pimonitor-style.md)) — to `style.css`, after Clear's palette, and its
+  scoped rules after those; `style.css` holds no colour literal outside the palette blocks, and no unscoped rule
+  changes for a theme other than Clear, so a mode switch still changes tokens only. The page has one DOM for every theme: no per-theme markup and
   no per-theme HTML rendering in `app.js`.
 - Canvas widgets take a theme's differences only from custom properties; every one they read is a palette token in
   every block of every theme, so all blocks share one token key set (issue #218,

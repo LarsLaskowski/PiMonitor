@@ -201,6 +201,24 @@
     if (el) el.textContent = text;
   }
 
+  // setMetricValue shows a metric value as a number element and, only when
+  // `unit` is non-empty, a unit element, so a theme can style the unit apart.
+  function setMetricValue(id, number, unit) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const num = document.createElement('span');
+    num.className = 'metric-number';
+    num.textContent = number;
+    const nodes = [num];
+    if (unit) {
+      const u = document.createElement('span');
+      u.className = 'metric-unit';
+      u.textContent = unit;
+      nodes.push(u);
+    }
+    el.replaceChildren(...nodes);
+  }
+
   function fmtBytes(bytes) {
     if (bytes === undefined || bytes === null) return '–';
     const units = ['B', 'KB', 'MB', 'GB', 'TB'];
@@ -298,7 +316,7 @@
     setText('uptime-value', fmtUptime(snap.uptime_seconds));
 
     // CPU
-    setText('cpu-overall', snap.cpu.overall_percent.toFixed(1) + ' %');
+    setMetricValue('cpu-overall', snap.cpu.overall_percent.toFixed(1), '%');
     document.getElementById('cpu-overall').className =
       'metric-value ' + levelClass(snap.cpu.overall_percent, t.cpu_warn_percent, t.cpu_crit_percent);
     if (snap.cpu.per_core_percent?.length) {
@@ -316,17 +334,17 @@
     // Temperature
     const tempEl = document.getElementById('temp-value');
     if (snap.temperature?.zone) {
-      setText('temp-value', snap.temperature.celsius.toFixed(1) + ' °C');
+      setMetricValue('temp-value', snap.temperature.celsius.toFixed(1), '°C');
       tempEl.className = 'metric-value ' + levelClass(snap.temperature.celsius, t.temperature_warn_c, t.temperature_crit_c);
     } else {
-      setText('temp-value', 'n/a');
+      setMetricValue('temp-value', 'n/a', '');
       tempEl.className = 'metric-value';
     }
     // Secondary temperature readings, each present only when vcgencmd
     // answered for it: the GPU/SoC die sensor, and the Pi 4/5 PMIC.
     const tempExtras = [];
-    if (snap.gpu_temperature) tempExtras.push('GPU: ' + snap.gpu_temperature.celsius.toFixed(1) + ' °C');
-    if (snap.pmic_temperature) tempExtras.push('PMIC: ' + snap.pmic_temperature.celsius.toFixed(1) + ' °C');
+    if (snap.gpu_temperature) tempExtras.push(`GPU: ${snap.gpu_temperature.celsius.toFixed(1)} °C`);
+    if (snap.pmic_temperature) tempExtras.push(`PMIC: ${snap.pmic_temperature.celsius.toFixed(1)} °C`);
     setText('temp-gpu', tempExtras.join(' · '));
 
     // Memory & swap (show absolute sizes alongside the percentage, like
@@ -982,7 +1000,7 @@
       title: 'CPU Usage',
       historyKey: 'cpu_percent',
       opts: { min: 0, max: 100 },
-      fmt: v => v.toFixed(1) + ' %',
+      fmt: v => `${v.toFixed(1)} %`,
     },
     load: {
       title: 'Load Average (1 min)',
@@ -994,13 +1012,13 @@
       title: 'Temperature',
       historyKey: 'temperature',
       opts: {},
-      fmt: v => v.toFixed(1) + ' °C',
+      fmt: v => `${v.toFixed(1)} °C`,
     },
     memory: {
       title: 'Memory Usage',
       historyKey: 'memory_used_percent',
       opts: { min: 0, max: 100 },
-      fmt: v => v.toFixed(1) + ' %',
+      fmt: v => `${v.toFixed(1)} %`,
     },
   };
 
