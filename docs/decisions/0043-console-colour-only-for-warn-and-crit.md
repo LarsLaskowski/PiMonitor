@@ -1,6 +1,6 @@
 # 0043: In Console, colour is reserved for `warn` and `crit`
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-29
 - **Area:** Dashboard
 - **Source:** Issue #219
