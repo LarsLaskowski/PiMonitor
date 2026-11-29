@@ -158,7 +158,7 @@ client of the [HTTP API](http-api.md) like any third-party integration and has n
 
 - CPU usage, temperature, memory, swap and each filesystem are colored `crit` when the value is greater than or
   equal to the matching `*_crit` threshold from `/api/v1/config`, otherwise `warn` when greater than or equal to the
-  `*_warn` threshold, otherwise `ok` — the same comparison the alert engine uses.
+  `*_warn` threshold, otherwise `ok` — the same comparison the alert engine uses. The levels are the same in every theme; only the color of `ok` differs: green in Clear, `--text` in Console, where color marks only `warn` and `crit` (*Look*, [0043](../decisions/0043-console-colour-only-for-warn-and-crit.md)).
 - The load-average gauges (1, 5 and 15 min) run from 0 to the CPU core count and are colored against the CPU
   thresholds scaled to the core count (`cores × cpu_warn_percent / 100`, `cores × cpu_crit_percent / 100`).
 - Coloring follows the raw value of every poll and is independent of alert state: a value can be colored `crit`
@@ -207,7 +207,7 @@ client of the [HTTP API](http-api.md) like any third-party integration and has n
 ### Theme
 
 - A theme is a named set of palette tokens, chosen independently of the mode. The registered themes are listed once,
-  in `PIMONITOR_THEMES` of `theme-init.js`; today only Clear exists, and it is the default (the first entry).
+  in `PIMONITOR_THEMES` of `theme-init.js`: Clear, the default (the first entry), and Console (`console`), second.
 - The default is the absence of the `data-style` attribute on `<html>`; any other theme sets `data-style` to its id.
 - The choice is stored in `localStorage` under `pimonitor-style` (the theme's id). A stored value that is no
   registered id (unknown, differently cased, unreadable) means Clear; it is kept in storage unchanged, never
@@ -220,28 +220,50 @@ client of the [HTTP API](http-api.md) like any third-party integration and has n
 - All themes are in the one `style.css`, one DOM. A theme other than Clear has three palette blocks
   (`:root[data-style="<id>"]`, with `[data-theme="dark"]`, and inside `prefers-color-scheme: dark` with
   `:not([data-theme])`), each with the same token set as Clear's.
-- Reasons: [0041](../decisions/0041-theme-choice-per-browser-as-pimonitor-style.md),
+- Console follows the Clear blocks with its own palette (monospace look, outlined buttons, no shadows). Its
+  `--accent` and every `--accent-<card>` are the mode's `--text` hex, `--on-accent` the `--card-bg` hex, and
+  `--shadow` and `--dialog-shadow` are `0 0 0 transparent` instead of `none`, which would make the
+  `box-shadow` list of `.theme-toggle:hover` invalid. Its look beyond tokens is rules in `style.css` whose every
+  selector starts with `:root[data-style="console"]`; only the unit gap `.metric-unit::before` is an unscoped rule.
+- Reasons: [0038](../decisions/0038-dashboard-mode-and-theme-as-token-overrides.md),
+  [0041](../decisions/0041-theme-choice-per-browser-as-pimonitor-style.md),
   [0042](../decisions/0042-theme-registry-in-theme-init-js.md).
 
 ### Look
 
-- The canvas renderers read exactly these custom properties through `themeColor`/`themeNumber` of `theme-init.js`:
-  `--accent`, `--muted`, `--card-bg`, `--track`, `--ok`, `--warn`, `--crit` and `--spark-fill-alpha`. An empty or
-  unparseable value, or a `--spark-fill-alpha` outside 0 to 1, is replaced by Clear's light value; any valid value,
-  `0` included, is used as is.
+- The canvas renderers read exactly these custom properties through `themeColor`, `themeNumber` and `themeKeyword`
+  of `theme-init.js`: the colors `--accent`, `--muted`, `--card-bg`, `--track`, `--border`, `--ok-fill`, `--warn` and
+  `--crit`; the numbers `--spark-fill-alpha` (0 to 1), `--spark-line-width` (0.5 to 6) and `--gauge-width` (1 to
+  12); the keywords `--spark-shape` (`line`, `step`), `--spark-fill` (`fade`, `flat`), `--spark-dot` (`ring`,
+  `none`), `--spark-grid` (`none`, `lines`) and `--gauge-cap` (`round`, `butt`). An empty or unparseable value, a
+  number outside its range or a word outside its list is replaced by Clear's light value; any valid value, `0`
+  included, is used as is.
 - Every color comes from a token of the palette blocks of `style.css` (light, explicit dark and OS dark, the two
   dark blocks identical); every palette block of every theme, Clear's three included, declares the same token keys,
   and no rule outside them holds a color literal. Both the text and the fills of the page use
   these tokens, so a mode switch changes tokens only.
 - Status text (values, percentages, badges, the alert banner, the API-key error) uses the `*-ink` variant of
-  `ok`/`warn`/`crit`; bar fills and the card border of an alerting card use the base color. Text on an accent fill
+  `ok`/`warn`/`crit`; bar fills and the card border of an alerting card use the base color (for `ok`: `--ok` on Clear's bars, `--ok-fill` on the gauge arc and on Console's bars). Text on an accent fill
   uses `--on-accent`.
+- Console colors `ok` text with `--text` (`.metric-ok` and the new-version column of the update list); color
+  appears only for `warn` and `crit`, plus the Pi-hole status dot (green when up to date, amber with an update).
+  The ok fill of the gauge arc and of Console's bars is `--ok-fill`: Clear's green (equal to its `--ok`, which Clear's bars use), Console's `--text`
+  ([0043](../decisions/0043-console-colour-only-for-warn-and-crit.md)).
 - A bar label shows the percentage emphasised, colored only at `warn` and `crit`, and the byte sizes muted beside it.
-- The load gauge draws a 9 px arc on the `--track` color and shows its value inside the arc; the value's font size
-  scales with the gauge width.
-- A sparkline is a 2 px line with a fill that fades towards the bottom and a dot with a ring at the newest point,
-  inset so the dot is never clipped.
-- A card's own color appears only on its 28 px icon chip and on the hover/focus highlight of a clickable card; cards
+- The load gauge draws an arc of `--gauge-width` (Clear 9 px with round caps, Console 5 px with butt caps) on the
+  `--track` color and shows its value inside the arc; the value's font size scales with the gauge width in both
+  themes.
+- A sparkline (and the detail chart) is a line of `--spark-line-width` with a fill and, as the theme says, a dot
+  with a ring at the newest point, inset so the dot is never clipped. Clear: a 2 px line, a fill fading towards the
+  bottom and the dot. Console: a 1.5 px stepped line (each point held to the next x), a flat low-opacity fill, a
+  solid baseline with two dashed lines at 25 % and 62.5 % of the height, and no dot.
+- A metric value of CPU usage and temperature is a number element (`.metric-number`) and, when there is a unit, a
+  unit element (`.metric-unit`), built by `createElement` and `textContent`. Clear separates them by a space
+  (`.metric-unit::before`); Console sets the unit 15 px, muted, 4 px apart without the space.
+- Console's bars are 12 px high and square, drawn as a repeating gradient of 6 px segments with 2 px gaps on the
+  track and on the fill, both from the track's left edge; its card heading is a 44 px strip with a bottom border
+  across the card, and in a clickable card the whole strip is the button.
+- A card's own color appears only on its icon chip (28 px in Clear; Console draws a 14 px icon in `--muted` without a chip and sets every card color to `--text`) and on the hover/focus highlight of a clickable card; cards
   have no colored top border. Clickable cards end their heading with a chevron.
 - Icons are inline SVG drawn in `currentColor`, hidden from assistive technology; the page uses no emoji. The mode
   button shows the moon in light mode and the sun in dark mode, chosen by CSS. The network card names its rates
@@ -292,6 +314,7 @@ client of the [HTTP API](http-api.md) like any third-party integration and has n
 - [0040](../decisions/0040-dashboard-icons-inline-svg.md): inline SVG icons
 - [0041](../decisions/0041-theme-choice-per-browser-as-pimonitor-style.md): theme choice per browser
 - [0042](../decisions/0042-theme-registry-in-theme-init-js.md): theme registry in `theme-init.js`
+- [0043](../decisions/0043-console-colour-only-for-warn-and-crit.md): in Console, colour only for `warn` and `crit`
 
 ## Not here
 

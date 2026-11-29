@@ -10,7 +10,7 @@
 function gaugeColorVar(colorClass) {
   if (colorClass === 'metric-crit') return '--crit';
   if (colorClass === 'metric-warn') return '--warn';
-  return '--ok';
+  return '--ok-fill';
 }
 
 function drawGauge(canvas, value, max, colorClass) {
@@ -25,7 +25,8 @@ function drawGauge(canvas, value, max, colorClass) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, cssWidth, cssHeight);
 
-  const lineWidth = 9;
+  const lineWidth = themeNumber('--gauge-width', 1, 12);
+  const lineCap = themeKeyword('--gauge-cap', ['round', 'butt']);
   const margin = 4;
   const cx = cssWidth / 2;
   const cy = cssHeight - margin - lineWidth / 2;
@@ -48,7 +49,7 @@ function drawGauge(canvas, value, max, colorClass) {
   ctx.arc(cx, cy, radius, startAngle, endAngle, false);
   ctx.lineWidth = lineWidth;
   ctx.strokeStyle = trackColor;
-  ctx.lineCap = 'round';
+  ctx.lineCap = lineCap;
   ctx.stroke();
 
   // Value arc (proportional sweep from the left).
@@ -58,6 +59,6 @@ function drawGauge(canvas, value, max, colorClass) {
   ctx.arc(cx, cy, radius, startAngle, startAngle + Math.PI * clamped, false);
   ctx.lineWidth = lineWidth;
   ctx.strokeStyle = fillColor;
-  ctx.lineCap = 'round';
+  ctx.lineCap = lineCap;
   ctx.stroke();
 }
