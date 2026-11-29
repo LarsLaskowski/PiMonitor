@@ -951,3 +951,66 @@ func checkOkFillHex(t *testing.T, rules []cssRule, fallbacks map[string]string) 
 		t.Error("chart.js, gauge.js, app.js: --ok is still read by a canvas renderer, want --ok-fill")
 	}
 }
+
+// TestThemeRegistry_HasConsole_AC1 guards the registry entry of feature 219:
+// Console follows Clear with the id the stylesheet and the stored choice use
+// and the name the picker shows. The picker, the stored-theme and the
+// attribute tests run over the registry, so this entry reaches them.
+func TestThemeRegistry_HasConsole_AC1(t *testing.T) {
+	themes := parseThemeRegistry(readAsset(t, "theme-init.js"))
+
+	t.Run("AC1 Console is the second entry after Clear", func(t *testing.T) {
+		want := []themeEntry{{"clear", "Clear"}, {"console", "Console"}}
+		if !slices.Equal(themes, want) {
+			t.Errorf("theme-init.js registry = %v, want %v", themes, want)
+		}
+	})
+
+	t.Run("AC1 the picker is built from the registry and shown with two themes", func(t *testing.T) {
+		body := jsFunctionBody(readAsset(t, "app.js"), "function buildStylePicker(")
+		requireContains(t, "buildStylePicker", body, "for (const theme of PIMONITOR_THEMES)",
+			"classList.toggle('hidden', PIMONITOR_THEMES.length < 2)")
+	})
+}
+
+// TestAppJS_ThemeSwitchRedraws_AC10 guards that switching the theme or the
+// mode restyles the page through the attributes and redraws every canvas
+// widget without a reload: both switches end in repaintCanvases, which
+// renders the metrics (the gauges) and the history (the sparklines, the
+// detail chart and the openHAB chart) again from the cached data.
+func TestAppJS_ThemeSwitchRedraws_AC10(t *testing.T) {
+	js := readAsset(t, "app.js")
+
+	t.Run("AC10 applyStyle and applyTheme repaint the canvases", func(t *testing.T) {
+		for _, fn := range []string{"function applyStyle(", "function applyTheme("} {
+			requireContains(t, fn, jsFunctionBody(js, fn), "repaintCanvases();")
+		}
+	})
+
+	t.Run("AC10 repaintCanvases renders the cached metrics and history again", func(t *testing.T) {
+		requireContains(t, "repaintCanvases", jsFunctionBody(js, "function repaintCanvases()"),
+			"if (latestSnapshot) renderMetrics(latestSnapshot);", "if (latestHistory) renderHistory(latestHistory);")
+	})
+
+	t.Run("AC10 the history render redraws the sparklines, the openHAB chart and the detail chart", func(t *testing.T) {
+		requireContains(t, "renderHistory", jsFunctionBody(js, "function renderHistory("),
+			"redrawSparklines(hist);", "renderDetailChart(")
+		requireContains(t, "redrawSparklines", jsFunctionBody(js, "function redrawSparklines("),
+			"drawSparkline(", "drawOpenHABChart(hist)")
+	})
+
+	t.Run("AC10 the metrics render draws the load gauges", func(t *testing.T) {
+		requireContains(t, "renderMetrics", jsFunctionBody(js, "function renderMetrics("), "redrawGauges(snap);")
+		requireContains(t, "redrawGauges", jsFunctionBody(js, "function redrawGauges("), "renderGauge('gauge-load1'")
+		requireContains(t, "renderGauge", jsFunctionBody(js, "function renderGauge("), "drawGauge(canvas,")
+	})
+
+	t.Run("AC10 neither switch reloads the page", func(t *testing.T) {
+		for _, fn := range []string{"function applyStyle(", "function applyTheme(", "function selectStyle(", "function toggleTheme("} {
+			body := jsFunctionBody(js, fn)
+			if strings.Contains(body, "location.reload") || strings.Contains(body, "location.href") {
+				t.Errorf("%s: expected no page reload", fn)
+			}
+		}
+	})
+}

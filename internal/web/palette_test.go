@@ -737,3 +737,170 @@ func checkModeContrast(t *testing.T, mode string, tokens map[string]string) {
 		t.Error(f)
 	}
 }
+
+// consoleTokens returns Console's palette blocks of feature 219 for the light
+// or the dark mode: the palette of issue section 1, the tokens the plan adds
+// and the literals it requires (accent, on-accent and the ok fill are hex, so
+// the contrast checks can read them). The one departure from section 1 is
+// --shadow and --dialog-shadow: `0 0 0 transparent` instead of `none`, because
+// `none` inside the box-shadow list of .theme-toggle:hover makes the whole
+// declaration invalid (plan.md, fact 10 and challenge note 2); it renders the
+// same.
+func consoleTokens(dark bool) map[string]string {
+	pick := func(light, dk string) string {
+		if dark {
+			return dk
+		}
+		return light
+	}
+	text := pick("#111418", "#e6e8eb")
+	tokens := map[string]string{
+		"--bg":        pick("#f4f5f6", "#0b0c0e"),
+		"--card-bg":   pick("#ffffff", "#121417"),
+		"--text":      text,
+		"--muted":     pick("#5a626e", "#98a0ab"),
+		"--border":    pick("#d5d9df", "#282c33"),
+		"--track":     pick("#dde0e5", "#2b2f36"),
+		"--accent":    text,
+		"--on-accent": pick("#ffffff", "#121417"),
+		"--ok":        pick("#16a34a", "#22c55e"),
+		"--ok-ink":    pick("#15803d", "#4ade80"),
+		"--warn":      pick("#d97706", "#f59e0b"),
+		"--warn-ink":  pick("#92400e", "#fbbf24"),
+		"--crit":      pick("#dc2626", "#ef4444"),
+		"--crit-ink":  pick("#b91c1c", "#f87171"),
+		"--shadow":    "0 0 0 transparent",
+
+		"--chip-tint":        "0%",
+		"--btn-tint":         "0%",
+		"--btn-border-tint":  "100%",
+		"--spark-fill-alpha": pick("0.07", "0.09"),
+
+		"--dialog-shadow":  "0 0 0 transparent",
+		"--backdrop":       "rgba(0, 0, 0, 0.5)",
+		"--radius-card":    "6px",
+		"--radius-control": "6px",
+		"--radius-button":  "6px",
+		"--radius-chip":    "0",
+		"--card-padding":   "0 14px 14px",
+		"--gap":            "12px",
+
+		"--ok-fill":          text,
+		"--spark-line-width": "1.5",
+		"--spark-shape":      "step",
+		"--spark-fill":       "flat",
+		"--spark-dot":        "none",
+		"--spark-grid":       "lines",
+		"--gauge-width":      "5",
+		"--gauge-cap":        "butt",
+	}
+	for _, card := range []string{"system", "updates", "uptime", "cpu", "load", "temperature", "memory", "disks", "network", "openhab"} {
+		tokens["--accent-"+card] = text
+	}
+	return tokens
+}
+
+// consoleBlockProblems lists the tokens of block that differ from want and
+// the keys it has too many or too few.
+func consoleBlockProblems(name string, block, want map[string]string) []string {
+	out := tokenDiffs(name, block, want)
+	for _, d := range keySetDiff(block, want) {
+		out = append(out, name+": "+d)
+	}
+	return out
+}
+
+// TestStyleCSS_ConsolePalette_AC2 guards Console's three palette blocks: one
+// rule each, the values of consoleTokens, the same key set as Clear's, and
+// identical explicit and OS dark blocks.
+func TestStyleCSS_ConsolePalette_AC2(t *testing.T) {
+	rules := parseCSSRules(readAsset(t, "style.css"))
+	clear, _ := blockTokens(rules, selLight)
+	lightSel, darkSel, mediaSel := themeSelectors("console", false)
+	light, nl := blockTokens(rules, lightSel)
+	dark, nd := blockTokens(rules, darkSel)
+	media, nm := blockTokens(rules, mediaSel)
+
+	t.Run("AC2 each block is one rule", func(t *testing.T) {
+		for sel, n := range map[string]int{lightSel: nl, darkSel: nd, mediaSel: nm} {
+			if n != 1 {
+				t.Errorf("style.css: %d rules for %s, want exactly 1", n, sel)
+			}
+		}
+	})
+
+	for _, b := range []struct {
+		name string
+		got  map[string]string
+		dark bool
+	}{{lightSel, light, false}, {darkSel, dark, true}, {mediaSel, media, true}} {
+		t.Run("AC2 "+b.name+" holds the palette and exactly the tokens expected", func(t *testing.T) {
+			for _, d := range consoleBlockProblems(b.name, b.got, consoleTokens(b.dark)) {
+				t.Error(d)
+			}
+		})
+		t.Run("AC2 "+b.name+" holds the key set of Clear's light block", func(t *testing.T) {
+			for _, d := range keySetDiff(b.got, clear) {
+				t.Errorf("%s compared with Clear's light block: %s", b.name, d)
+			}
+		})
+	}
+
+	t.Run("AC2 both dark blocks are identical", func(t *testing.T) {
+		for _, d := range mapDiffs(dark, media) {
+			t.Errorf("Console dark blocks differ: %s", d)
+		}
+	})
+}
+
+// consoleContrastFailures checks the AC11 pairs of one Console mode: text
+// contrast of at least 4.5:1 for --text, --muted and the three inks against
+// --card-bg, --text and --muted against --bg, and a graphic contrast of at
+// least 3:1 for --ok, --warn and --crit against --card-bg.
+func consoleContrastFailures(mode string, tokens map[string]string) []string {
+	var out []string
+	check := func(fgName, bgName string, floor float64) {
+		fg, errFg := hexRGB(tokens[fgName])
+		bg, errBg := hexRGB(tokens[bgName])
+		if errFg != nil || errBg != nil {
+			out = append(out, fmt.Sprintf("%s: %s or %s is not a hex colour (%q, %q)", mode, fgName, bgName, tokens[fgName], tokens[bgName]))
+			return
+		}
+		if r := contrastRatio(fg, bg); r < floor {
+			out = append(out, fmt.Sprintf("%s: %s on %s = %.2f:1, want at least %.1f:1", mode, fgName, bgName, r, floor))
+		}
+	}
+	for _, fg := range []string{"--text", "--muted", "--ok-ink", "--warn-ink", "--crit-ink"} {
+		check(fg, "--card-bg", 4.5)
+	}
+	check("--text", "--bg", 4.5)
+	check("--muted", "--bg", 4.5)
+	for _, fg := range []string{"--ok", "--warn", "--crit"} {
+		check(fg, "--card-bg", 3)
+	}
+	return out
+}
+
+// TestStyleCSS_ThemeContrast_AC11 guards the contrast of Console's tokens in
+// both modes, read from the stylesheet's three blocks.
+func TestStyleCSS_ThemeContrast_AC11(t *testing.T) {
+	t.Run("AC11 a text pair below 4.5 and a fill below 3 are reported", func(t *testing.T) {
+		tokens := consoleTokens(false)
+		tokens["--muted"] = "#aaaaaa"
+		tokens["--warn"] = "#ffee99"
+		if got := consoleContrastFailures("fixture", tokens); len(got) < 3 {
+			t.Errorf("failures = %v, want --muted on --card-bg, --muted on --bg and --warn on --card-bg", got)
+		}
+	})
+
+	rules := parseCSSRules(readAsset(t, "style.css"))
+	lightSel, darkSel, mediaSel := themeSelectors("console", false)
+	for _, m := range []struct{ name, selector string }{{"light", lightSel}, {"dark", darkSel}, {"OS dark", mediaSel}} {
+		t.Run("AC11 Console "+m.name+" mode meets 4.5:1 for text and 3:1 for fills", func(t *testing.T) {
+			block, _ := blockTokens(rules, m.selector)
+			for _, f := range consoleContrastFailures("Console "+m.name, block) {
+				t.Error(f)
+			}
+		})
+	}
+}

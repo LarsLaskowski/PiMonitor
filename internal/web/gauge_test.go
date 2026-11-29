@@ -1,8 +1,10 @@
 package web
 
 import (
+	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -251,6 +253,83 @@ func TestGaugeJS_OkFill_AC3(t *testing.T) {
 					t.Errorf("%s: --ok-fill = %q, want %q", sel, block["--ok-fill"], want)
 				}
 			}
+		}
+	})
+}
+
+// consoleGaugeBoxFindings returns a finding for every rule scoped to Console
+// that sets font-size, bottom, line-height or height on the gauge value box
+// or the gauge canvas. checkGaugeValueChord reads only the unscoped
+// declarations, so such a rule would change the box the chord check
+// validates without the check noticing (plan.md, challenge note 3).
+func consoleGaugeBoxFindings(css string) []string {
+	var out []string
+	for _, r := range parseCSSRules(css) {
+		for _, sel := range r.selectors {
+			if consoleGaugeBoxSelector(sel) {
+				out = append(out, boxDeclFindings(sel, r.decls)...)
+			}
+		}
+	}
+	return out
+}
+
+// consoleGaugeBoxSelector reports whether sel is a Console-scoped selector of
+// the gauge value box or a canvas.
+func consoleGaugeBoxSelector(sel string) bool {
+	return strings.HasPrefix(sel, `:root[data-style="console"]`) &&
+		(strings.Contains(sel, "gauge-value") || strings.Contains(sel, "canvas"))
+}
+
+// boxDeclFindings names the declarations of decls that change the box.
+func boxDeclFindings(sel string, decls []cssDecl) []string {
+	var out []string
+	for _, d := range decls {
+		if slices.Contains([]string{"font-size", "bottom", "line-height", "height"}, d.prop) {
+			out = append(out, fmt.Sprintf("%s sets %s: %s", sel, d.prop, d.value))
+		}
+	}
+	return out
+}
+
+// TestGaugeJS_ConsoleArc_AC8 guards Console's gauge: a 5 px arc with butt caps
+// declared as tokens in all three blocks (the arc and chord checks of
+// TestGaugeJS_ArcNeverClipped_AC8 run with that width and Console's 3.1 em
+// glyph width), read through the keyword and number readers, and a value box
+// that Console leaves to the unscoped rule the chord check reads.
+func TestGaugeJS_ConsoleArc_AC8(t *testing.T) {
+	css := readAsset(t, "style.css")
+	rules := parseCSSRules(css)
+
+	t.Run("AC8 Console declares a 5 px arc and butt caps in every block", func(t *testing.T) {
+		light, dark, media := themeSelectors("console", false)
+		for _, sel := range []string{light, dark, media} {
+			block, _ := blockTokens(rules, sel)
+			if block["--gauge-width"] != "5" || block["--gauge-cap"] != "butt" {
+				t.Errorf("%s: --gauge-width = %q, --gauge-cap = %q, want 5 and butt", sel, block["--gauge-width"], block["--gauge-cap"])
+			}
+		}
+	})
+
+	t.Run("AC8 drawGauge reads the width and the caps through the readers", func(t *testing.T) {
+		requireContains(t, "drawGauge", jsFunctionBody(readAsset(t, "gauge.js"), "function drawGauge("),
+			"themeNumber('--gauge-width', 1, 12)", "themeKeyword('--gauge-cap', ['round', 'butt'])")
+	})
+
+	t.Run("AC8 no Console rule sets font-size, bottom, line-height or height on the value box or the canvas", func(t *testing.T) {
+		for _, f := range consoleGaugeBoxFindings(css) {
+			t.Error(f)
+		}
+	})
+
+	t.Run("AC8 the box check reports a scoped rule and ignores the label and the palette blocks", func(t *testing.T) {
+		fixture := `:root[data-style="console"] .gauge .gauge-value { font-size: 18px; bottom: 2px; }
+:root[data-style="console"] .gauge canvas { height: 60px; }
+:root[data-style="console"] .gauge-label { font-size: 11px; }
+:root[data-style="console"] { --gauge-width: 5; }
+.gauge .gauge-value { font-size: 12px; }`
+		if got := consoleGaugeBoxFindings(fixture); len(got) != 3 {
+			t.Errorf("consoleGaugeBoxFindings(fixture) = %v, want 3 findings (font-size, bottom, height)", got)
 		}
 	})
 }
