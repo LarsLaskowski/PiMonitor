@@ -24,7 +24,8 @@ only illustrate it.
   theme stays Console.
 - S4: Given Console is active and every value is in the normal range, then values, percentages, bars, gauge arcs,
   sparklines and card icons are drawn in the text or muted colour only; the only colour on the page is the small
-  green square in front of the Pi-hole status "Up to date" (§3, §9).
+  green square in front of the Pi-hole status "Up to date" (§3, §9) and, in the openHAB memory chart, the amber
+  marker of a restart, which is an event that needs attention.
 - S5: Given Console is active and a value reaches its `warn` or `crit` threshold (for example a filesystem at 89.3 %),
   then that value's text takes the level's ink colour and its bar or gauge arc the level's base colour (§3); the
   thresholds and levels are those of [Value coloring](../../docs/areas/dashboard.md#value-coloring).
@@ -48,11 +49,16 @@ only illustrate it.
 - E3: A sparkline or detail chart with fewer than two points: nothing is drawn, and the detail view says so, as
   today; a flat series is drawn as a horizontal stepped line at mid-height.
 - E4: A metric value without a unit — the temperature `n/a`, the placeholder `–` before the first poll, the
-  updates count, `Not checked yet`, `Check failed` — shows no unit element and no stray space.
+  updates count, `Not checked yet`, `Check failed` — shows no unit element and no trailing space, in every theme.
+  A value with a unit reads exactly `20.5 %` / `45.2 °C` in Clear, as today; in Console the gap between number and
+  unit is the unit's 4 px margin only, with no space character added.
 - E5: A bar at 0 %, at 100 % and at a fill width that ends inside a segment: the fill's segments lie exactly on the
   track's segments; a fill ending inside a segment shows that segment cut, never shifted.
 - E6: The gauge arc at every column width (three columns above 1100 px, two up to 1100 px, one up to 720 px, and a
   narrow phone): the arc and its butt ends are never clipped.
+- E11: The gauge value at its widest form `NN.NN` in the monospace face at the narrowest gauge (72 px, the width the
+  existing gauge test checks): it fits inside the inner arc; a fixed 18 px monospace value (about 54 px wide) would
+  not, so 18 px is the upper bound of a size that scales with the gauge width, as in Clear.
 - E7: Long text in a monospace face (a long host name, kernel, mountpoint, interface name, package version): the
   existing ellipsis and wrapping rules still hold; key/value values wrap anywhere (§7).
 - E8: A Pi-hole update is available: an amber square dot and the text "Update available" in `--warn-ink`; "Up to
@@ -95,11 +101,13 @@ only illustrate it.
 - AC7: In Console, sparklines and the detail chart are drawn as a stepped line in `--text` with a flat low-opacity
   fill, a solid baseline and two dashed grid lines, without an end dot; with fewer than two points nothing is drawn
   (S7, S8, E3).
-- AC8: In Console the load gauges are drawn with a 5 px arc and butt caps; the arc is not clipped at any column width
-  (S7, E6).
+- AC8: In Console the load gauges are drawn with a 5 px arc and butt caps; the arc is not clipped at any column width;
+  the value, sized with the gauge width up to 18 px, fits as `NN.NN` inside the inner arc at every gauge width from
+  72 px up, checked with the glyph width of a monospace face, not of the sans face (S7, E6, E11).
 - AC9: The number and the unit of the CPU usage and temperature values are separate elements, both set through
-  `textContent`; in Console the unit is smaller and muted (§8), and a value without a unit has no unit element
-  shown (S7, E4, N2).
+  `textContent`; in Clear the visible text stays exactly `20.5 %` / `45.2 °C`, in Console the unit is smaller and
+  muted (§8) and set apart by its 4 px margin only; a value without a unit shows no unit element and no trailing
+  space in either theme (S7, E4, N2).
 - AC10: Switching between Clear and Console, and between light and dark while Console is active, restyles the page
   and redraws every canvas widget without a reload (S1, S3, S9).
 - AC11: In both Console modes the contrast is at least 4.5:1 for `--text`, `--muted` and the three ink tokens against
@@ -108,9 +116,12 @@ only illustrate it.
 - AC12: With Clear active, the page looks and behaves exactly as before this feature, except for the Theme group
   that now appears in the Customize dialog (S9, E10).
 - AC13: No inline style or script is added; `app.js` assigns no non-empty `innerHTML`; the existing tests under
-  `internal/web` pass (N2, N5).
+  `internal/web` pass. A test may be adapted only where it pins a drawing literal that becomes a declared property
+  (the sparkline's 2 px line, gradient fade and end dot, the gauge's 9 px arc); the adapted test still asserts
+  Clear's values, and the arc-inside-canvas and value-chord checks run for Clear's and Console's arc width (N2, N5).
 - AC14: Every canvas property Console declares is read through the readers of `theme-init.js` with Clear's value as
-  fallback, so a missing or invalid value draws the widget as in Clear (E2).
+  fallback, so a missing or invalid value draws the widget as in Clear; each new property is a token in all three of
+  Clear's palette blocks too, with Clear's current drawing value, and its fallback equals Clear's light value (E2).
 - AC15: In Console the header, the alert banner and badges, the key/value rows, the Updates card, the network card,
   the dialogs and the footer take the look of §4, §5, §7, §9, §13 and §14 (S6, S7, S8, E7, E9).
 
@@ -129,7 +140,7 @@ only illustrate it.
 - Is the openHAB card, missing from §10, §11 and the mockups, styled by Console? Answered: from the issue — it shares
   the bar markup and §3 must hold everywhere, so its heap bar is segmented and text-coloured at `ok`; its memory
   chart keeps its time-scaled line shape and takes Console's tokens (RSS in `--accent` = `--text`, heap `--muted`,
-  restart markers `--warn`).
+  restart markers `--warn`, the exception S4 names).
 - Is the gauge's value text coloured by level? Answered: no (code) — `renderGauge` sets no level class on
   `.gauge-value`, and the issue keeps "the level of each value exactly those of today"; it stays `--text`, only the
   arc follows §3.
@@ -142,7 +153,8 @@ only illustrate it.
   `docs/dashboard.png`, not the mockups, which show elements this feature does not build; who takes it is the plan's.
 - Which canvas properties does Console need? Answered: today the readers serve exactly eight
   ([Look](../../docs/areas/dashboard.md#look)); Console needs further ones (line shape, end dot, fill style, grid,
-  arc width, caps, the `ok` fill colour). Their names are the plan's; AC14 fixes their fallback.
+  arc width, caps, the `ok` fill colour). Their names, and whether a non-colour property is a bounded number read
+  by `themeNumber` or a keyword from a fixed list read by a new reader, are the plan's; AC14 fixes their fallback.
 
 ## Area documents
 
@@ -154,3 +166,22 @@ only illustrate it.
   number and unit are separate elements. The document is long; the plan checks its size against `AREA_MAX_WORDS`
   and plans a split (a theme-look area document) if needed.
 - `README.md`: the theme list ("only Clear today" at line 57) names Console; screenshots of Console light and dark.
+
+## Challenge
+
+- 1 (major) No requirement that the gauge value fits inside the 5 px arc; §12's fixed 18 px monospace breaks it at
+  72 px. Accepted: verified in `style.css` (`clamp(12px, 19cqi, 18px)`) and `checkGaugeValueChord` of
+  `internal/web/gauge_test.go`; E11 added and AC8 extended — 18 px is the upper bound of a width-scaled size, and the
+  fit of `NN.NN` is checked with monospace glyph width at every gauge width from 72 px.
+- 2 (minor) AC13 cannot hold unchanged: `chart_test.go` and `gauge_test.go` pin `ctx.lineWidth = 2`, the gradient,
+  the end-dot arcs and `const lineWidth = 9`. Accepted: AC13 now allows adapting exactly those pins, the adapted
+  tests still assert Clear's values, and the arc and chord checks run for both arc widths.
+- 3 (minor) AC14 must fit the readers and `TestThemeInit_DrawingFallbacks_AC17`, which ties fallback keys to the
+  properties read. Accepted: AC14 now requires each new property as a token in Clear's three blocks with Clear's
+  current value and a fallback equal to Clear's light value; the reader form (bounded number or a keyword reader
+  with the extractor extended) is left to the plan, noted under *Open questions*.
+- 4 (minor) The openHAB restart markers in `--warn` contradict S4. Accepted: the marker stays `--warn` — a restart
+  is an event that needs attention, which is §3's reason for colour — and S4 and the openHAB answer now name it as
+  the exception.
+- 5 (minor) Number/unit spacing undefined. Accepted: E4 and AC9 now fix the visible text in Clear (`20.5 %`,
+  `45.2 °C`), the 4 px margin as the only gap in Console and no trailing space without a unit in either theme.
