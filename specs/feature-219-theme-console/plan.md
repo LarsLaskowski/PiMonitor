@@ -203,3 +203,20 @@ holds: the new nodes take `textContent` only.
 ## Out of scope / follow-ups
 
 The elements of #221–#224; a stepped openHAB chart (spec *Out of scope*).
+
+## Challenge notes
+
+Devil's Advocate, mode plan: specs/feature-219-theme-console/plan.md (and spec.md, tasks.md)
+
+I found no major objection. I checked the plan's facts against the code and they hold: the registry (theme-init.js:3-5), the single string for number and unit (app.js:301, 319, 322), `repaintCanvases`, which redraws the detail chart and the openHAB chart through `renderHistory` → `redrawSparklines`/`renderDetailChart` (app.js:111-114, 1310-1333), the `box-shadow` list at style.css:210, the hex-only contrast check (palette_test.go:593-637), and the chord numbers of fact 14 (5 px arc at 72 px: inner radius 27, chord 47.1 against 42.4). The openHAB heap bar has no level class (app.js:1367), so the plan's Console `.bar-fill` → `--ok-fill` rule covers it. All three green text rules (style.css:463, 474, 695) are covered. With `--btn-tint: 0%`, the button label check reduces to `--text` on `--card-bg`, so it passes.
+
+Three minor objections, written as instructions:
+
+1. **minor: `DRAWING_FALLBACKS` must also lose `--ok`, and Clear's `--ok-fill` must be a hex literal.** Why: as planned, the existing `TestThemeInit_DrawingFallbacks_AC17` fails.
+   - The test requires the fallback keys to equal the properties read exactly (`slices.Equal`, internal/web/theme_test.go:719-724).
+   - `gaugeColorVar` (internal/web/assets/gauge.js:13) is the only place `--ok` is read. Once it returns `--ok-fill`, `--ok` is no longer read, but the plan only adds keys ("gains").
+   - The same test compares each fallback with Clear's light block value (theme_test.go:727-733). Clear's three blocks must therefore write `--ok-fill` as the mode's `--ok` hex (`#16a34a` light, `#22c55e` in both dark blocks), not as `var(--ok)`.
+
+2. **minor: the AC2 test checks Console's `--shadow` as `0 0 0 transparent`, not §1's `none`.** Why: the plan deliberately departs from §1 (fact 10, style.css:210), but spec AC2 asks for "the values of §1 for the tokens §1 lists". A Tester who follows AC2 literally would write a test the planned CSS cannot pass. Assert `0 0 0 transparent` for `--shadow` as the rendering equivalent of `none`. Name this exception in the test's comment and in `docs/areas/dashboard.md` (*Look*).
+
+3. **minor: the Console value-chord check must pin that Console does not change the gauge value's box.** Why: `checkGaugeValueChord` reads only the unscoped `.gauge .gauge-value` declarations (`gaugeValueDecls`, internal/web/gauge_test.go:159-175). A Console-scoped rule that changes `font-size`, `bottom` or `line-height` would slip past the AC8/E11 check. Have `TestGaugeJS_ConsoleArc_AC8` (or the scoped-rules test) assert that no `:root[data-style="console"]` rule sets those three properties on `.gauge-value`.
