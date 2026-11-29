@@ -815,7 +815,7 @@ func consoleBlockProblems(name string, block, want map[string]string) []string {
 // identical explicit and OS dark blocks.
 func TestStyleCSS_ConsolePalette_AC2(t *testing.T) {
 	rules := parseCSSRules(readAsset(t, "style.css"))
-	clear, _ := blockTokens(rules, selLight)
+	clearTokens, _ := blockTokens(rules, selLight)
 	lightSel, darkSel, mediaSel := themeSelectors("console", false)
 	light, nl := blockTokens(rules, lightSel)
 	dark, nd := blockTokens(rules, darkSel)
@@ -840,7 +840,7 @@ func TestStyleCSS_ConsolePalette_AC2(t *testing.T) {
 			}
 		})
 		t.Run("AC2 "+b.name+" holds the key set of Clear's light block", func(t *testing.T) {
-			for _, d := range keySetDiff(b.got, clear) {
+			for _, d := range keySetDiff(b.got, clearTokens) {
 				t.Errorf("%s compared with Clear's light block: %s", b.name, d)
 			}
 		})
