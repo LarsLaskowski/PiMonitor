@@ -47,9 +47,10 @@ function themeNumber(name, min, max) {
 }
 
 // themeKeyword returns the trimmed computed value of the custom property
-// `name` when `allowed` holds it, else Clear's value. Skeleton: not implemented.
+// `name` when `allowed` holds it, else Clear's value.
 function themeKeyword(name, allowed) {
-  return undefined;
+  const v = themeValue(name);
+  return allowed.includes(v) ? v : DRAWING_FALLBACKS[name];
 }
 
 // Apply a previously chosen theme before the first paint to avoid a flash
