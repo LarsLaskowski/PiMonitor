@@ -904,3 +904,226 @@ func TestStyleCSS_ThemeContrast_AC11(t *testing.T) {
 		})
 	}
 }
+
+// okInkRE matches a use of the green tokens other than the ok fill.
+var okInkRE = regexp.MustCompile(`var\(\s*--ok(-ink)?\s*\)`)
+
+// TestStyleCSS_ConsoleColourRule_AC3 guards Console's colour rule: a value in
+// the ok level is drawn in --text, warn and crit keep their ink and base
+// colours, and the only use of the green tokens is the Pi-hole status dot.
+func TestStyleCSS_ConsoleColourRule_AC3(t *testing.T) {
+	rules := parseCSSRules(readAsset(t, "style.css"))
+
+	t.Run("AC3 ok text is --text, the new-version column too", func(t *testing.T) {
+		checkWants(t, rules, []cssWant{
+			{[]string{".metric-ok"}, "color", "var(--text)"},
+			{[]string{".kv-val.metric-ok"}, "color", "var(--text)"},
+			{[]string{".updates-table td.pkg-new"}, "color", "var(--text)"},
+		}, true)
+	})
+	t.Run("AC3 the only green is the Pi-hole status dot", func(t *testing.T) {
+		checkOnlyPiholeGreen(t, rules)
+	})
+	t.Run("AC3 the Pi-hole dot is a 6 px square, green when up to date and amber when an update exists", func(t *testing.T) {
+		checkWants(t, rules, []cssWant{
+			{[]string{"#pihole-status::before"}, "width", "6px"},
+			{[]string{"#pihole-status::before"}, "height", "6px"},
+			{[]string{"#pihole-status::before"}, "content", "re:^(\"\"|''|\" \")$"},
+			{[]string{"#pihole-status.metric-ok::before", ".metric-ok#pihole-status::before"}, "background", "var(--ok)"},
+			{[]string{"#pihole-status.metric-warn::before", ".metric-warn#pihole-status::before"}, "background", "var(--warn)"},
+		}, true)
+	})
+	t.Run("AC3 warn and crit text keep their ink colour", func(t *testing.T) {
+		for _, r := range consoleScoped(rules) {
+			checkLevelInk(t, r)
+		}
+	})
+	t.Run("AC3 the green check reports a green text rule", func(t *testing.T) {
+		fixture := parseCSSRules(consoleScope + " .metric-ok { color: var(--ok-ink); }")
+		if got := greenOutsideDot(fixture); len(got) != 1 {
+			t.Errorf("greenOutsideDot(fixture) = %v, want the one rule", got)
+		}
+	})
+}
+
+// greenOutsideDot returns the Console declarations that use --ok or --ok-ink outside the Pi-hole dot.
+func greenOutsideDot(rules []cssRule) []string {
+	var out []string
+	for _, r := range consoleScoped(rules) {
+		dot := true
+		for _, s := range r.selectors {
+			dot = dot && strings.Contains(s, "#pihole-status")
+		}
+		for _, d := range r.decls {
+			if !dot && okInkRE.MatchString(d.value) {
+				out = append(out, fmt.Sprintf("%s { %s: %s }", strings.Join(r.selectors, ", "), d.prop, d.value))
+			}
+		}
+	}
+	return out
+}
+
+// checkOnlyPiholeGreen reports every Console use of the green tokens outside the Pi-hole dot.
+func checkOnlyPiholeGreen(t *testing.T, rules []cssRule) {
+	t.Helper()
+	if len(consoleScoped(rules)) == 0 {
+		t.Fatal("style.css: no Console-scoped rule")
+	}
+	for _, f := range greenOutsideDot(rules) {
+		t.Errorf("style.css: %s: Console draws green only as the Pi-hole status dot", f)
+	}
+}
+
+// checkLevelInk checks that a Console rule colours warn and crit text in their ink token only.
+func checkLevelInk(t *testing.T, r cssRule) {
+	t.Helper()
+	for _, s := range r.selectors {
+		for _, level := range []string{"warn", "crit"} {
+			if !strings.Contains(s, ".metric-"+level) || strings.Contains(s, "::before") || strings.Contains(s, "bar-fill") {
+				continue
+			}
+			for _, d := range r.decls {
+				if d.prop == "color" && d.value != "var(--"+level+"-ink)" {
+					t.Errorf("style.css: %s { color: %s }, want var(--%s-ink)", s, d.value, level)
+				}
+			}
+		}
+	}
+}
+
+// TestStyleCSS_ConsoleRulesScoped_AC12 guards that Console changes only
+// Console: every selector of a Console rule is under the scope, no Console rule
+// uses !important or changes the gauge value box the chord check reads, and the
+// one unscoped addition is Clear's unit gap; Clear's own values stay.
+func TestStyleCSS_ConsoleRulesScoped_AC12(t *testing.T) {
+	rules := parseCSSRules(readAsset(t, "style.css"))
+
+	t.Run("AC12 Console rules exist and every selector of one is scoped", func(t *testing.T) {
+		if len(consoleScoped(rules)) == 0 {
+			t.Fatal("style.css: no Console-scoped rule")
+		}
+		for _, p := range unscopedMix(rules) {
+			t.Error(p)
+		}
+	})
+	t.Run("AC12 the mixed-selector check reports a rule", func(t *testing.T) {
+		fixture := parseCSSRules(consoleScope + " .a, .b { color: var(--text); }")
+		if got := unscopedMix(fixture); len(got) != 1 {
+			t.Errorf("unscopedMix(fixture) = %v, want one problem", got)
+		}
+	})
+	t.Run("AC12 no !important and no change of the gauge value box or canvas height", func(t *testing.T) {
+		for _, p := range consoleBoxProblems(rules) {
+			t.Error(p)
+		}
+	})
+	t.Run("AC12 the only unscoped unit rule is the gap", func(t *testing.T) {
+		checkClearUnitRule(t, rules)
+	})
+	t.Run("AC12 Clear keeps its look", func(t *testing.T) {
+		checkWantsUnscoped(t, rules)
+	})
+}
+
+// unscopedMix reports each rule that lists a Console selector together with another one.
+func unscopedMix(rules []cssRule) []string {
+	var out []string
+	for _, r := range consoleScoped(rules) {
+		for _, s := range r.selectors {
+			if !strings.HasPrefix(s, consoleScope) {
+				out = append(out, fmt.Sprintf("style.css: the rule for %q lists the unscoped selector %q", strings.Join(r.selectors, ", "), s))
+			}
+		}
+	}
+	return out
+}
+
+// consoleBoxProblems reports !important and changes of the gauge value box in Console rules.
+func consoleBoxProblems(rules []cssRule) []string {
+	var out []string
+	boxProps := map[string]bool{"font-size": true, "bottom": true, "line-height": true, "height": true}
+	for _, r := range consoleScoped(rules) {
+		gauge := false
+		for _, s := range r.selectors {
+			gauge = gauge || strings.Contains(s, ".gauge-value") || strings.Contains(s, ".gauge canvas") || strings.Contains(s, ".gauge-dial")
+		}
+		for _, d := range r.decls {
+			if strings.Contains(d.value, "!important") {
+				out = append(out, fmt.Sprintf("style.css: %s { %s: %s } uses !important", strings.Join(r.selectors, ", "), d.prop, d.value))
+			}
+			if gauge && boxProps[d.prop] {
+				out = append(out, fmt.Sprintf("style.css: %s { %s: %s } changes the gauge box the chord check does not see", strings.Join(r.selectors, ", "), d.prop, d.value))
+			}
+		}
+	}
+	return out
+}
+
+// checkClearUnitRule checks that no unscoped rule styles the unit besides the gap.
+func checkClearUnitRule(t *testing.T, rules []cssRule) {
+	t.Helper()
+	if !hasUnscopedSelector(rules, ".metric-unit::before") {
+		t.Error("style.css: expected the unscoped rule .metric-unit::before { content: \" \"; }")
+	}
+	for _, r := range rules {
+		for _, s := range r.selectors {
+			for _, p := range unitRuleProblems(s, r.decls) {
+				t.Error(p)
+			}
+		}
+	}
+}
+
+// unitRuleProblems reports the declarations of an unscoped rule for a unit selector other than the gap.
+func unitRuleProblems(selector string, decls []cssDecl) []string {
+	if !strings.Contains(selector, ".metric-unit") || strings.HasPrefix(selector, consoleScope) {
+		return nil
+	}
+	var out []string
+	for _, d := range decls {
+		if selector != ".metric-unit::before" || d.prop != "content" {
+			out = append(out, fmt.Sprintf("style.css: %s { %s: %s }: Clear's unit takes size, weight and colour from the value", selector, d.prop, d.value))
+		}
+	}
+	return out
+}
+
+// hasUnscopedSelector reports whether a rule lists selector.
+func hasUnscopedSelector(rules []cssRule, selector string) bool {
+	for _, r := range rules {
+		if r.has(selector) {
+			return true
+		}
+	}
+	return false
+}
+
+// checkWantsUnscoped pins values of Clear's look that a Console rule written without its scope would change.
+func checkWantsUnscoped(t *testing.T, rules []cssRule) {
+	t.Helper()
+	want := []struct{ selector, prop, value string }{
+		{"body", "font-family", `system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`},
+		{".metric-value", "font-size", "30px"},
+		{".metric-value", "font-weight", "700"},
+		{".metric-value", "letter-spacing", "-0.02em"},
+		{".metric-ok", "color", "var(--ok-ink)"},
+		{".kv-val.metric-ok", "color", "var(--ok-ink)"},
+		{".updates-table td.pkg-new", "color", "var(--ok-ink)"},
+		{".bar-track", "border-radius", "999px"},
+		{".bar-track", "height", "8px"},
+		{".bar-fill", "background", "var(--ok)"},
+		{".card h2", "color", "var(--muted)"},
+		{".card h2", "margin", "0 0 0.75rem"},
+		{".card-icon", "color", "var(--card-accent)"},
+		{".kv-val", "font-weight", "600"},
+		{".kv-row", "border-bottom", "1px solid var(--border)"},
+		{".sparkline", "height", "52px"},
+		{".logo-tile", "display", "inline-flex"},
+		{".gauge .gauge-value", "font-weight", "700"},
+	}
+	for _, w := range want {
+		if got := declsFor(rules, w.selector)[w.prop]; normCSS(got) != normCSS(w.value) {
+			t.Errorf("style.css: %s { %s } = %q, want Clear's %q", w.selector, w.prop, got, w.value)
+		}
+	}
+}

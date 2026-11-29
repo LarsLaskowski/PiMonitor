@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"io/fs"
 	"regexp"
 	"strconv"
 	"strings"
@@ -432,6 +433,472 @@ func TestStyleCSS_HeaderButtonFocusRing_AC5(t *testing.T) {
 		}
 		if f := headerToggleHoverFindings(parseCSSRules(oldHover), ".theme-toggle"); len(f) != 5 {
 			t.Errorf("border-colour hover without halo: got %d findings %v, want 5", len(f), f)
+		}
+	})
+}
+
+// consoleScope is the prefix of every selector of a Console rule (decision
+// 0038: Console's look is scoped rules plus tokens).
+const consoleScope = `:root[data-style="console"]`
+
+// cssWant is one expectation: the declaration prop (alternatives separated by
+// "|") of any of the selectors sels (without the scope) has the value want.
+// want is compared normalized (normCSS); a want starting with "re:" is a
+// regular expression applied to the normalized value.
+type cssWant struct {
+	sels       []string
+	prop, want string
+}
+
+// declValue returns the value of the last declaration of one of the props
+// (separated by "|") in the rules whose selector list holds selector.
+func declValue(rules []cssRule, selector, props string) (string, bool) {
+	for _, prop := range strings.Split(props, "|") {
+		if v, ok := declsFor(rules, selector)[prop]; ok {
+			return v, true
+		}
+	}
+	return "", false
+}
+
+// consoleValue returns the value a Console-scoped rule gives prop for one of sels.
+func consoleValue(rules []cssRule, props string, sels []string) (string, bool) {
+	for _, sel := range sels {
+		if v, ok := declValue(rules, consoleScope+" "+sel, props); ok {
+			return v, true
+		}
+	}
+	return "", false
+}
+
+// effectiveValue returns the Console-scoped value, else the unscoped one.
+func effectiveValue(rules []cssRule, props string, sels []string) (string, bool) {
+	if v, ok := consoleValue(rules, props, sels); ok {
+		return v, true
+	}
+	for _, sel := range sels {
+		if v, ok := declValue(rules, sel, props); ok {
+			return v, true
+		}
+	}
+	return "", false
+}
+
+// wantMatches reports whether the declared value got meets want.
+func wantMatches(got, want string) bool {
+	if re, ok := strings.CutPrefix(want, "re:"); ok {
+		return regexp.MustCompile(re).MatchString(normCSS(got))
+	}
+	return normCSS(got) == normCSS(want)
+}
+
+// checkWants checks each want against the Console-scoped value (scopedOnly) or the effective value.
+func checkWants(t *testing.T, rules []cssRule, wants []cssWant, scopedOnly bool) {
+	t.Helper()
+	for _, w := range wants {
+		get := effectiveValue
+		if scopedOnly {
+			get = consoleValue
+		}
+		got, ok := get(rules, w.prop, w.sels)
+		switch {
+		case !ok:
+			t.Errorf("style.css: %s { %s } is not declared for Console, want %q", consoleScope+" "+strings.Join(w.sels, " | "), w.prop, w.want)
+		case !wantMatches(got, w.want):
+			t.Errorf("style.css: %s { %s } = %q, want %q", consoleScope+" "+strings.Join(w.sels, " | "), w.prop, got, w.want)
+		}
+	}
+}
+
+// consoleScoped returns the non-palette rules that have a selector under the Console scope.
+func consoleScoped(rules []cssRule) []cssRule {
+	var out []cssRule
+	for _, r := range rules {
+		if isPaletteRule(r) {
+			continue
+		}
+		for _, s := range r.selectors {
+			if strings.HasPrefix(s, consoleScope) {
+				out = append(out, r)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// hasConsoleSelector reports whether a Console rule has a selector holding every one of parts.
+func hasConsoleSelector(rules []cssRule, parts ...string) bool {
+	for _, r := range consoleScoped(rules) {
+		for _, s := range r.selectors {
+			if containsAll(s, parts) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func containsAll(s string, parts []string) bool {
+	for _, p := range parts {
+		if !strings.Contains(s, p) {
+			return false
+		}
+	}
+	return true
+}
+
+// TestStyleCSS_ConsoleMonospace_AC4 guards Console's typeface: the monospace
+// system stack of section 2 is written once, in one rule that covers the
+// header, card titles, values, banner, buttons, dialogs and footer, and no
+// font is added to the assets or requested.
+func TestStyleCSS_ConsoleMonospace_AC4(t *testing.T) {
+	css := readAsset(t, "style.css")
+	rules := parseCSSRules(css)
+
+	t.Run("AC4 the stack is declared once, in one Console rule", func(t *testing.T) {
+		checkMonoStack(t, rules)
+	})
+	t.Run("AC4 that rule covers the elements of section 2", func(t *testing.T) {
+		checkMonoCoverage(t, rules)
+	})
+	t.Run("AC4 Clear keeps the sans stack", func(t *testing.T) {
+		got, ok := declValue(rules, "body", "font-family")
+		if !ok || !strings.Contains(got, "system-ui") || strings.Contains(got, "monospace") {
+			t.Errorf("style.css: body { font-family } = %q, want Clear's sans stack", got)
+		}
+	})
+	t.Run("AC4 no font file, @font-face or font url", func(t *testing.T) {
+		checkNoFontFiles(t, css)
+	})
+}
+
+// monoRules returns the Console rules that declare a font-family.
+func monoRules(rules []cssRule) []cssRule {
+	var out []cssRule
+	for _, r := range consoleScoped(rules) {
+		for _, d := range r.decls {
+			if d.prop == "font-family" {
+				out = append(out, r)
+			}
+		}
+	}
+	return out
+}
+
+// checkMonoStack checks the form of the stack and that it is declared once.
+func checkMonoStack(t *testing.T, rules []cssRule) {
+	t.Helper()
+	mono := monoRules(rules)
+	if len(mono) != 1 {
+		t.Fatalf("style.css: %d Console rules declare font-family, want exactly 1 (the stack is written once)", len(mono))
+	}
+	for _, d := range mono[0].decls {
+		if d.prop != "font-family" {
+			continue
+		}
+		if !strings.Contains(d.value, "ui-monospace") || !strings.HasSuffix(d.value, "monospace") || strings.Contains(d.value, "system-ui") {
+			t.Errorf("style.css: Console font-family = %q, want a system monospace stack (ui-monospace first, generic monospace last)", d.value)
+		}
+	}
+}
+
+// checkMonoCoverage checks the selector list of the monospace rule.
+func checkMonoCoverage(t *testing.T, rules []cssRule) {
+	t.Helper()
+	mono := monoRules(rules)
+	if len(mono) != 1 {
+		t.Fatalf("style.css: %d Console rules declare font-family, want exactly 1", len(mono))
+	}
+	list := strings.Join(mono[0].selectors, ", ")
+	if !strings.Contains(list, "button") {
+		t.Errorf("style.css: the monospace rule %q does not cover buttons, which do not inherit the face", list)
+	}
+	if strings.Contains(list, consoleScope+" body") {
+		return
+	}
+	for _, need := range []string{"header", "h2", ".metric-value", ".alert-banner", "dialog", "footer"} {
+		if !strings.Contains(list, need) {
+			t.Errorf("style.css: the monospace rule %q does not cover %s", list, need)
+		}
+	}
+}
+
+// checkNoFontFiles checks that no font is added to the assets or the stylesheet.
+func checkNoFontFiles(t *testing.T, css string) {
+	t.Helper()
+	if strings.Contains(css, "@font-face") {
+		t.Error("style.css: expected no @font-face")
+	}
+	if regexp.MustCompile(`(?i)url\([^)]*\.(woff2?|ttf|otf|eot)`).MatchString(css) {
+		t.Error("style.css: expected no font url")
+	}
+	entries, err := fs.ReadDir(assetsFS, "assets")
+	if err != nil {
+		t.Fatalf("read assets: %v", err)
+	}
+	for _, e := range entries {
+		if regexp.MustCompile(`(?i)\.(woff2?|ttf|otf|eot)$`).MatchString(e.Name()) {
+			t.Errorf("assets/%s: expected no font file", e.Name())
+		}
+	}
+}
+
+// TestStyleCSS_ConsoleCards_AC5 guards Console's cards: a 6 px radius, no
+// shadow, a heading strip with a bottom border (the whole strip is the button of
+// a clickable card), and card icons in --muted without a chip.
+func TestStyleCSS_ConsoleCards_AC5(t *testing.T) {
+	rules := parseCSSRules(readAsset(t, "style.css"))
+
+	t.Run("AC5 Console's blocks give the card a 6 px radius, no shadow and no chip", func(t *testing.T) {
+		light, dark, media := themeSelectors("console", false)
+		for _, sel := range []string{light, dark, media} {
+			block, _ := blockTokens(rules, sel)
+			want := map[string]string{"--radius-card": "6px", "--shadow": "0 0 0 transparent", "--chip-tint": "0%"}
+			for _, d := range tokenDiffs(sel, block, want) {
+				t.Error(d)
+			}
+		}
+	})
+	t.Run("AC5 the heading is a strip with a bottom border", func(t *testing.T) {
+		checkWants(t, rules, []cssWant{
+			{[]string{".card h2"}, "min-height", "44px"},
+			{[]string{".card h2"}, "margin", "0 -14px 12px"},
+			{[]string{".card h2"}, "padding", "0 14px"},
+			{[]string{".card h2"}, "border-bottom", "1px solid var(--border)"},
+			{[]string{".card h2"}, "color", "var(--text)"},
+			{[]string{".card h2"}, "font-size", "12px"},
+			{[]string{".card h2"}, "font-weight", "600"},
+			{[]string{".card h2"}, "text-transform", "uppercase"},
+			{[]string{".card h2"}, "letter-spacing", "0.08em"},
+		}, true)
+	})
+	t.Run("AC5 in a clickable card the whole strip is the button", func(t *testing.T) {
+		checkWants(t, rules, []cssWant{
+			{[]string{".card-clickable h2", ".card-clickable > h2"}, "padding", "re:^0$|^0(px)?0(px)?$"},
+			{[]string{".card-clickable .card-header-btn", ".card-header-btn"}, "padding", "0 14px"},
+		}, true)
+	})
+	t.Run("AC5 icons are muted, chipless and 14 px, the chevron too", func(t *testing.T) {
+		checkWants(t, rules, []cssWant{
+			{[]string{".card-icon"}, "color", "var(--muted)"},
+			{[]string{".card-icon"}, "background", "re:^(none|transparent)$"},
+			{[]string{".card-icon .icon", ".card-icon"}, "width", "14px"},
+			{[]string{".card-header-btn .chevron"}, "width", "14px"},
+			{[]string{".card-header-btn .chevron"}, "color", "var(--muted)"},
+		}, true)
+	})
+	t.Run("AC5 the System and Uptime cards have their own body padding", func(t *testing.T) {
+		for _, id := range []string{"#card-system", "#card-uptime"} {
+			if !hasConsoleSelector(rules, id) {
+				t.Errorf("style.css: no Console rule for %s", id)
+			}
+		}
+	})
+}
+
+// TestStyleCSS_ConsoleSegmentedBars_AC6 guards Console's bars: 12 px high,
+// square, segments of 6 px with 2 px gaps drawn by one repeating gradient on the
+// track and on the fill, both starting at the track's left edge so that they
+// stay aligned at every fill width.
+func TestStyleCSS_ConsoleSegmentedBars_AC6(t *testing.T) {
+	rules := parseCSSRules(readAsset(t, "style.css"))
+	seg := func(colour string) string {
+		return "repeating-linear-gradient(90deg, " + colour + " 0 6px, transparent 6px 8px)"
+	}
+
+	t.Run("AC6 track and fill are 12 px high and square", func(t *testing.T) {
+		checkWants(t, rules, []cssWant{
+			{[]string{".bar-track"}, "height", "12px"},
+			{[]string{".bar-fill"}, "height", "12px|100%"},
+			{[]string{".bar-track"}, "border-radius", "0"},
+			{[]string{".bar-fill"}, "border-radius", "0"},
+		}, true)
+	})
+	t.Run("AC6 each bar is a gradient of 6 px segments and 2 px gaps in its colour", func(t *testing.T) {
+		checkWants(t, rules, []cssWant{
+			{[]string{".bar-track"}, "background", seg("var(--track)")},
+			{[]string{".bar-fill"}, "background", seg("var(--ok-fill)")},
+			{[]string{".bar-fill.metric-warn"}, "background", seg("var(--warn)")},
+			{[]string{".bar-fill.metric-crit"}, "background", seg("var(--crit)")},
+		}, true)
+	})
+	t.Run("AC6 the patterns share the track's left edge", func(t *testing.T) {
+		for _, sel := range []string{".bar-track", ".bar-fill"} {
+			for _, prop := range []string{"padding", "border", "margin", "background-position", "background-size", "background-origin"} {
+				if v, ok := consoleValue(rules, prop, []string{sel}); ok && !wantMatches(v, "re:^(0|none|0px)$") {
+					t.Errorf("style.css: Console %s { %s: %s } would shift a pattern against the other", sel, prop, v)
+				}
+			}
+		}
+	})
+	t.Run("AC6 bar rows are 12 px apart and labels 12 px", func(t *testing.T) {
+		checkWants(t, rules, []cssWant{
+			{[]string{".bar-row"}, "margin-bottom", "12px"},
+			{[]string{".bar-label"}, "font-size", "12px"},
+		}, true)
+	})
+}
+
+// TestAppJS_MetricValueUnit_AC9 guards the split of a metric value into number
+// and unit: setMetricValue builds a number span and, only for a non-empty unit,
+// a unit span by createElement and textContent; the CPU and temperature callers
+// use it; Clear restores the gap with a ::before and Console sets the unit apart
+// by its 4 px margin only.
+func TestAppJS_MetricValueUnit_AC9(t *testing.T) {
+	js := readAsset(t, "app.js")
+	rules := parseCSSRules(readAsset(t, "style.css"))
+
+	t.Run("AC9 setMetricValue builds the elements by textContent, the unit only when set", func(t *testing.T) {
+		checkSetMetricValue(t, jsFunctionBody(js, "function setMetricValue("))
+	})
+	t.Run("AC9 CPU and temperature use it and no longer set a joined string", func(t *testing.T) {
+		checkMetricCallers(t, js)
+	})
+	t.Run("AC9 the markup holds no unit element", func(t *testing.T) {
+		if strings.Contains(readAsset(t, "index.html"), "metric-unit") {
+			t.Error("index.html: expected no metric-unit, one DOM for every theme and the unit is built by app.js")
+		}
+	})
+	t.Run("AC9 Clear restores the gap with a space before the unit and adds nothing else", func(t *testing.T) {
+		if got := declsFor(rules, ".metric-unit::before")["content"]; got != `" "` {
+			t.Errorf("style.css: .metric-unit::before { content } = %q, want %q", got, `" "`)
+		}
+	})
+	t.Run("AC9 Console sets the unit smaller and muted, apart by 4 px and no space", func(t *testing.T) {
+		checkWants(t, rules, []cssWant{
+			{[]string{".metric-unit"}, "font-size", "15px"},
+			{[]string{".metric-unit"}, "font-weight", "500"},
+			{[]string{".metric-unit"}, "color", "var(--muted)"},
+			{[]string{".metric-unit"}, "margin-left", "4px"},
+			{[]string{".metric-unit::before"}, "content", "none"},
+			{[]string{".metric-value"}, "font-size", "30px"},
+			{[]string{".metric-value"}, "font-weight", "600"},
+			{[]string{".metric-value"}, "letter-spacing", "-0.03em"},
+			{[]string{".metric-value"}, "line-height", "1.1"},
+			{[]string{".metric-sub"}, "font-size", "12px"},
+		}, true)
+	})
+}
+
+// checkSetMetricValue checks the body of setMetricValue.
+func checkSetMetricValue(t *testing.T, body string) {
+	t.Helper()
+	if strings.TrimSpace(body) == "" {
+		t.Fatal("app.js: expected a function setMetricValue(id, number, unit)")
+	}
+	requireContains(t, "setMetricValue", body, "replaceChildren(", "'metric-number'", "'metric-unit'", "textContent")
+	if n := strings.Count(body, "createElement('span')"); n != 2 {
+		t.Errorf("app.js setMetricValue: %d createElement('span') calls, want 2 (number and unit)", n)
+	}
+	if !regexp.MustCompile(`\bunit\b\s*(\?|&&|!==|!=|\.length)|if\s*\(\s*!?unit\b`).MatchString(body) {
+		t.Error("app.js setMetricValue: expected the unit element to be built only when unit is non-empty")
+	}
+	for _, bad := range []string{"innerHTML", "createTextNode", "' '", `" "`} {
+		if strings.Contains(body, bad) {
+			t.Errorf("app.js setMetricValue: unexpected %s, the gap is CSS and nothing is assigned as markup", bad)
+		}
+	}
+}
+
+// checkMetricCallers checks the callers of setMetricValue.
+func checkMetricCallers(t *testing.T, js string) {
+	t.Helper()
+	for _, re := range []string{
+		`setMetricValue\(\s*'cpu-overall'\s*,[^;]*,\s*'%'\s*\)`,
+		`setMetricValue\(\s*'temp-value'\s*,[^;]*,\s*'°C'\s*\)`,
+		`setMetricValue\(\s*'temp-value'\s*,\s*'n/a'\s*,\s*''\s*\)`,
+	} {
+		if !regexp.MustCompile(re).MatchString(js) {
+			t.Errorf("app.js: expected a call matching %s", re)
+		}
+	}
+	for _, bad := range []string{"+ ' %'", "+ ' °C'", "setText('cpu-overall'", "setText('temp-value'"} {
+		if strings.Contains(js, bad) {
+			t.Errorf("app.js: unexpected %s, number and unit are separate elements", bad)
+		}
+	}
+}
+
+// consoleChromeWants are the declarations of sections 4 to 14 the plan fixes;
+// each is checked against Console's effective value, so a value Clear already
+// has needs no Console rule.
+var consoleChromeWants = []cssWant{
+	{[]string{"body"}, "font-size", "13px"},
+	{[]string{".logo-tile"}, "display", "none"},
+	{[]string{"header h1"}, "font-size", "18px"},
+	{[]string{"header h1"}, "font-weight", "700"},
+	{[]string{".subtitle", "header .subtitle"}, "font-size", "12px"},
+	{[]string{".subtitle", "header .subtitle"}, "color", "var(--muted)"},
+	{[]string{".layout-toggle", ".theme-toggle", ".header-buttons button"}, "border-radius", "re:^var\\(--radius-(button|control)\\)$"},
+	{[]string{".alert-banner.metric-warn"}, "border|border-color", "re:var\\(--warn\\)$"},
+	{[]string{".alert-banner.metric-crit"}, "border|border-color", "re:var\\(--crit\\)$"},
+	{[]string{".alert-banner.metric-warn"}, "background", "color-mix(in srgb, var(--warn) 10%, transparent)"},
+	{[]string{".alert-banner.metric-crit"}, "background", "color-mix(in srgb, var(--crit) 10%, transparent)"},
+	{[]string{".alert-badge"}, "border-radius", "0"},
+	{[]string{".alert-badge"}, "text-transform", "uppercase"},
+	{[]string{".alert-badge"}, "font-size", "re:^(11px|0\\.6875rem)$"},
+	{[]string{".stale-badge"}, "border-radius", "0"},
+	{[]string{".kv-row"}, "font-size", "13px"},
+	{[]string{".kv-row"}, "padding", "6px 0"},
+	{[]string{".kv-row"}, "border-bottom", "re:dashed"},
+	{[]string{".kv-val"}, "font-weight", "re:^(400|normal)$"},
+	{[]string{".updates-button"}, "min-height", "44px"},
+	{[]string{".updates-button"}, "font-size", "13px"},
+	{[]string{".updates-button"}, "font-weight", "600"},
+	{[]string{".pihole-section"}, "border-top", "re:dashed"},
+	{[]string{".net-row"}, "border-bottom", "re:dashed"},
+	{[]string{".net-name"}, "font-weight", "600"},
+	{[]string{".sparkline"}, "height", "48px"},
+	{[]string{".gauge .gauge-label"}, "font-size", "11px"},
+	{[]string{".gauge .gauge-label"}, "text-transform", "uppercase"},
+	{[]string{".gauge .gauge-label"}, "letter-spacing", "0.06em"},
+	{[]string{".gauge .gauge-label"}, "color", "var(--muted)"},
+	{[]string{".gauge .gauge-value"}, "font-weight", "600"},
+	{[]string{"footer"}, "font-size", "12px"},
+	{[]string{"footer"}, "color", "var(--muted)"},
+	{[]string{"footer a"}, "color", "var(--text)"},
+	{[]string{"footer a"}, "text-decoration", "re:underline"},
+}
+
+// consoleCascadeWants are the rules Console must repeat at its higher
+// specificity so that its dashed dividers do not return on the rows Clear
+// leaves without one.
+var consoleCascadeWants = []cssWant{
+	{[]string{".kv-row:last-child"}, "border-bottom", "re:^(none|0)"},
+	{[]string{".net-row:last-child"}, "border-bottom", "re:^(none|0)"},
+	{[]string{".pihole-section .kv-row"}, "border-bottom", "re:^(none|0)"},
+}
+
+// TestStyleCSS_ConsoleChrome_AC15 guards the header, banner, badges, key/value
+// rows, Updates card, network card, gauge and sparkline captions and footer of
+// sections 4 to 14 where the plan fixes a value.
+func TestStyleCSS_ConsoleChrome_AC15(t *testing.T) {
+	rules := parseCSSRules(readAsset(t, "style.css"))
+
+	t.Run("AC15 the chrome takes the values of sections 4 to 14", func(t *testing.T) {
+		checkWants(t, rules, consoleChromeWants, false)
+	})
+	t.Run("AC15 badges and the banner carry a square dot", func(t *testing.T) {
+		for _, parts := range [][]string{{".alert-badge", "::before"}, {".stale-badge", "::before"}} {
+			if !hasConsoleSelector(rules, parts...) {
+				t.Errorf("style.css: no Console rule for a selector holding %v", parts)
+			}
+		}
+	})
+	t.Run("AC15 dashed dividers do not return on the last rows", func(t *testing.T) {
+		checkWants(t, rules, consoleCascadeWants, true)
+	})
+	t.Run("AC15 the checker reports a missing and a wrong declaration", func(t *testing.T) {
+		fixture := parseCSSRules(consoleScope + " .a { color: red; }")
+		if _, ok := consoleValue(fixture, "color", []string{".a"}); !ok {
+			t.Error("consoleValue(fixture): want the declared value")
+		}
+		if _, ok := consoleValue(fixture, "margin", []string{".a"}); ok {
+			t.Error("consoleValue(fixture): want no value for an undeclared property")
+		}
+		if wantMatches("2px", "3px") || !wantMatches(" 2PX ", "2px") || !wantMatches("dashed 1px", "re:dashed") {
+			t.Error("wantMatches: want normalized comparison and regexp wants")
 		}
 	})
 }
