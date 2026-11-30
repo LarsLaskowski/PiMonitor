@@ -566,9 +566,9 @@ func firstDrawIndex(body string) int {
 // checkShapeReadOrder checks that the shape is read after clearRect and before the first path or arc.
 func checkShapeReadOrder(t *testing.T, body string) {
 	t.Helper()
-	clear, shape, first := strings.Index(body, "ctx.clearRect("), strings.Index(body, shapeRead), firstDrawIndex(body)
-	if clear < 0 || shape < clear || shape > first {
-		t.Errorf("gauge.js drawGauge: clearRect at %d, shape read at %d, first beginPath/arc at %d, want that order", clear, shape, first)
+	clearIdx, shape, first := strings.Index(body, "ctx.clearRect("), strings.Index(body, shapeRead), firstDrawIndex(body)
+	if clearIdx < 0 || shape < clearIdx || shape > first {
+		t.Errorf("gauge.js drawGauge: clearRect at %d, shape read at %d, first beginPath/arc at %d, want that order", clearIdx, shape, first)
 	}
 }
 
@@ -597,7 +597,7 @@ func checkRingBranch(t *testing.T, body string) {
 			t.Errorf("gauge.js drawGauge: the ring object has no %s, want width, height, lineWidth, lineCap, trackColor and fillColor", field)
 		}
 	}
-	if shape, clear := strings.Index(body, "if (shape === 'ring')"), strings.Index(body, "ctx.clearRect("); shape < clear {
-		t.Errorf("gauge.js drawGauge: ring branch at %d before clearRect at %d, want the ring drawn on a cleared canvas", shape, clear)
+	if shape, clearIdx := strings.Index(body, "if (shape === 'ring')"), strings.Index(body, "ctx.clearRect("); shape < clearIdx {
+		t.Errorf("gauge.js drawGauge: ring branch at %d before clearRect at %d, want the ring drawn on a cleared canvas", shape, clearIdx)
 	}
 }
