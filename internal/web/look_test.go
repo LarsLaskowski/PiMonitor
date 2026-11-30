@@ -1152,6 +1152,9 @@ func TestStyleCSS_BerryTiles_AC9(t *testing.T) {
 // dialog declarations of the plan's Approach, each a Berry rule (the gauge box
 // is guarded by feature 220's ring tests).
 var berryChromeWants = []cssWant{
+	{[]string{".range-button:hover"}, "border-color", "var(--accent)"},
+	{[]string{".layout-move:hover:not(:disabled)"}, "border-color", "var(--accent)"},
+	{[]string{".layout-reset:hover"}, "border-color", "var(--accent)"},
 	{[]string{"body"}, "font-size", "14px"},
 	{[]string{"header"}, "padding", "22px 28px 8px"},
 	{[]string{"main"}, "padding", "12px 28px 22px"},
