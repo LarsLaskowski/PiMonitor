@@ -112,7 +112,8 @@ canvases (`repaintCanvases` in `app.js`).
   title, 44 px round buttons, page padding), alert banner with its icon circle, card padding, gaps and headings,
   metric value and unit sizes (unit in the value's colour, 4 px apart, no space), sub lines, key/value rows, bar
   sizes and label weights, network arrows, badges as pills with the level written in lower case with a capital first
-  letter (Q3), dialogs (22 px radius, accent primary pills, `--bg` secondary pills, round inputs) and footer (S3–S8).
+  letter (Q3), dialogs (22 px radius, accent primary pills, `--bg` secondary pills, round inputs) and footer; weights
+  650 and 750 are requested from the system font stack and no font file is loaded (S3–S8, E6).
 
 ## Out of scope
 
@@ -126,20 +127,20 @@ canvases (`repaintCanvases` in `app.js`).
 
 - Q1: The Pi-hole status pill at `ok` in light mode is `--ok-ink` `#15803d` on `--ok` at 16 % inside the inset tile on
   `--bg`: 3.79:1, below the issue's 4.5:1 for text (4.20:1 even over `--card-bg`; `--ok-ink` on plain `--bg` is
-  already 4.47:1, so no tint fixes it). Every other pair passes. Answered by the Product Manager: Berry's light
+  already 4.47:1, so no tint fixes it). Every other pair passes. Answered: by the Product Manager, Berry's light
   `--ok-ink` becomes `#166534`, one step darker in the same colour family, a documented departure from the #220 §1
   table for this one token (dark `--ok-ink` and every other token keep the issue's values). Re-checked with it: 7.13:1
   on `--card-bg`, 6.36:1 on `--bg`, 5.97:1 / 5.38:1 on the pill tint over `--card-bg` / `--bg`, 5.50:1 on the banner
   tint over `--bg`. Rejected: the `ok` pill's text in `--text`, and accepting 3.79:1.
 - Q2: #220 §1 gives the dark `--shadow` as `none`, but `.theme-toggle:hover` and `.layout-toggle:hover` list
-  `var(--shadow), <focus ring>`, which `none` makes invalid (the hover ring would vanish). Answered (area document,
-  Console precedent): Berry's dark `--shadow` is the invisible `0 0 0 transparent`, which looks like `none`; the
+  `var(--shadow), <focus ring>`, which `none` makes invalid (the hover ring would vanish). Answered: from the area document and
+  the Console precedent, Berry's dark `--shadow` is the invisible `0 0 0 transparent`, which looks like `none`; the
   dialog shadow token (`--dialog-shadow`) takes the mode's `--shadow` value, as #220 §12 asks.
 - Q3: #220 §12 says badges are "not uppercase"; the app writes the level as `warn`/`crit` and the mockup shows "Warn".
-  Answered (issue text and mockup agree): Berry capitalizes the first letter by CSS (`Warn`, `Crit`), no `app.js` change.
+  Answered: the issue text and mockup agree, so Berry capitalizes the first letter by CSS (`Warn`, `Crit`), no `app.js` change.
 - Q4: Which dialog buttons are "secondary" (#220 §12)? Answered: every dialog button that is not primary — the
   inactive range buttons, the move buttons, "Reset to default" and the close buttons.
-- Q5: Does #220 §6's number/unit split still need doing? Answered from the code: no, Console already split them; Berry
+- Q5: Does #220 §6's number/unit split still need doing? Answered: from the code, no; Console already split them; Berry
   only replaces Clear's space (`.metric-unit::before`) by a 4 px margin.
 
 ## Area documents
