@@ -1,6 +1,6 @@
 # 0044: Berry uses one accent colour; status colours stay reserved for values
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-30
 - **Area:** Dashboard
 - **Source:** Issue #220

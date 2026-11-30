@@ -110,6 +110,6 @@ once in the [area document](../areas/README.md) of the record's area, and the re
 | [0041](0041-theme-choice-per-browser-as-pimonitor-style.md) | The theme choice is a per-browser preference, stored as `pimonitor-style` and applied as `data-style` | Accepted | 2026-11-28 |
 | [0042](0042-theme-registry-in-theme-init-js.md) | The theme registry and the canvas token readers live once in `theme-init.js` | Accepted | 2026-11-28 |
 | [0043](0043-console-colour-only-for-warn-and-crit.md) | In Console, colour is reserved for `warn` and `crit` | Accepted | 2026-11-29 |
-| [0044](0044-berry-one-accent-status-colours-for-values.md) | Berry uses one accent colour; status colours stay reserved for values | Proposed | 2026-11-30 |
-| [0045](0045-berry-light-ok-ink-darker-for-pill-contrast.md) | Berry's light `ok` ink is one step darker than the issue's palette | Proposed | 2026-11-30 |
+| [0044](0044-berry-one-accent-status-colours-for-values.md) | Berry uses one accent colour; status colours stay reserved for values | Accepted | 2026-11-30 |
+| [0045](0045-berry-light-ok-ink-darker-for-pill-contrast.md) | Berry's light `ok` ink is one step darker than the issue's palette | Accepted | 2026-11-30 |
 <!-- project:end index -->

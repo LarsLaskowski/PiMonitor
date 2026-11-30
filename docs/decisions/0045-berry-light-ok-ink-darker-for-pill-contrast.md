@@ -1,6 +1,6 @@
 # 0045: Berry's light `ok` ink is one step darker than the issue's palette
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-30
 - **Area:** Dashboard
 - **Source:** Issue #220
