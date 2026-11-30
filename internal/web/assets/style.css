@@ -2069,6 +2069,12 @@ footer {
   border-radius: 999px;
 }
 
+:root[data-style="berry"] .range-button:hover,
+:root[data-style="berry"] .layout-move:hover:not(:disabled),
+:root[data-style="berry"] .layout-reset:hover {
+  border-color: var(--accent);
+}
+
 :root[data-style="berry"] .apikey-input {
   border-radius: 999px;
 }
