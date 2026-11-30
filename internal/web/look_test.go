@@ -904,3 +904,272 @@ func TestStyleCSS_ConsoleChrome_AC15(t *testing.T) {
 		}
 	})
 }
+
+// flexShrinkZero reports whether decls forbid shrinking: flex-shrink 0 or a
+// flex shorthand whose second value is 0.
+func flexShrinkZero(decls map[string]string) bool {
+	if v, ok := decls["flex-shrink"]; ok && strings.TrimSpace(v) == "0" {
+		return true
+	}
+	if f := strings.Fields(decls["flex"]); len(f) >= 2 && f[1] == "0" {
+		return true
+	}
+	return false
+}
+
+// shrinkProblems names the rules of rules that give selector flex-shrink 0.
+func shrinkProblems(rules []cssRule, selector string) []string {
+	var out []string
+	for _, r := range rules {
+		if r.has(selector) && flexShrinkZero(declsFor([]cssRule{r}, selector)) {
+			out = append(out, strings.Join(r.selectors, ", "))
+		}
+	}
+	return out
+}
+
+// TestStyleCSS_BerryCards_AC5 guards Berry's cards: a 22 px radius, no border
+// and a soft shadow in light, a 1 px border and no shadow in dark, both drawn by
+// the unscoped .card through --card-border and --shadow.
+func TestStyleCSS_BerryCards_AC5(t *testing.T) {
+	rules := parseCSSRules(readAsset(t, "style.css"))
+	light, dark, media := themeSelectors("berry", false)
+
+	t.Run("AC5 the radius is 22px in all three blocks", func(t *testing.T) {
+		for _, sel := range []string{light, dark, media} {
+			block, _ := blockTokens(rules, sel)
+			for _, d := range tokenDiffs(sel, block, map[string]string{"--radius-card": "22px"}) {
+				t.Error(d)
+			}
+		}
+	})
+	t.Run("AC5 light has a transparent border and a shadow", func(t *testing.T) {
+		block, _ := blockTokens(rules, light)
+		if got := block["--card-border"]; normCSS(got) != "transparent" {
+			t.Errorf("style.css: %s { --card-border } = %q, want transparent", light, got)
+		}
+		if got := normCSS(block["--shadow"]); got == "" || got == "none" || got == "0 0 0 transparent" {
+			t.Errorf("style.css: %s { --shadow } = %q, want a visible shadow", light, block["--shadow"])
+		}
+	})
+	t.Run("AC5 dark has a #2c2832 border and no shadow", func(t *testing.T) {
+		for _, sel := range []string{dark, media} {
+			block, _ := blockTokens(rules, sel)
+			want := map[string]string{"--card-border": "#2c2832", "--shadow": "0 0 0 transparent"}
+			for _, d := range tokenDiffs(sel, block, want) {
+				t.Error(d)
+			}
+		}
+	})
+	t.Run("AC5 the unscoped card draws the border and the shadow tokens", func(t *testing.T) {
+		d := declsFor(rules, ".card")
+		if got, want := d["border"], "1px solid var(--card-border)"; normCSS(got) != normCSS(want) {
+			t.Errorf("style.css: .card { border } = %q, want %q", got, want)
+		}
+		if got, want := d["box-shadow"], "var(--shadow)"; got != want {
+			t.Errorf("style.css: .card { box-shadow } = %q, want %q", got, want)
+		}
+		if len(scopedRules(rules, berryScope)) == 0 {
+			t.Error("style.css: no Berry rule")
+		}
+	})
+}
+
+// TestStyleCSS_BerryHeadings_AC6 guards Berry's card headings: sentence case at
+// 15 px / 650 in the text colour, a 48 px strip and a slight negative tracking.
+func TestStyleCSS_BerryHeadings_AC6(t *testing.T) {
+	rules := parseCSSRules(readAsset(t, "style.css"))
+	t.Run("AC6 the card heading is 15px, 650, sentence case, in --text", func(t *testing.T) {
+		checkWants(t, rules, berryScope, []cssWant{
+			{[]string{".card h2"}, "text-transform", "none"},
+			{[]string{".card h2"}, "font-size", "15px"},
+			{[]string{".card h2"}, "font-weight", "650"},
+			{[]string{".card h2"}, "color", "var(--text)"},
+			{[]string{".card h2"}, "min-height", "48px"},
+			{[]string{".card h2"}, "letter-spacing", "-0.01em"},
+		}, true)
+	})
+}
+
+// berryTileWants are the Updates row, its button, the two tiles (Pi-hole and
+// network rows) and the Pi-hole pill of the plan's Approach.
+var berryTileWants = []cssWant{
+	{[]string{"#card-updates"}, "display", "flex"},
+	{[]string{"#card-updates"}, "flex-wrap", "wrap"},
+	{[]string{"#card-updates"}, "align-items", "center"},
+	{[]string{"#card-updates"}, "column-gap", "12px"},
+	{[]string{"#card-updates h2"}, "flex", "0 0 100%"},
+	{[]string{"#updates-count"}, "flex", "1 1 auto"},
+	{[]string{"#updates-show"}, "order", "1"},
+	{[]string{"#updates-checked"}, "order", "2"},
+	{[]string{"#updates-stale"}, "order", "2"},
+	{[]string{"#pihole-section"}, "order", "2"},
+	{[]string{"#updates-checked"}, "flex", "0 0 100%"},
+	{[]string{"#pihole-section"}, "flex", "0 0 100%"},
+	{[]string{".updates-button"}, "background", "var(--accent)"},
+	{[]string{".updates-button"}, "color", "var(--on-accent)"},
+	{[]string{".updates-button"}, "border", "re:^(0|none)$"},
+	{[]string{".updates-button"}, "font-size", "14px"},
+	{[]string{".updates-button"}, "font-weight", "650"},
+	{[]string{".updates-button"}, "padding", "0 20px"},
+	{[]string{".updates-button"}, "margin-top", "0"},
+	{[]string{".updates-button"}, "min-height", "44px"},
+	{[]string{".updates-button:hover"}, "filter", "brightness(1.08)"},
+	{[]string{".pihole-section"}, "background", "var(--bg)"},
+	{[]string{".pihole-section"}, "border-radius", "14px"},
+	{[]string{".pihole-section"}, "padding", "12px 14px"},
+	{[]string{".pihole-section"}, "margin-top", "16px"},
+	{[]string{".pihole-section"}, "border-top", "re:^(0|none)$"},
+	{[]string{"#pihole-status"}, "font-size", "12px"},
+	{[]string{"#pihole-status"}, "font-weight", "650"},
+	{[]string{"#pihole-status"}, "padding", "2px 10px"},
+	{[]string{"#pihole-status"}, "border-radius", "999px"},
+	{[]string{"#pihole-status.metric-ok", ".kv-val#pihole-status.metric-ok"}, "background", "color-mix(in srgb, var(--ok) var(--pill-tint), transparent)"},
+	{[]string{"#pihole-status.metric-warn", ".kv-val#pihole-status.metric-warn"}, "background", "color-mix(in srgb, var(--warn) var(--pill-tint), transparent)"},
+	{[]string{".net-row"}, "background", "var(--bg)"},
+	{[]string{".net-row"}, "border-radius", "14px"},
+	{[]string{".net-row"}, "padding", "11px 14px"},
+	{[]string{".net-row"}, "margin-bottom", "8px"},
+	{[]string{".net-row"}, "border-bottom", "re:^(0|none)$"},
+	{[]string{".net-row:last-child"}, "margin-bottom", "0"},
+	{[]string{".net-rate:first-child .net-icon", ".net-rate:first-of-type .net-icon"}, "color", "var(--accent)"},
+	{[]string{".net-rate:last-child .net-icon", ".net-rate:last-of-type .net-icon"}, "color", "var(--muted)"},
+}
+
+// TestStyleCSS_BerryTiles_AC9 guards Berry's Updates row (a wrapping flex row
+// with the button beside the count), the inset tiles of Pi-hole and the network
+// rows without a divider, and a count that may shrink so that "Not checked yet"
+// wraps in a narrow card.
+func TestStyleCSS_BerryTiles_AC9(t *testing.T) {
+	rules := parseCSSRules(readAsset(t, "style.css"))
+
+	t.Run("AC9 the Updates row, the tiles and the pill take the plan's values", func(t *testing.T) {
+		checkWants(t, rules, berryScope, berryTileWants, true)
+	})
+	t.Run("AC9 the count may shrink", func(t *testing.T) {
+		if len(scopedRules(rules, berryScope)) == 0 {
+			t.Fatal("style.css: no Berry rule")
+		}
+		if got := shrinkProblems(rules, ":root[data-style=\"berry\"] #updates-count"); len(got) != 0 {
+			t.Errorf("style.css: %v give #updates-count flex-shrink 0, want it shrinkable", got)
+		}
+		if got := shrinkProblems(rules, "#updates-count"); len(got) != 0 {
+			t.Errorf("style.css: %v give #updates-count flex-shrink 0, want it shrinkable", got)
+		}
+	})
+	t.Run("AC9 the shrink checker reports flex-shrink 0 in both spellings", func(t *testing.T) {
+		for _, css := range []string{"#c { flex-shrink: 0; }", "#c { flex: 1 0 auto; }"} {
+			if got := shrinkProblems(parseCSSRules(css), "#c"); len(got) != 1 {
+				t.Errorf("shrinkProblems(%q) = %v, want one problem", css, got)
+			}
+		}
+		if got := shrinkProblems(parseCSSRules("#c { flex: 1 1 auto; }"), "#c"); len(got) != 0 {
+			t.Errorf("shrinkProblems(flex: 1 1 auto) = %v, want none", got)
+		}
+	})
+}
+
+// berryChromeWants are the page, header, banner, card, value, bar, badge and
+// dialog declarations of the plan's Approach, each a Berry rule (the gauge box
+// is guarded by feature 220's ring tests).
+var berryChromeWants = []cssWant{
+	{[]string{"body"}, "font-size", "14px"},
+	{[]string{"header"}, "padding", "22px 28px 8px"},
+	{[]string{"main"}, "padding", "12px 28px 22px"},
+	{[]string{".alert-banner"}, "margin", "0 28px 20px"},
+	{[]string{"footer"}, "padding", "0 28px 22px"},
+	{[]string{"footer"}, "font-size", "12px"},
+	{[]string{".logo-tile"}, "width", "48px"},
+	{[]string{".logo-tile"}, "height", "48px"},
+	{[]string{".logo-tile"}, "border-radius", "50%"},
+	{[]string{".logo-tile .icon"}, "width", "24px"},
+	{[]string{"header h1"}, "font-size", "22px"},
+	{[]string{"header h1"}, "font-weight", "750"},
+	{[]string{"header h1"}, "letter-spacing", "-0.02em"},
+	{[]string{".theme-toggle", ".layout-toggle"}, "border-radius", "50%"},
+	{[]string{".alert-banner"}, "border", "re:^(0|none)$"},
+	{[]string{".alert-banner"}, "font-weight", "650"},
+	{[]string{".alert-banner-icon"}, "width", "32px"},
+	{[]string{".alert-banner-icon"}, "height", "32px"},
+	{[]string{".alert-banner-icon"}, "border-radius", "50%"},
+	{[]string{".alert-banner-icon"}, "display", "re:flex"},
+	{[]string{".alert-banner-icon"}, "align-items", "center"},
+	{[]string{".alert-banner-icon"}, "justify-content", "center"},
+	{[]string{".alert-banner-icon .icon"}, "width", "17px"},
+	{[]string{".alert-banner.metric-warn .alert-banner-icon"}, "background", "color-mix(in srgb, var(--warn) 22%, transparent)"},
+	{[]string{".alert-banner.metric-crit .alert-banner-icon"}, "background", "color-mix(in srgb, var(--crit) 22%, transparent)"},
+	{[]string{".card-icon"}, "width", "32px"},
+	{[]string{".card-icon"}, "height", "32px"},
+	{[]string{".card-icon .icon"}, "width", "17px"},
+	{[]string{".card-header-btn .chevron"}, "width", "18px"},
+	{[]string{".kv-row"}, "font-size", "14px"},
+	{[]string{".kv-row"}, "padding", "8px 0"},
+	{[]string{".metric-value"}, "font-size", "38px"},
+	{[]string{".metric-value"}, "font-weight", "750"},
+	{[]string{".metric-value"}, "letter-spacing", "-0.035em"},
+	{[]string{".metric-value"}, "line-height", "1"},
+	{[]string{".metric-unit"}, "font-size", "18px"},
+	{[]string{".metric-unit"}, "font-weight", "650"},
+	{[]string{".metric-unit"}, "margin-left", "4px"},
+	{[]string{".metric-unit::before"}, "content", "none"},
+	{[]string{".metric-sub"}, "font-size", "13px"},
+	{[]string{".metric-sub"}, "margin-top", "6px"},
+	{[]string{".bar-track"}, "height", "10px"},
+	{[]string{".bar-label"}, "font-size", "14px"},
+	{[]string{".bar-label"}, "margin-bottom", "8px"},
+	{[]string{".bar-pct"}, "font-weight", "650"},
+	{[]string{".bar-row"}, "margin-bottom", "16px"},
+	{[]string{".bar-row:last-child"}, "margin-bottom", "0"},
+	{[]string{".gauge .gauge-label"}, "font-size", "12px"},
+	{[]string{".gauge .gauge-label"}, "margin-top", "8px"},
+	{[]string{".net-name"}, "font-weight", "650"},
+	{[]string{".net-icon", ".net-rate .net-icon"}, "stroke-width", "2.5"},
+	{[]string{".alert-badge"}, "font-size", "12px"},
+	{[]string{".alert-badge"}, "font-weight", "650"},
+	{[]string{".alert-badge"}, "padding", "2px 10px"},
+	{[]string{".alert-badge"}, "text-transform", "none"},
+	{[]string{".alert-badge"}, "letter-spacing", "0"},
+	{[]string{".alert-badge::first-letter"}, "text-transform", "uppercase"},
+	{[]string{".stale-badge"}, "font-size", "12px"},
+	{[]string{".stale-badge"}, "font-weight", "650"},
+	{[]string{".stale-badge"}, "padding", "2px 10px"},
+	{[]string{".range-button.active"}, "font-weight", "650"},
+	{[]string{".apikey-submit"}, "font-weight", "650"},
+	{[]string{".range-button"}, "background", "var(--bg)"},
+	{[]string{".range-button"}, "border-color", "transparent"},
+	{[]string{".range-button"}, "border-radius", "999px"},
+	{[]string{".layout-move"}, "background", "var(--bg)"},
+	{[]string{".layout-move"}, "border-color", "transparent"},
+	{[]string{".layout-move"}, "border-radius", "999px"},
+	{[]string{".layout-reset"}, "background", "var(--bg)"},
+	{[]string{".layout-reset"}, "border-color", "transparent"},
+	{[]string{".layout-reset"}, "border-radius", "999px"},
+	{[]string{".modal-close"}, "background", "var(--bg)"},
+	{[]string{".modal-close"}, "border-color", "transparent"},
+	{[]string{".modal-close"}, "border-radius", "999px"},
+	{[]string{".apikey-input"}, "border-radius", "999px"},
+}
+
+// TestStyleCSS_BerryChrome_AC14 guards the header, banner, cards, values, bars,
+// badges and dialogs of Berry: the chrome table takes the plan's values, the
+// capital of the alert badge is drawn on the badge only, and no font file is
+// added.
+func TestStyleCSS_BerryChrome_AC14(t *testing.T) {
+	css := readAsset(t, "style.css")
+	rules := parseCSSRules(css)
+
+	t.Run("AC14 the chrome takes the plan's values", func(t *testing.T) {
+		checkWants(t, rules, berryScope, berryChromeWants, true)
+	})
+	t.Run("AC14 the capital is drawn on the alert badge only", func(t *testing.T) {
+		if !hasScopedSelector(rules, berryScope, ".alert-badge", "::first-letter") {
+			t.Error("style.css: no Berry rule for .alert-badge::first-letter")
+		}
+		if hasScopedSelector(rules, berryScope, ".stale-badge", "::first-letter") {
+			t.Error("style.css: a Berry rule for .stale-badge::first-letter, want the capital on .alert-badge only")
+		}
+	})
+	t.Run("AC14 no font file is added", func(t *testing.T) {
+		checkNoFontFiles(t, css)
+	})
+}

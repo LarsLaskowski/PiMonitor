@@ -1613,3 +1613,77 @@ func consoleBerryMix(rules []cssRule) []string {
 	}
 	return out
 }
+
+// berryCards are the ten per-card accent tokens (--accent-<card>) of the palette blocks.
+var berryCards = []string{"system", "updates", "uptime", "cpu", "load", "temperature", "memory", "disks", "network", "openhab"}
+
+// berryNamedAccentRules returns the Berry rules (as selector text) that read a
+// per-card accent token (var(--accent-<card>)): Berry has one accent, so its
+// rules read --accent or --card-accent only.
+func berryNamedAccentRules(rules []cssRule) []string {
+	var out []string
+	for _, r := range scopedRules(rules, berryScope) {
+		for _, d := range r.decls {
+			if strings.Contains(d.value, "var(--accent-") {
+				out = append(out, strings.Join(r.selectors, ", ")+" { "+d.prop+" }")
+			}
+		}
+	}
+	return out
+}
+
+// TestStyleCSS_BerryAccent_AC3 guards Berry's single accent: every
+// --accent-<card> token of its three blocks equals the block's --accent, the 32 px
+// chip keeps var(--card-accent), the logo, the Updates button, the primary
+// dialog buttons and the footer link take var(--accent), and no Berry rule
+// names an --accent-<card> token.
+func TestStyleCSS_BerryAccent_AC3(t *testing.T) {
+	rules := parseCSSRules(readAsset(t, "style.css"))
+
+	t.Run("AC3 every card accent token of Berry's blocks equals --accent", func(t *testing.T) {
+		light, dark, media := themeSelectors("berry", false)
+		for _, sel := range []string{light, dark, media} {
+			block, found := blockTokens(rules, sel)
+			if found == 0 {
+				t.Errorf("style.css: no block %s", sel)
+				continue
+			}
+			for _, card := range berryCards {
+				if got, want := block["--accent-"+card], block["--accent"]; want == "" || normCSS(got) != normCSS(want) {
+					t.Errorf("style.css: %s { --accent-%s } = %q, want --accent %q", sel, card, got, want)
+				}
+			}
+		}
+	})
+	t.Run("AC3 the chip keeps the card accent and the accent surfaces take --accent", func(t *testing.T) {
+		checkWants(t, rules, berryScope, []cssWant{
+			{[]string{".card-icon"}, "color", "var(--card-accent)"},
+			{[]string{".logo-tile"}, "background", "var(--accent)"},
+			{[]string{".updates-button"}, "background", "var(--accent)"},
+			{[]string{".apikey-submit"}, "background", "var(--accent)"},
+			{[]string{"footer a"}, "color", "var(--accent)"},
+		}, false)
+	})
+	t.Run("AC3 the active range button keeps its accent under Berry's secondary-button rule", func(t *testing.T) {
+		// A Berry rule for .range-button (specificity 0,3,0) beats Clear's
+		// .range-button.active (0,2,0), so Berry must restate the active pill.
+		checkWants(t, rules, berryScope, []cssWant{
+			{[]string{".range-button.active"}, "background", "var(--accent)"},
+			{[]string{".range-button.active"}, "color", "var(--on-accent)"},
+		}, true)
+	})
+	t.Run("AC3 no Berry rule names a per-card accent token", func(t *testing.T) {
+		if len(scopedRules(rules, berryScope)) == 0 {
+			t.Fatal("style.css: no Berry rule")
+		}
+		for _, p := range berryNamedAccentRules(rules) {
+			t.Errorf("style.css: %s reads an --accent-<card> token, want --accent or --card-accent", p)
+		}
+	})
+	t.Run("AC3 the checker reports a per-card accent read", func(t *testing.T) {
+		fixture := parseCSSRules(berryScope + " .a { color: var(--accent-cpu); }\n" + berryScope + " .b { color: var(--accent); }")
+		if got := berryNamedAccentRules(fixture); len(got) != 1 {
+			t.Errorf("berryNamedAccentRules(fixture) = %v, want one problem", got)
+		}
+	})
+}
