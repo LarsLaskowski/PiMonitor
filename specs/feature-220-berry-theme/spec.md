@@ -154,3 +154,39 @@ canvases (`repaintCanvases` in `app.js`).
   document `docs/areas/dashboard-themes.md`, planned in the same change.
 - Decision record "Berry uses one accent colour; status colours stay reserved for values", with the light `--ok-ink`
   `#166534` departure from #220 §1 (Q1) and its reason.
+
+## Challenge notes
+
+Devil's Advocate, mode `spec`, feature #220 (Berry). I checked the spec against issue #220 (body and comments) and the code on main. Its code claims all hold:
+- The registry has two entries (`theme-init.js:3-6`).
+- The gauge is a half circle (`gauge.js:41-62`).
+- The sparkline dot is radius 4 inside a radius-7 ring (`chart.js:94,98`).
+- Clear and Console have no `--card-border` token; the cards, toggles and dialogs use `--border` (`style.css:373,454,793`).
+- `.metric-unit::before` adds the space between number and unit (`style.css:630`).
+- `repaintCanvases` redraws the gauges, sparklines and openHAB chart (`app.js:111-114`).
+- Q2's hover shadow list is real (`style.css:380-383`).
+
+I recomputed every contrast pair of N3/AC11 from the #220 §1 values plus `--ok-ink #166534`. The spec's numbers are exact. The weakest pairs are light `--crit-ink` on its pill tint over `--bg` at 4.54:1, and the `--warn` arc on white at 3.19:1; all pass. E2's width claim also holds: at 721 px with Berry's padding and gaps each gauge is about 87 px wide, and about 81 px on a 360 px phone.
+
+There is nothing major: the spec would not lead to building the wrong feature. There are six minor points.
+
+1. **minor: AC7 would pass with the wrong ring size.** No acceptance criterion states the §10 geometry. Today `.gauge canvas` is 70 px high (`style.css:680-684`, asserted in `gauge_test.go:163`). `.gauge-value` sits `bottom: 6px` with a `border-top: 1px solid var(--border)` chord line (`style.css:692-701`). A ring drawn in the unchanged 70 px canvas, with that line crossing it, passes AC7 as written.
+   - Instruction: add to AC7 an 88 px outer diameter, a 9 px stroke with round caps and the `--track` track.
+   - The Berry-scoped `.gauge canvas` must be tall enough for that ring.
+   - `.gauge-value` must be centred vertically in the ring with no chord border; the label stays below the dial.
+
+2. **minor: AC2 does not say the new drawing properties go into Clear's and Console's blocks.** Berry is to declare "exactly Clear's token set", and every theme's palette blocks must declare the same keys (`docs/areas/dashboard.md`, *Look*; checked by `palette_test.go`, e.g. `TestStyleCSS_ConsolePalette_AC2`). But AC2 only adds `--card-border` to Clear and Console.
+   - Instruction: the gauge ring-mode keyword and the sparkline dot-size number go into all nine palette blocks, with values that keep Clear's and Console's current drawing (half circle; 8 px dot).
+   - Add them to `DRAWING_FALLBACKS` (`theme-init.js:9-26`) with Clear's values and a documented range or word list, so E7's fallback applies.
+
+3. **minor: the sparkline inset is fixed at 7 px, which clips Berry's dot.** `chart.js:131-133` uses `const pad = 7;` ("radius 4 plus a 3 px ring"). Berry's 10 px dot with a 3 px ring needs an 8 px inset, so a bigger dot alone would be clipped at the edges (E3/AC8).
+   - Instruction: work the inset out from the dot-size property (dot radius + 3), so Clear's plot geometry stays identical (AC12) and Berry's dot is not clipped.
+
+4. **minor: Q3's capitalization must not reach the stale badges.** Alert badges carry the level (`app.js:525`, `el.textContent = level`). Stale badges carry sentences: "cache may be outdated" and "version check may be outdated" (`index.html:47,53`). §12 groups both badge types in one rule, and `text-transform: capitalize` on that rule would show "Cache May Be Outdated".
+   - Instruction: capitalize the first letter of `.alert-badge` only (e.g. `::first-letter` or `capitalize` scoped to `.alert-badge`). Stale badges keep their text as written, not uppercase.
+
+5. **minor: S7/E4 do not say where the stale badge goes in the new row.** In `#card-updates`, `#updates-stale` sits between `#updates-checked` and `#updates-show` as a direct sibling (`index.html:45-48`). Count, "Checked …" line, stale badge and button are all siblings with no wrapper, so the two-column row has to be built as a Berry-scoped grid on the card. Also, `.hidden` is `display: none !important` (`style.css:1152-1154`), so a `display: grid` on the card does not override hiding it.
+   - Instruction: the stale badge stays in the left column under the "Checked …" line. The button takes the right column, beside the count and its "Checked …" line, and drops below them on a narrow card.
+
+6. **minor: the spec's documentation list leaves out `README.md`.** The issue's *Documentation* asks for a README screenshot of Berry in light and dark. The README already shows Console's (`README.md:10-13`) and its feature line names only "Clear and Console" (`README.md:62`). The spec's *Area documents* section mentions neither.
+   - Instruction: add the README update (two screenshots, plus Berry in the feature line), or state in *Out of scope* that the screenshots are left out, with the Product Manager's agreement.
