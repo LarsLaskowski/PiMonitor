@@ -1779,3 +1779,296 @@ footer {
   font-weight: 750;
   letter-spacing: -0.02em;
 }
+
+/* Berry look: page, header, banner, cards, values, bars, Updates row, tiles,
+   network, badges and dialogs. Every selector is under Berry's scope. */
+
+:root[data-style="berry"] body {
+  font-size: 14px;
+}
+
+:root[data-style="berry"] header {
+  padding: 22px 28px 8px;
+}
+
+:root[data-style="berry"] main {
+  padding: 12px 28px 22px;
+}
+
+:root[data-style="berry"] footer {
+  padding: 0 28px 22px;
+  font-size: 12px;
+}
+
+:root[data-style="berry"] footer a {
+  color: var(--accent);
+}
+
+:root[data-style="berry"] header h1 {
+  font-size: 22px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+
+:root[data-style="berry"] .logo-tile {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+:root[data-style="berry"] .logo-tile .icon {
+  width: 24px;
+  height: 24px;
+}
+
+:root[data-style="berry"] .theme-toggle,
+:root[data-style="berry"] .layout-toggle {
+  border-radius: 50%;
+}
+
+:root[data-style="berry"] .alert-banner {
+  margin: 0 28px 20px;
+  border: 0;
+  font-weight: 650;
+}
+
+:root[data-style="berry"] .alert-banner-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+:root[data-style="berry"] .alert-banner-icon .icon {
+  width: 17px;
+  height: 17px;
+}
+
+:root[data-style="berry"] .alert-banner.metric-warn .alert-banner-icon {
+  background: color-mix(in srgb, var(--warn) 22%, transparent);
+}
+
+:root[data-style="berry"] .alert-banner.metric-crit .alert-banner-icon {
+  background: color-mix(in srgb, var(--crit) 22%, transparent);
+}
+
+:root[data-style="berry"] .card h2 {
+  text-transform: none;
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--text);
+  min-height: 48px;
+  letter-spacing: -0.01em;
+}
+
+:root[data-style="berry"] .card-icon {
+  width: 32px;
+  height: 32px;
+  color: var(--card-accent);
+}
+
+:root[data-style="berry"] .card-icon .icon {
+  width: 17px;
+  height: 17px;
+}
+
+:root[data-style="berry"] .card-header-btn .chevron {
+  width: 18px;
+  height: 18px;
+}
+
+:root[data-style="berry"] .kv-row {
+  font-size: 14px;
+  padding: 8px 0;
+}
+
+:root[data-style="berry"] .metric-value {
+  font-size: 38px;
+  font-weight: 750;
+  letter-spacing: -0.035em;
+  line-height: 1;
+}
+
+:root[data-style="berry"] .metric-unit {
+  font-size: 18px;
+  font-weight: 650;
+  margin-left: 4px;
+}
+
+:root[data-style="berry"] .metric-unit::before {
+  content: none;
+}
+
+:root[data-style="berry"] .metric-sub {
+  font-size: 13px;
+  margin-top: 6px;
+}
+
+:root[data-style="berry"] .bar-track {
+  height: 10px;
+}
+
+:root[data-style="berry"] .bar-label {
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+
+:root[data-style="berry"] .bar-pct {
+  font-weight: 650;
+}
+
+:root[data-style="berry"] .bar-row {
+  margin-bottom: 16px;
+}
+
+:root[data-style="berry"] .bar-row:last-child {
+  margin-bottom: 0;
+}
+
+:root[data-style="berry"] .gauge .gauge-label {
+  font-size: 12px;
+  margin-top: 8px;
+}
+
+:root[data-style="berry"] #card-updates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 12px;
+}
+
+:root[data-style="berry"] #card-updates h2 {
+  flex: 0 0 100%;
+}
+
+:root[data-style="berry"] #updates-count {
+  flex: 1 1 auto;
+}
+
+:root[data-style="berry"] #updates-show {
+  order: 1;
+}
+
+:root[data-style="berry"] #updates-checked,
+:root[data-style="berry"] #updates-stale,
+:root[data-style="berry"] #pihole-section {
+  order: 2;
+}
+
+:root[data-style="berry"] #updates-checked,
+:root[data-style="berry"] #pihole-section {
+  flex: 0 0 100%;
+}
+
+:root[data-style="berry"] .updates-button {
+  background: var(--accent);
+  color: var(--on-accent);
+  border: 0;
+  font-size: 14px;
+  font-weight: 650;
+  padding: 0 20px;
+  margin-top: 0;
+  min-height: 44px;
+}
+
+:root[data-style="berry"] .updates-button:hover {
+  filter: brightness(1.08);
+}
+
+:root[data-style="berry"] .pihole-section {
+  background: var(--bg);
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin-top: 16px;
+  border-top: 0;
+}
+
+:root[data-style="berry"] #pihole-status {
+  font-size: 12px;
+  font-weight: 650;
+  padding: 2px 10px;
+  border-radius: 999px;
+}
+
+:root[data-style="berry"] #pihole-status.metric-ok {
+  background: color-mix(in srgb, var(--ok) var(--pill-tint), transparent);
+}
+
+:root[data-style="berry"] #pihole-status.metric-warn {
+  background: color-mix(in srgb, var(--warn) var(--pill-tint), transparent);
+}
+
+:root[data-style="berry"] .net-row {
+  background: var(--bg);
+  border-radius: 14px;
+  padding: 11px 14px;
+  margin-bottom: 8px;
+  border-bottom: 0;
+}
+
+:root[data-style="berry"] .net-row:last-child {
+  margin-bottom: 0;
+}
+
+:root[data-style="berry"] .net-name {
+  font-weight: 650;
+}
+
+:root[data-style="berry"] .net-rate:first-child .net-icon {
+  color: var(--accent);
+}
+
+:root[data-style="berry"] .net-rate:last-child .net-icon {
+  color: var(--muted);
+}
+
+:root[data-style="berry"] .net-icon {
+  stroke-width: 2.5;
+}
+
+:root[data-style="berry"] .alert-badge,
+:root[data-style="berry"] .stale-badge {
+  font-size: 12px;
+  font-weight: 650;
+  padding: 2px 10px;
+}
+
+:root[data-style="berry"] .alert-badge {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+:root[data-style="berry"] .alert-badge::first-letter {
+  text-transform: uppercase;
+}
+
+:root[data-style="berry"] .range-button.active,
+:root[data-style="berry"] .apikey-submit {
+  font-weight: 650;
+}
+
+:root[data-style="berry"] .range-button.active {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+:root[data-style="berry"] .apikey-submit {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+:root[data-style="berry"] .range-button,
+:root[data-style="berry"] .layout-move,
+:root[data-style="berry"] .layout-reset,
+:root[data-style="berry"] .modal-close {
+  background: var(--bg);
+  border-color: transparent;
+  border-radius: 999px;
+}
+
+:root[data-style="berry"] .apikey-input {
+  border-radius: 999px;
+}
