@@ -30,3 +30,5 @@ are quoted in full.
 | 2026-11-30 21:53 | 8 Fix | Dev | Berry hover border rule added after the secondary-pill rule; go test -race green, analyzer 0 issues. (sonnet/medium · 917 tokens · 2 tool uses · 13 s · 6 in · 635 out · 314,149 cache read · 1,964 cache write · 37,051 weighted · continued) |
 | 2026-11-30 21:53 | 7 Gate stamp | Orchestrator | PASS on 0c547d9a0d518d9b3fe3e527d3279e7444aef351 (tier standard): Format check pass; Analyzer gate pass; Test with coverage pass; Coverage gate pass; decision-check.py pass; scope-check.py pass · figure-check.py 0 hit(s) |
 | 2026-11-30 21:54 | 8 Review delta | Reviewer | VERDICT: APPROVE on 0c547d9a0d518d9b3fe3e527d3279e7444aef351 — all three round-1 findings fixed, no new defect. (opus/medium · 4,159 tokens · 3 tool uses · 18 s · 8 in · 1,537 out · 261,001 cache read · 5,773 cache write · 55,919 weighted · continued) |
+| 2026-11-30 21:54 | 7 Gate stamp | Orchestrator | PASS on af88acb5192d88de5768d961d0cb8e2339efc8c1 (tier standard, verbatim): Format check pass; decision-check.py pass; scope-check.py pass |
+| 2026-11-30 21:54 | 9 PR approval | Orchestrator | approved by checklist |
