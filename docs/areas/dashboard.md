@@ -243,9 +243,9 @@ client of the [HTTP API](http-api.md) like any third-party integration and has n
 
 - The canvas renderers read exactly these custom properties through `themeColor`, `themeNumber` and `themeKeyword`
   of `theme-init.js`: the colors `--accent`, `--muted`, `--card-bg`, `--track`, `--border`, `--ok-fill`, `--warn` and
-  `--crit`; the numbers `--spark-fill-alpha` (0 to 1), `--spark-line-width` (0.5 to 6) and `--gauge-width` (1 to
+  `--crit`; the numbers `--spark-fill-alpha` (0 to 1), `--spark-line-width` (0.5 to 6), `--gauge-width` (1 to
   12) and `--spark-dot-size` (2 to 16); the keywords `--spark-shape` (`line`, `step`), `--spark-fill` (`fade`, `flat`), `--spark-dot` (`ring`,
-  `none`), `--spark-grid` (`none`, `lines`) `--gauge-cap` (`round`, `butt`) and `--gauge-shape` (`half`, `ring`). An empty or unparseable value, a
+  `none`), `--spark-grid` (`none`, `lines`), `--gauge-cap` (`round`, `butt`) and `--gauge-shape` (`half`, `ring`). An empty or unparseable value, a
   number outside its range or a word outside its list is replaced by Clear's light value; any valid value, `0`
   included, is used as is.
 - Every color comes from a token of the palette blocks of `style.css` (light, explicit dark and OS dark, the two
@@ -264,8 +264,8 @@ client of the [HTTP API](http-api.md) like any third-party integration and has n
   ([0043](../decisions/0043-console-colour-only-for-warn-and-crit.md)).
 - A bar label shows the percentage emphasised, colored only at `warn` and `crit`, and the byte sizes muted beside it.
 - The load gauge draws an arc of `--gauge-width` (Clear 9 px with round caps, Console 5 px with butt caps) on the
-  `--track` color and shows its value inside the arc; the value's font size scales with the gauge width in both
-  themes.
+  `--track` color and shows its value inside the arc; the value's font size scales with the gauge width in Clear
+  and Console.
   Berry draws the load gauge as a ring (`--gauge-shape: ring`, read at every draw): a full-circle track of the
   smaller canvas side with the same 9 px width and round caps, a value arc clockwise from 12 o'clock over the same
   0 to core-count scale and the same thresholds, nothing drawn at 0 and a closed ring at the maximum; its canvas is
