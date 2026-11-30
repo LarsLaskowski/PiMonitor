@@ -68,8 +68,9 @@ canvases (`repaintCanvases` in `app.js`).
   mode of `gauge.js` chosen by a declared property, not a second widget.
 - N3: Contrast in both modes: text at least 4.5:1 against the background it is drawn on — including `--on-accent`
   on `--accent`, `--accent` on `--card-bg` and `--bg`, and status text on its tinted pill or banner; graphical
-  elements (fills, arcs, icons) at least 3:1 against `--card-bg`. Computed by me from the issue's values: every pair
-  passes except the Pi-hole status pill at `ok` in light mode (Q1).
+  elements (fills, arcs, icons) at least 3:1 against `--card-bg`. Computed from the issue's values with Berry's light
+  `--ok-ink` `#166534` (Q1): every pair passes; the light `ok` ink pairs are 7.13:1 on `--card-bg`, 6.36:1 on `--bg`,
+  5.97:1 on its pill tint over `--card-bg`, 5.38:1 over `--bg` and 5.50:1 on its banner tint over `--bg`.
 - N4: Choosing or leaving Berry changes only the appearance: no data, storage key, interval or behaviour changes.
 
 ## Acceptance criteria
@@ -77,7 +78,8 @@ canvases (`repaintCanvases` in `app.js`).
 - AC1: The registry holds a third theme with id `berry` and display name "Berry"; it is a radio option of the Theme
   group of the Customize dialog and a stored `berry` is applied before first paint (S1, S2, E8).
 - AC2: Berry has a light block, an explicit dark block and an OS dark block that declare exactly Clear's token set,
-  with the values of #220 §1 (Q1, Q2 decide the exceptions), every `--accent-<card>` equal to the mode's `--accent`,
+  with the values of #220 §1 except two: the light `--ok-ink` is `#166534` (Q1) and the dark `--shadow` is
+  `0 0 0 transparent` (Q2); every `--accent-<card>` equal to the mode's `--accent`,
   `--ok-fill` equal to `--ok`, and the two dark blocks identical; Clear and Console gain `--card-border` with their
   `--border` value (S3).
 - AC3: While Berry is active the logo, all card icon chips (32 px circles, #220 §5), sparklines, links, the updates
@@ -101,7 +103,8 @@ canvases (`repaintCanvases` in `app.js`).
   and redraws every canvas widget, including the change between half circle and ring, without a reload (S1, S9).
 - AC11: In both modes `--text`, `--muted`, `--accent` and the three ink tokens reach 4.5:1 on `--card-bg`; `--text`,
   `--muted` and `--accent` on `--bg`; `--on-accent` on `--accent`; and each status ink on its own pill tint (16 % light,
-  18 % dark) over `--card-bg` and over `--bg` and on its banner tint (14 %) over `--bg` (N3, Q1).
+  18 % dark) over `--card-bg` and over `--bg` and on its banner tint (14 %) over `--bg`, with the light `--ok-ink`
+  `#166534` of AC2 (N3, Q1).
 - AC12: With Clear or Console active the page looks and behaves exactly as before this feature (S9).
 - AC13: No inline style or script is added, `app.js` assigns no non-empty `innerHTML`, there is no Berry-specific
   markup or HTML-rendering branch, and the existing tests under `internal/web` pass (N1, N2, N4).
@@ -123,10 +126,11 @@ canvases (`repaintCanvases` in `app.js`).
 
 - Q1: The Pi-hole status pill at `ok` in light mode is `--ok-ink` `#15803d` on `--ok` at 16 % inside the inset tile on
   `--bg`: 3.79:1, below the issue's 4.5:1 for text (4.20:1 even over `--card-bg`; `--ok-ink` on plain `--bg` is
-  already 4.47:1, so no tint fixes it). Every other pair passes. Options: (a) Berry's light `--ok-ink` becomes
-  `#166534` (one step darker in the same family as the other inks: 5.38:1 on the pill, 7.13:1 on `--card-bg`), a
-  departure from #220 §1 for this one token; (b) the `ok` pill's text in `--text` (13.1:1), the tint keeps the green
-  cue; (c) accept 3.79:1 for this pill. Recommendation (a). **Not answered — escalated to the Product Manager.**
+  already 4.47:1, so no tint fixes it). Every other pair passes. Answered by the Product Manager: Berry's light
+  `--ok-ink` becomes `#166534`, one step darker in the same colour family, a documented departure from the #220 §1
+  table for this one token (dark `--ok-ink` and every other token keep the issue's values). Re-checked with it: 7.13:1
+  on `--card-bg`, 6.36:1 on `--bg`, 5.97:1 / 5.38:1 on the pill tint over `--card-bg` / `--bg`, 5.50:1 on the banner
+  tint over `--bg`. Rejected: the `ok` pill's text in `--text`, and accepting 3.79:1.
 - Q2: #220 §1 gives the dark `--shadow` as `none`, but `.theme-toggle:hover` and `.layout-toggle:hover` list
   `var(--shadow), <focus ring>`, which `none` makes invalid (the hover ring would vanish). Answered (area document,
   Console precedent): Berry's dark `--shadow` is the invisible `0 0 0 transparent`, which looks like `none`; the
@@ -147,4 +151,5 @@ canvases (`repaintCanvases` in `app.js`).
   tiles and capitalized badges. *Value coloring*: Berry colours levels as Clear does. The document has about 4,350
   words against `AREA_MAX_WORDS` 5,000: if the plan's estimate passes the limit, *Theme* and *Look* move to a new area
   document `docs/areas/dashboard-themes.md`, planned in the same change.
-- Decision record "Berry uses one accent colour; status colours stay reserved for values" (and the answer to Q1).
+- Decision record "Berry uses one accent colour; status colours stay reserved for values", with the light `--ok-ink`
+  `#166534` departure from #220 §1 (Q1) and its reason.
