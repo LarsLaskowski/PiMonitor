@@ -8,9 +8,10 @@ import (
 )
 
 // sparkDotReach is the distance from the newest point's centre to the edge of
-// its ring: radius 4 plus a 3 px ring (plan.md, Approach, and Challenge notes,
-// minor 1). The dot must stay inside the canvas, so the plot is inset by at
-// least this much.
+// its ring for Clear's 8 px dot: radius 4 plus a 3 px ring (plan.md, Approach,
+// and Challenge notes, minor 1). The dot must stay inside the canvas, so the
+// plot is inset by at least this much in Clear and Console (Berry's 10 px dot
+// reaches 8, TestChartJS_BerrySparkline_AC8).
 const sparkDotReach = 4 + 3
 
 // TestChartJS_Sparkline_AC7 guards the sparkline style of feature 217 as the
@@ -35,7 +36,7 @@ func TestChartJS_Sparkline_AC7(t *testing.T) {
 	})
 
 	t.Run("AC7 dot stays inside the canvas", func(t *testing.T) {
-		checkSparklinePad(t, body)
+		checkSparklinePad(t, js, body)
 	})
 }
 
@@ -118,19 +119,46 @@ func checkSparklineGuard(t *testing.T, body string) {
 	}
 }
 
-// checkSparklinePad checks that the plot inset keeps the dot inside the canvas.
-func checkSparklinePad(t *testing.T, body string) {
+// sparkDotRing is the file constant SPARK_DOT_RING of chart.js: the 3 px ring around the end dot.
+const sparkDotRing = 3
+
+var (
+	sparkPadRE           = regexp.MustCompile(`const pad\s*=\s*style\.dotSize\s*/\s*2\s*\+\s*SPARK_DOT_RING\s*;`)
+	sparkRingRE          = regexp.MustCompile(`(?m)^const SPARK_DOT_RING\s*=\s*(\d+)\s*;`)
+	sparkLiteralRadiusRE = regexp.MustCompile(`\barc\(\s*last\.x\s*,\s*last\.y\s*,\s*\d`)
+	sparkDotSizeRE       = regexp.MustCompile(`themeNumber\('--spark-dot-size',\s*2,\s*16\)`)
+)
+
+// sparkPad mirrors the inset of drawSparkline for a dot of dotSize px: the dot's radius plus the ring.
+func sparkPad(dotSize float64) float64 { return dotSize/2 + sparkDotRing }
+
+// checkSparklinePad checks that the plot inset is derived from the dot size and
+// keeps the dot and its ring inside the canvas: at least 7 px for Clear's 8 px
+// dot (radius 4 plus ring 3, as before the dot size was a token) and the dot's
+// radius plus the ring for every theme's size (8 px in Clear and Console, 10 px
+// in Berry), with the guard of fewer than two points still first.
+func checkSparklinePad(t *testing.T, js, body string) {
 	t.Helper()
-	m := regexp.MustCompile(`const pad\s*=\s*(\d+(?:\.\d+)?)\s*;`).FindStringSubmatch(body)
-	if m == nil {
-		t.Fatal("chart.js drawSparkline: expected const pad = <number>;")
+	if !sparkPadRE.MatchString(body) {
+		t.Fatal("chart.js drawSparkline: expected const pad = style.dotSize / 2 + SPARK_DOT_RING; (the inset derives from the dot size)")
 	}
-	pad, err := strconv.ParseFloat(m[1], 64)
+	m := sparkLiteralRadiusRE.FindString(jsFunctionBody(js, "function drawSparkDot("))
+	if m != "" {
+		t.Errorf("chart.js drawSparkDot: %q has a literal radius, want both radii from style.dotSize", m)
+	}
+	ring := sparkRingRE.FindStringSubmatch(js)
+	if ring == nil || ring[1] != strconv.Itoa(sparkDotRing) {
+		t.Fatalf("chart.js: SPARK_DOT_RING = %v, want a file constant `const SPARK_DOT_RING = %d;`", ring, sparkDotRing)
+	}
+	if style, pad, guard := strings.Index(body, "const style = sparkStyle();"), strings.Index(body, "const pad"), strings.Index(body, "points.length < 2"); guard < 0 || style < guard || pad < style {
+		t.Errorf("chart.js drawSparkline: guard at %d, sparkStyle() at %d, pad at %d, want that order (the style is read before the inset, after the guard)", guard, style, pad)
+	}
+	fallbackDot, err := strconv.ParseFloat(parseDrawingFallbacks(readAsset(t, "theme-init.js"))["--spark-dot-size"], 64)
 	if err != nil {
-		t.Fatalf("parse pad %q: %v", m[1], err)
+		t.Fatalf("theme-init.js: DRAWING_FALLBACKS['--spark-dot-size'] is not a number: %v", err)
 	}
-	if pad < sparkDotReach {
-		t.Errorf("chart.js drawSparkline: pad = %v, want at least %d (dot radius 4 plus ring 3), so the dot centre is never closer to an edge than its reach", pad, sparkDotReach)
+	if got := sparkPad(fallbackDot); got < sparkDotReach {
+		t.Errorf("chart.js drawSparkline: pad = %v for Clear's %v px dot, want at least %d (dot radius 4 plus ring 3)", got, fallbackDot, sparkDotReach)
 	}
 	checkAssetParts(t, []assetCheck{
 		{"drawSparkline x range uses pad", body, []string{"cssWidth - pad * 2", "cssHeight - pad * 2", "cssHeight - pad -"}},
@@ -253,5 +281,101 @@ func checkSparkGrid(t *testing.T, grid string) {
 		if !regexp.MustCompile(re).MatchString(grid) {
 			t.Errorf("chart.js drawSparkGrid: expected a grid line position matching %s", re)
 		}
+	}
+}
+
+// TestChartJS_BerrySparkline_AC8 guards the Berry sparkline and detail chart
+// (feature 220, AC8): the drawing properties Berry declares in all three
+// blocks (a 2.5 px accent line, a fade fill at 26 % light and 30 % dark, a 10 px
+// ring dot), the dot size read through themeNumber within 2 to 16 with Clear's
+// 8 as fallback, and a plot inset derived from the dot size and its 3 px ring,
+// so the 10 px dot with its ring is never clipped (8 px for Berry, 7 px for
+// Clear and Console as before), while nothing is drawn below two points.
+func TestChartJS_BerrySparkline_AC8(t *testing.T) {
+	js := readAsset(t, "chart.js")
+	rules := parseCSSRules(readAsset(t, "style.css"))
+
+	t.Run("AC8 Berry declares the line, fill, dot and dot size in every block", func(t *testing.T) {
+		checkBerrySparkTokens(t, rules)
+	})
+	t.Run("AC8 sparkStyle reads the dot size within 2 to 16 and the style reaches the dot", func(t *testing.T) {
+		style := jsFunctionBody(js, "function sparkStyle(")
+		if !sparkDotSizeRE.MatchString(style) || !strings.Contains(style, "dotSize:") {
+			t.Errorf("chart.js sparkStyle = %q, want dotSize: themeNumber('--spark-dot-size', 2, 16)", style)
+		}
+		requireContains(t, "drawSparkline", jsFunctionBody(js, "function drawSparkline("), "drawSparkDot(ctx, xy[xy.length - 1], color, style)")
+	})
+	t.Run("AC8 the dot is drawn at the dot size and its ring 3 px wider in the card colour", func(t *testing.T) {
+		checkSparkDotDrawing(t, jsFunctionBody(js, "function drawSparkDot("))
+	})
+	for _, c := range []struct {
+		theme, selector string
+		dot, pad        float64
+	}{
+		{"Clear", selLight, 8, 7},
+		{"Console", `:root[data-style="console"]`, 8, 7},
+		{"Berry", `:root[data-style="berry"]`, 10, 8},
+	} {
+		t.Run("AC8 "+c.theme+" inset keeps its dot and ring inside the canvas", func(t *testing.T) {
+			checkThemeSparkInset(t, rules, c.theme, c.selector, c.dot, c.pad)
+		})
+	}
+	t.Run("AC8 the dot size is bounded 2 to 16 and Clear's value is the fallback", func(t *testing.T) {
+		bounds, ok := numberReads(t)["--spark-dot-size"]
+		if !ok || bounds != [2]float64{2, 16} {
+			t.Errorf("chart.js: themeNumber('--spark-dot-size') bounds = %v (read: %v), want [2 16]", bounds, ok)
+		}
+		if got := parseDrawingFallbacks(readAsset(t, "theme-init.js"))["--spark-dot-size"]; got != "8" {
+			t.Errorf("DRAWING_FALLBACKS['--spark-dot-size'] = %q, want Clear's 8", got)
+		}
+	})
+	t.Run("AC8 fewer than two points draw nothing and the detail chart uses the same style", func(t *testing.T) {
+		checkSparklineGuard(t, jsFunctionBody(js, "function drawSparkline("))
+		requireContains(t, "renderDetailChart", jsFunctionBody(readAsset(t, "app.js"), "function renderDetailChart("), "drawSparkline(")
+	})
+}
+
+// checkBerrySparkTokens checks Berry's sparkline tokens, the accent and the card colour in its three blocks.
+func checkBerrySparkTokens(t *testing.T, rules []cssRule) {
+	t.Helper()
+	light, dark, media := themeSelectors("berry", false)
+	for sel, alpha := range map[string]string{light: "0.26", dark: "0.30", media: "0.30"} {
+		block, _ := blockTokens(rules, sel)
+		want := map[string]string{
+			"--spark-line-width": "2.5", "--spark-shape": "line", "--spark-fill": "fade", "--spark-dot": "ring",
+			"--spark-grid": "none", "--spark-dot-size": "10", "--spark-fill-alpha": alpha,
+		}
+		for _, d := range tokenDiffs(sel, block, want) {
+			t.Error(d)
+		}
+		if block["--accent"] == "" || block["--card-bg"] == "" {
+			t.Errorf("%s: --accent = %q, --card-bg = %q, want both declared (the line and the dot ring are drawn in them)", sel, block["--accent"], block["--card-bg"])
+		}
+	}
+}
+
+// checkSparkDotDrawing checks that drawSparkDot sizes the ring from the dot size and the ring constant and draws it before the dot.
+func checkSparkDotDrawing(t *testing.T, dot string) {
+	t.Helper()
+	requireContains(t, "drawSparkDot", dot, "style.dotSize", "SPARK_DOT_RING", "style.cardBg")
+	ring, fillRing, fillCore := strings.Index(dot, "SPARK_DOT_RING"), strings.Index(dot, "style.cardBg"), strings.Index(dot, "= color")
+	if fillRing < 0 || fillCore < fillRing || ring > fillRing {
+		t.Errorf("chart.js drawSparkDot: ring radius at %d, ring fill style.cardBg at %d, dot fill `= color` at %d, want the ring sized and drawn first in the card colour, then the dot in the line colour", ring, fillRing, fillCore)
+	}
+	if n := strings.Count(dot, "arc("); n != 2 {
+		t.Errorf("chart.js drawSparkDot: %d arc( calls, want 2 (ring and dot)", n)
+	}
+}
+
+// checkThemeSparkInset checks a theme's dot size token and the inset derived from it.
+func checkThemeSparkInset(t *testing.T, rules []cssRule, theme, selector string, dot, pad float64) {
+	t.Helper()
+	block, _ := blockTokens(rules, selector)
+	size, err := strconv.ParseFloat(block["--spark-dot-size"], 64)
+	if err != nil || size != dot {
+		t.Fatalf("%s --spark-dot-size = %q, want %v", selector, block["--spark-dot-size"], dot)
+	}
+	if got := sparkPad(size); got != pad {
+		t.Errorf("%s: inset = %v, want %v (dot radius %v plus the %d px ring)", theme, got, pad, size/2, sparkDotRing)
 	}
 }

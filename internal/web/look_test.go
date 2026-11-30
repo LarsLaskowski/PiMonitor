@@ -438,8 +438,11 @@ func TestStyleCSS_HeaderButtonFocusRing_AC5(t *testing.T) {
 }
 
 // consoleScope is the prefix of every selector of a Console rule (decision
-// 0038: Console's look is scoped rules plus tokens).
-const consoleScope = `:root[data-style="console"]`
+// 0038: Console's look is scoped rules plus tokens); berryScope is Berry's.
+const (
+	consoleScope = `:root[data-style="console"]`
+	berryScope   = `:root[data-style="berry"]`
+)
 
 // cssWant is one expectation: the declaration prop (alternatives separated by
 // "|") of any of the selectors sels (without the scope) has the value want.
@@ -461,19 +464,19 @@ func declValue(rules []cssRule, selector, props string) (string, bool) {
 	return "", false
 }
 
-// consoleValue returns the value a Console-scoped rule gives prop for one of sels.
-func consoleValue(rules []cssRule, props string, sels []string) (string, bool) {
+// scopedValue returns the value a rule under scope gives prop for one of sels.
+func scopedValue(rules []cssRule, scope, props string, sels []string) (string, bool) {
 	for _, sel := range sels {
-		if v, ok := declValue(rules, consoleScope+" "+sel, props); ok {
+		if v, ok := declValue(rules, scope+" "+sel, props); ok {
 			return v, true
 		}
 	}
 	return "", false
 }
 
-// effectiveValue returns the Console-scoped value, else the unscoped one.
-func effectiveValue(rules []cssRule, props string, sels []string) (string, bool) {
-	if v, ok := consoleValue(rules, props, sels); ok {
+// effectiveValue returns the value under scope, else the unscoped one.
+func effectiveValue(rules []cssRule, scope, props string, sels []string) (string, bool) {
+	if v, ok := scopedValue(rules, scope, props, sels); ok {
 		return v, true
 	}
 	for _, sel := range sels {
@@ -492,33 +495,32 @@ func wantMatches(got, want string) bool {
 	return normCSS(got) == normCSS(want)
 }
 
-// checkWants checks each want against the Console-scoped value (scopedOnly) or the effective value.
-func checkWants(t *testing.T, rules []cssRule, wants []cssWant, scopedOnly bool) {
+// checkWants checks each want against the value under scope (scopedOnly) or the effective value.
+func checkWants(t *testing.T, rules []cssRule, scope string, wants []cssWant, scopedOnly bool) {
 	t.Helper()
 	for _, w := range wants {
-		get := effectiveValue
+		got, ok := effectiveValue(rules, scope, w.prop, w.sels)
 		if scopedOnly {
-			get = consoleValue
+			got, ok = scopedValue(rules, scope, w.prop, w.sels)
 		}
-		got, ok := get(rules, w.prop, w.sels)
 		switch {
 		case !ok:
-			t.Errorf("style.css: %s { %s } is not declared for Console, want %q", consoleScope+" "+strings.Join(w.sels, " | "), w.prop, w.want)
+			t.Errorf("style.css: %s { %s } is not declared under the scope, want %q", scope+" "+strings.Join(w.sels, " | "), w.prop, w.want)
 		case !wantMatches(got, w.want):
-			t.Errorf("style.css: %s { %s } = %q, want %q", consoleScope+" "+strings.Join(w.sels, " | "), w.prop, got, w.want)
+			t.Errorf("style.css: %s { %s } = %q, want %q", scope+" "+strings.Join(w.sels, " | "), w.prop, got, w.want)
 		}
 	}
 }
 
-// consoleScoped returns the non-palette rules that have a selector under the Console scope.
-func consoleScoped(rules []cssRule) []cssRule {
+// scopedRules returns the non-palette rules that have a selector under scope.
+func scopedRules(rules []cssRule, scope string) []cssRule {
 	var out []cssRule
 	for _, r := range rules {
 		if isPaletteRule(r) {
 			continue
 		}
 		for _, s := range r.selectors {
-			if strings.HasPrefix(s, consoleScope) {
+			if strings.HasPrefix(s, scope) {
 				out = append(out, r)
 				break
 			}
@@ -527,9 +529,9 @@ func consoleScoped(rules []cssRule) []cssRule {
 	return out
 }
 
-// hasConsoleSelector reports whether a Console rule has a selector holding every one of parts.
-func hasConsoleSelector(rules []cssRule, parts ...string) bool {
-	for _, r := range consoleScoped(rules) {
+// hasScopedSelector reports whether a rule under scope has a selector holding every one of parts.
+func hasScopedSelector(rules []cssRule, scope string, parts ...string) bool {
+	for _, r := range scopedRules(rules, scope) {
 		for _, s := range r.selectors {
 			if containsAll(s, parts) {
 				return true
@@ -576,7 +578,7 @@ func TestStyleCSS_ConsoleMonospace_AC4(t *testing.T) {
 // monoRules returns the Console rules that declare a font-family.
 func monoRules(rules []cssRule) []cssRule {
 	var out []cssRule
-	for _, r := range consoleScoped(rules) {
+	for _, r := range scopedRules(rules, consoleScope) {
 		for _, d := range r.decls {
 			if d.prop == "font-family" {
 				out = append(out, r)
@@ -661,7 +663,7 @@ func TestStyleCSS_ConsoleCards_AC5(t *testing.T) {
 		}
 	})
 	t.Run("AC5 the heading is a strip with a bottom border", func(t *testing.T) {
-		checkWants(t, rules, []cssWant{
+		checkWants(t, rules, consoleScope, []cssWant{
 			{[]string{".card h2"}, "min-height", "44px"},
 			{[]string{".card h2"}, "margin", "0 -14px 12px"},
 			{[]string{".card h2"}, "padding", "0 14px"},
@@ -674,13 +676,13 @@ func TestStyleCSS_ConsoleCards_AC5(t *testing.T) {
 		}, true)
 	})
 	t.Run("AC5 in a clickable card the whole strip is the button", func(t *testing.T) {
-		checkWants(t, rules, []cssWant{
+		checkWants(t, rules, consoleScope, []cssWant{
 			{[]string{".card-clickable h2", ".card-clickable > h2"}, "padding", "re:^0$|^0(px)?0(px)?$"},
 			{[]string{".card-clickable .card-header-btn", ".card-header-btn"}, "padding", "0 14px"},
 		}, true)
 	})
 	t.Run("AC5 icons are muted, chipless and 14 px, the chevron too", func(t *testing.T) {
-		checkWants(t, rules, []cssWant{
+		checkWants(t, rules, consoleScope, []cssWant{
 			{[]string{".card-icon"}, "color", "var(--muted)"},
 			{[]string{".card-icon"}, "background", "re:^(none|transparent)$"},
 			{[]string{".card-icon .icon", ".card-icon"}, "width", "14px"},
@@ -690,7 +692,7 @@ func TestStyleCSS_ConsoleCards_AC5(t *testing.T) {
 	})
 	t.Run("AC5 the System and Uptime cards have their own body padding", func(t *testing.T) {
 		for _, id := range []string{"#card-system", "#card-uptime"} {
-			if !hasConsoleSelector(rules, id) {
+			if !hasScopedSelector(rules, consoleScope, id) {
 				t.Errorf("style.css: no Console rule for %s", id)
 			}
 		}
@@ -708,7 +710,7 @@ func TestStyleCSS_ConsoleSegmentedBars_AC6(t *testing.T) {
 	}
 
 	t.Run("AC6 track and fill are 12 px high and square", func(t *testing.T) {
-		checkWants(t, rules, []cssWant{
+		checkWants(t, rules, consoleScope, []cssWant{
 			{[]string{".bar-track"}, "height", "12px"},
 			{[]string{".bar-fill"}, "height", "re:^(12px|100%)$"},
 			{[]string{".bar-track"}, "border-radius", "0"},
@@ -716,7 +718,7 @@ func TestStyleCSS_ConsoleSegmentedBars_AC6(t *testing.T) {
 		}, true)
 	})
 	t.Run("AC6 each bar is a gradient of 6 px segments and 2 px gaps in its colour", func(t *testing.T) {
-		checkWants(t, rules, []cssWant{
+		checkWants(t, rules, consoleScope, []cssWant{
 			{[]string{".bar-track"}, "background", seg("var(--track)")},
 			{[]string{".bar-fill"}, "background", seg("var(--ok-fill)")},
 			{[]string{".bar-fill.metric-warn"}, "background", seg("var(--warn)")},
@@ -726,14 +728,14 @@ func TestStyleCSS_ConsoleSegmentedBars_AC6(t *testing.T) {
 	t.Run("AC6 the patterns share the track's left edge", func(t *testing.T) {
 		for _, sel := range []string{".bar-track", ".bar-fill"} {
 			for _, prop := range []string{"padding", "border", "margin", "background-position", "background-size", "background-origin"} {
-				if v, ok := consoleValue(rules, prop, []string{sel}); ok && !wantMatches(v, "re:^(0|none|0px)$") {
+				if v, ok := scopedValue(rules, consoleScope, prop, []string{sel}); ok && !wantMatches(v, "re:^(0|none|0px)$") {
 					t.Errorf("style.css: Console %s { %s: %s } would shift a pattern against the other", sel, prop, v)
 				}
 			}
 		}
 	})
 	t.Run("AC6 bar rows are 12 px apart and labels 12 px", func(t *testing.T) {
-		checkWants(t, rules, []cssWant{
+		checkWants(t, rules, consoleScope, []cssWant{
 			{[]string{".bar-row"}, "margin-bottom", "12px"},
 			{[]string{".bar-label"}, "font-size", "12px"},
 		}, true)
@@ -766,7 +768,7 @@ func TestAppJS_MetricValueUnit_AC9(t *testing.T) {
 		}
 	})
 	t.Run("AC9 Console sets the unit smaller and muted, apart by 4 px and no space", func(t *testing.T) {
-		checkWants(t, rules, []cssWant{
+		checkWants(t, rules, consoleScope, []cssWant{
 			{[]string{".metric-unit"}, "font-size", "15px"},
 			{[]string{".metric-unit"}, "font-weight", "500"},
 			{[]string{".metric-unit"}, "color", "var(--muted)"},
@@ -877,25 +879,25 @@ func TestStyleCSS_ConsoleChrome_AC15(t *testing.T) {
 	rules := parseCSSRules(readAsset(t, "style.css"))
 
 	t.Run("AC15 the chrome takes the values of sections 4 to 14", func(t *testing.T) {
-		checkWants(t, rules, consoleChromeWants, false)
+		checkWants(t, rules, consoleScope, consoleChromeWants, false)
 	})
 	t.Run("AC15 badges and the banner carry a square dot", func(t *testing.T) {
 		for _, parts := range [][]string{{".alert-badge", "::before"}, {".stale-badge", "::before"}} {
-			if !hasConsoleSelector(rules, parts...) {
+			if !hasScopedSelector(rules, consoleScope, parts...) {
 				t.Errorf("style.css: no Console rule for a selector holding %v", parts)
 			}
 		}
 	})
 	t.Run("AC15 dashed dividers do not return on the last rows", func(t *testing.T) {
-		checkWants(t, rules, consoleCascadeWants, true)
+		checkWants(t, rules, consoleScope, consoleCascadeWants, true)
 	})
 	t.Run("AC15 the checker reports a missing and a wrong declaration", func(t *testing.T) {
 		fixture := parseCSSRules(consoleScope + " .a { color: red; }")
-		if _, ok := consoleValue(fixture, "color", []string{".a"}); !ok {
-			t.Error("consoleValue(fixture): want the declared value")
+		if _, ok := scopedValue(fixture, consoleScope, "color", []string{".a"}); !ok {
+			t.Error("scopedValue(fixture): want the declared value")
 		}
-		if _, ok := consoleValue(fixture, "margin", []string{".a"}); ok {
-			t.Error("consoleValue(fixture): want no value for an undeclared property")
+		if _, ok := scopedValue(fixture, consoleScope, "margin", []string{".a"}); ok {
+			t.Error("scopedValue(fixture): want no value for an undeclared property")
 		}
 		if wantMatches("2px", "3px") || !wantMatches(" 2PX ", "2px") || !wantMatches("dashed 1px", "re:dashed") {
 			t.Error("wantMatches: want normalized comparison and regexp wants")
