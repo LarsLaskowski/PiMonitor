@@ -1643,16 +1643,7 @@ func TestStyleCSS_BerryAccent_AC3(t *testing.T) {
 	t.Run("AC3 every card accent token of Berry's blocks equals --accent", func(t *testing.T) {
 		light, dark, media := themeSelectors("berry", false)
 		for _, sel := range []string{light, dark, media} {
-			block, found := blockTokens(rules, sel)
-			if found == 0 {
-				t.Errorf("style.css: no block %s", sel)
-				continue
-			}
-			for _, card := range berryCards {
-				if got, want := block["--accent-"+card], block["--accent"]; want == "" || normCSS(got) != normCSS(want) {
-					t.Errorf("style.css: %s { --accent-%s } = %q, want --accent %q", sel, card, got, want)
-				}
-			}
+			checkAccentBlock(t, rules, sel)
 		}
 	})
 	t.Run("AC3 the chip keeps the card accent and the accent surfaces take --accent", func(t *testing.T) {
@@ -1673,12 +1664,7 @@ func TestStyleCSS_BerryAccent_AC3(t *testing.T) {
 		}, true)
 	})
 	t.Run("AC3 no Berry rule names a per-card accent token", func(t *testing.T) {
-		if len(scopedRules(rules, berryScope)) == 0 {
-			t.Fatal("style.css: no Berry rule")
-		}
-		for _, p := range berryNamedAccentRules(rules) {
-			t.Errorf("style.css: %s reads an --accent-<card> token, want --accent or --card-accent", p)
-		}
+		checkNoNamedAccent(t, rules)
 	})
 	t.Run("AC3 the checker reports a per-card accent read", func(t *testing.T) {
 		fixture := parseCSSRules(berryScope + " .a { color: var(--accent-cpu); }\n" + berryScope + " .b { color: var(--accent); }")
@@ -1686,4 +1672,28 @@ func TestStyleCSS_BerryAccent_AC3(t *testing.T) {
 			t.Errorf("berryNamedAccentRules(fixture) = %v, want one problem", got)
 		}
 	})
+}
+
+func checkAccentBlock(t *testing.T, rules []cssRule, sel string) {
+	t.Helper()
+	block, found := blockTokens(rules, sel)
+	if found == 0 {
+		t.Errorf("style.css: no block %s", sel)
+		return
+	}
+	for _, card := range berryCards {
+		if got, want := block["--accent-"+card], block["--accent"]; want == "" || normCSS(got) != normCSS(want) {
+			t.Errorf("style.css: %s { --accent-%s } = %q, want --accent %q", sel, card, got, want)
+		}
+	}
+}
+
+func checkNoNamedAccent(t *testing.T, rules []cssRule) {
+	t.Helper()
+	if len(scopedRules(rules, berryScope)) == 0 {
+		t.Fatal("style.css: no Berry rule")
+	}
+	for _, p := range berryNamedAccentRules(rules) {
+		t.Errorf("style.css: %s reads an --accent-<card> token, want --accent or --card-accent", p)
+	}
 }

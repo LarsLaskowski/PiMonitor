@@ -936,43 +936,122 @@ func TestStyleCSS_BerryCards_AC5(t *testing.T) {
 	light, dark, media := themeSelectors("berry", false)
 
 	t.Run("AC5 the radius is 22px in all three blocks", func(t *testing.T) {
-		for _, sel := range []string{light, dark, media} {
-			block, _ := blockTokens(rules, sel)
-			for _, d := range tokenDiffs(sel, block, map[string]string{"--radius-card": "22px"}) {
-				t.Error(d)
-			}
-		}
+		checkBerryRadius(t, rules, []string{light, dark, media})
 	})
 	t.Run("AC5 light has a transparent border and a shadow", func(t *testing.T) {
-		block, _ := blockTokens(rules, light)
-		if got := block["--card-border"]; normCSS(got) != "transparent" {
-			t.Errorf("style.css: %s { --card-border } = %q, want transparent", light, got)
-		}
-		if got := normCSS(block["--shadow"]); got == "" || got == "none" || got == "0 0 0 transparent" {
-			t.Errorf("style.css: %s { --shadow } = %q, want a visible shadow", light, block["--shadow"])
-		}
+		checkBerryLightCard(t, rules, light)
 	})
 	t.Run("AC5 dark has a #2c2832 border and no shadow", func(t *testing.T) {
-		for _, sel := range []string{dark, media} {
-			block, _ := blockTokens(rules, sel)
-			want := map[string]string{"--card-border": "#2c2832", "--shadow": "0 0 0 transparent"}
-			for _, d := range tokenDiffs(sel, block, want) {
-				t.Error(d)
-			}
-		}
+		checkBerryDarkCard(t, rules, []string{dark, media})
 	})
 	t.Run("AC5 the unscoped card draws the border and the shadow tokens", func(t *testing.T) {
-		d := declsFor(rules, ".card")
-		if got, want := d["border"], "1px solid var(--card-border)"; normCSS(got) != normCSS(want) {
-			t.Errorf("style.css: .card { border } = %q, want %q", got, want)
-		}
-		if got, want := d["box-shadow"], "var(--shadow)"; got != want {
-			t.Errorf("style.css: .card { box-shadow } = %q, want %q", got, want)
-		}
-		if len(scopedRules(rules, berryScope)) == 0 {
-			t.Error("style.css: no Berry rule")
-		}
+		checkUnscopedCard(t, rules)
 	})
+}
+
+func checkBerryRadius(t *testing.T, rules []cssRule, selectors []string) {
+	t.Helper()
+	for _, sel := range selectors {
+		block, _ := blockTokens(rules, sel)
+		for _, d := range tokenDiffs(sel, block, map[string]string{"--radius-card": "22px"}) {
+			t.Error(d)
+		}
+	}
+}
+
+func checkBerryLightCard(t *testing.T, rules []cssRule, light string) {
+	t.Helper()
+	block, _ := blockTokens(rules, light)
+	if got := block["--card-border"]; normCSS(got) != "transparent" {
+		t.Errorf("style.css: %s { --card-border } = %q, want transparent", light, got)
+	}
+	if got := normCSS(block["--shadow"]); got == "" || got == "none" || got == "0 0 0 transparent" {
+		t.Errorf("style.css: %s { --shadow } = %q, want a visible shadow", light, block["--shadow"])
+	}
+}
+
+func checkBerryDarkCard(t *testing.T, rules []cssRule, selectors []string) {
+	t.Helper()
+	want := map[string]string{"--card-border": "#2c2832", "--shadow": "0 0 0 transparent"}
+	for _, sel := range selectors {
+		block, _ := blockTokens(rules, sel)
+		for _, d := range tokenDiffs(sel, block, want) {
+			t.Error(d)
+		}
+	}
+}
+
+func checkUnscopedCard(t *testing.T, rules []cssRule) {
+	t.Helper()
+	d := declsFor(rules, ".card")
+	if got, want := d["border"], "1px solid var(--card-border)"; normCSS(got) != normCSS(want) {
+		t.Errorf("style.css: .card { border } = %q, want %q", got, want)
+	}
+	if got, want := d["box-shadow"], "var(--shadow)"; got != want {
+		t.Errorf("style.css: .card { box-shadow } = %q, want %q", got, want)
+	}
+	if len(scopedRules(rules, berryScope)) == 0 {
+		t.Error("style.css: no Berry rule")
+	}
+}
+
+var (
+	berryWordRE       = regexp.MustCompile(`(?i)\bberry\b`)
+	innerHTMLAssignRE = regexp.MustCompile(`innerHTML\s*=\s*([^;\n]*)`)
+)
+
+// berryMarkupFindings lists every Berry-specific word in an asset and every
+// innerHTML assignment with non-empty content.
+func berryMarkupFindings(text string) []string {
+	out := berryWordRE.FindAllString(text, -1)
+	for _, m := range innerHTMLAssignRE.FindAllStringSubmatch(text, -1) {
+		if v := strings.TrimSpace(m[1]); v != "''" && v != `""` {
+			out = append(out, "innerHTML = "+v)
+		}
+	}
+	return out
+}
+
+// TestAssets_NoBerryMarkup_AC13 guards that Berry is CSS only: index.html and
+// app.js hold no Berry word (so no markup or branch for it), no inline style or
+// script and no non-empty innerHTML.
+func TestAssets_NoBerryMarkup_AC13(t *testing.T) {
+	t.Run("AC13 index.html and app.js hold no Berry-specific markup or branch", func(t *testing.T) {
+		checkNoBerryMarkup(t)
+	})
+	t.Run("AC13 the scanner matches the word only", func(t *testing.T) {
+		checkBerryScanner(t)
+	})
+}
+
+func checkNoBerryMarkup(t *testing.T) {
+	t.Helper()
+	for _, name := range []string{"index.html", "app.js"} {
+		if got := berryMarkupFindings(readAsset(t, name)); len(got) != 0 {
+			t.Errorf("%s: found %v, want none", name, got)
+		}
+	}
+	if got := inlineFindings(readAsset(t, "index.html")); len(got) != 0 {
+		t.Errorf("index.html: inline code %v, want none", got)
+	}
+}
+
+func checkBerryScanner(t *testing.T) {
+	t.Helper()
+	for _, clean := range []string{`<h1>Raspberry Pi</h1>`, `el.innerHTML = '';`, `el.innerHTML = "";`} {
+		if got := berryMarkupFindings(clean); len(got) != 0 {
+			t.Errorf("scanner on %q: got %v, want none", clean, got)
+		}
+	}
+	for name, text := range map[string]string{
+		"lower case word":  `if (theme === 'berry') {}`,
+		"upper case word":  `<div class="BERRY"></div>`,
+		"filled innerHTML": `el.innerHTML = '<b>' + x;`,
+	} {
+		if len(berryMarkupFindings(text)) == 0 {
+			t.Errorf("%s: scanner reported nothing, want a finding", name)
+		}
+	}
 }
 
 // TestStyleCSS_BerryHeadings_AC6 guards Berry's card headings: sentence case at
