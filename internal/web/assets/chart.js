@@ -2,8 +2,11 @@
 // vendoring a charting library: the dashboard only needs a handful of
 // small trend lines, not zoom/pan/tooltip interactivity.
 
+// The ring around the newest-point dot, in px beyond the dot's radius.
+const SPARK_DOT_RING = 3;
+
 // sparkStyle reads the sparkline drawing properties of the active theme and
-// returns { shape, lineWidth, fill, fillAlpha, dot, grid, cardBg, border }.
+// returns { shape, lineWidth, fill, fillAlpha, dot, dotSize, grid, cardBg, border }.
 function sparkStyle() {
   return {
     shape: themeKeyword('--spark-shape', ['line', 'step']),
@@ -11,6 +14,7 @@ function sparkStyle() {
     fill: themeKeyword('--spark-fill', ['fade', 'flat']),
     fillAlpha: themeNumber('--spark-fill-alpha', 0, 1),
     dot: themeKeyword('--spark-dot', ['ring', 'none']),
+    dotSize: themeNumber('--spark-dot-size', 2, 16),
     grid: themeKeyword('--spark-grid', ['none', 'lines']),
     cardBg: themeColor('--card-bg'),
     border: themeColor('--border'),
@@ -88,14 +92,15 @@ function fillSparkline(ctx, xy, height, color, style) {
 }
 
 // drawSparkDot draws the newest-point dot at `last` ({ x, y }) with a ring in
-// `cardBg`.
-function drawSparkDot(ctx, last, color, cardBg) {
+// the card colour; `style` is the result of sparkStyle. The dot's diameter is
+// style.dotSize, the ring is SPARK_DOT_RING px wider all around.
+function drawSparkDot(ctx, last, color, style) {
   ctx.beginPath();
-  ctx.arc(last.x, last.y, 7, 0, 2 * Math.PI);
-  ctx.fillStyle = cardBg;
+  ctx.arc(last.x, last.y, style.dotSize / 2 + SPARK_DOT_RING, 0, 2 * Math.PI);
+  ctx.fillStyle = style.cardBg;
   ctx.fill();
   ctx.beginPath();
-  ctx.arc(last.x, last.y, 4, 0, 2 * Math.PI);
+  ctx.arc(last.x, last.y, style.dotSize / 2, 0, 2 * Math.PI);
   ctx.fillStyle = color;
   ctx.fill();
 }
@@ -128,9 +133,10 @@ function drawSparkline(canvas, points, opts) {
     max += 1;
   }
 
-  // The plot is inset far enough that the newest-point dot (radius 4 plus a
-  // 3 px ring) stays inside the canvas at the right, top and bottom edges.
-  const pad = 7;
+  // The plot is inset far enough that the newest-point dot (its radius plus
+  // the 3 px ring) stays inside the canvas at the right, top and bottom edges.
+  const style = sparkStyle();
+  const pad = style.dotSize / 2 + SPARK_DOT_RING;
   const stepX = (cssWidth - pad * 2) / (points.length - 1);
 
   const yFor = v => {
@@ -138,7 +144,6 @@ function drawSparkline(canvas, points, opts) {
     return cssHeight - pad - t * (cssHeight - pad * 2);
   };
 
-  const style = sparkStyle();
   const xy = points.map((p, i) => ({ x: pad + i * stepX, y: yFor(p.v) }));
 
   if (style.grid !== 'none') {
@@ -154,7 +159,7 @@ function drawSparkline(canvas, points, opts) {
   ctx.stroke();
 
   if (style.dot !== 'none') {
-    drawSparkDot(ctx, xy[xy.length - 1], color, style.cardBg);
+    drawSparkDot(ctx, xy[xy.length - 1], color, style);
   }
 }
 

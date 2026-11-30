@@ -3,6 +3,7 @@
 const PIMONITOR_THEMES = Object.freeze([
   Object.freeze({ id: 'clear', name: 'Clear' }),
   Object.freeze({ id: 'console', name: 'Console' }),
+  Object.freeze({ id: 'berry', name: 'Berry' }),
 ]);
 
 // Clear's light values of the custom properties the canvas renderers read.
@@ -23,6 +24,8 @@ const DRAWING_FALLBACKS = Object.freeze({
   '--spark-grid': 'none',
   '--gauge-width': '9',
   '--gauge-cap': 'round',
+  '--gauge-shape': 'half',
+  '--spark-dot-size': '8',
 });
 
 // themeValue returns the trimmed computed value of the custom property `name`.
