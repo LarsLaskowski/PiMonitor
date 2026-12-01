@@ -239,9 +239,9 @@ func TestGaugeJS_OkFill_AC3(t *testing.T) {
 		}
 	})
 
-	t.Run("AC3 --ok-fill is --text in Console and --ok in Clear, in every block", func(t *testing.T) {
+	t.Run("AC3 --ok-fill is --text in Console and --ok in Clear and Berry, in every block", func(t *testing.T) {
 		rules := parseCSSRules(readAsset(t, "style.css"))
-		for _, id := range []string{"clear", "console"} {
+		for _, id := range []string{"clear", "console", "berry"} {
 			light, dark, media := themeSelectors(id, id == "clear")
 			for _, sel := range []string{light, dark, media} {
 				block, _ := blockTokens(rules, sel)
@@ -332,4 +332,272 @@ func TestGaugeJS_ConsoleArc_AC8(t *testing.T) {
 			t.Errorf("consoleGaugeBoxFindings(fixture) = %v, want 3 findings (font-size, bottom, height)", got)
 		}
 	})
+}
+
+// ringValueEm is the em width of NN.NN at weight 750 and letter-spacing -0.02em
+// in the system stack (plan.md fact 11: 2.755 em measured in Inter, 3.0 used).
+const ringValueEm = 3.0
+
+// ringWidths are the gauge widths the ring checks run for: the narrowest gauge
+// (about 68 px at 320 px viewport, plan.md fact 12) with room below it, the
+// width where the ring reaches its 88 px, and wider columns.
+var ringWidths = []float64{60, 68, 72, 88, 100, 150, 250, 400}
+
+// ringOuter mirrors drawGaugeRing for a canvas of w by h px and a stroke of
+// lineWidth: the radius is Math.max(1, Math.min(w, h) / 2 - lineWidth / 2), so
+// the outer edge, round caps included, is that radius plus half the stroke.
+func ringOuter(w, h, lineWidth float64) (radius, outer float64) {
+	radius = math.Max(1, math.Min(w, h)/2-lineWidth/2)
+	return radius, radius + lineWidth/2
+}
+
+// ringProblems checks that a ring in a w by h canvas lies inside it and that a
+// value of font px (line-height lineHeight, valueEm wide per em), centred in a
+// box that spans the canvas height, fits the ring's inner chord at the top edge
+// of that box (the tightest point, as for the half circle).
+func ringProblems(w, h, lineWidth, font, lineHeight, valueEm float64) []string {
+	var out []string
+	_, outer := ringOuter(w, h, lineWidth)
+	cx, cy := w/2, h/2
+	if cx-outer < 0 || cx+outer > w || cy-outer < 0 || cy+outer > h {
+		out = append(out, fmt.Sprintf("ring spans x %.2f..%.2f, y %.2f..%.2f, want inside 0..%.0f by 0..%.0f", cx-outer, cx+outer, cy-outer, cy+outer, w, h))
+	}
+	inner := outer - lineWidth
+	dy := font * lineHeight / 2 // the top edge of the centred box above the ring's centre
+	if dy >= inner {
+		return append(out, fmt.Sprintf("value box top at %.2f px above the centre is outside the inner circle (inner radius %.2f)", dy, inner))
+	}
+	if chord := 2 * math.Sqrt(inner*inner-dy*dy); valueEm*font > chord {
+		out = append(out, fmt.Sprintf("value width %.2f px (font %.2f px) exceeds the inner chord %.2f px at the top of the value box", valueEm*font, font, chord))
+	}
+	return out
+}
+
+// berryGaugeFont evaluates Berry's clamp(<min>px, <n>cqi, <max>px) font size
+// for a gauge of width w (1cqi is 1 % of the .gauge width).
+func berryGaugeFont(t *testing.T, rules []cssRule, w float64) float64 {
+	t.Helper()
+	got, _ := scopedValue(rules, berryScope, "font-size", []string{".gauge .gauge-value"})
+	m := regexp.MustCompile(`^clamp\((\d+(?:\.\d+)?)px,\s*(\d+(?:\.\d+)?)cqi,\s*(\d+(?:\.\d+)?)px\)$`).FindStringSubmatch(got)
+	if m == nil {
+		t.Fatalf("style.css: Berry .gauge .gauge-value font-size = %q, want clamp(<min>px, <n>cqi, <max>px)", got)
+	}
+	lo, _ := strconv.ParseFloat(m[1], 64)
+	cqi, _ := strconv.ParseFloat(m[2], 64)
+	hi, _ := strconv.ParseFloat(m[3], 64)
+	return math.Min(hi, math.Max(lo, cqi*w/100))
+}
+
+// berryGaugePx returns the px value Berry gives prop of sel, or fails.
+func berryGaugePx(t *testing.T, rules []cssRule, sel, prop string) float64 {
+	t.Helper()
+	got, ok := scopedValue(rules, berryScope, prop, []string{sel})
+	if !ok {
+		t.Fatalf("style.css: %s { %s } is not declared for Berry", berryScope+" "+sel, prop)
+	}
+	n, err := strconv.ParseFloat(strings.TrimSuffix(strings.TrimSpace(got), "px"), 64)
+	if err != nil {
+		t.Fatalf("style.css: Berry %s { %s } = %q, want a px number", sel, prop, got)
+	}
+	return n
+}
+
+// TestGaugeJS_Ring_AC7 guards Berry's load gauge (issue 220 section 10, spec
+// AC7): drawGaugeRing draws a full circle track and a clockwise arc from 12
+// o'clock to value / max of a full turn with the width and caps of the theme,
+// nothing at 0 and a closed ring at the maximum; Berry's rules give the canvas
+// 88 px and centre the value in it; the ring and the value fit inside the
+// canvas from the narrowest gauge on, and the ring is 88 px from 88 px on.
+func TestGaugeJS_Ring_AC7(t *testing.T) {
+	ring := jsFunctionBody(readAsset(t, "gauge.js"), "function drawGaugeRing(")
+	rules := parseCSSRules(readAsset(t, "style.css"))
+
+	t.Run("AC7 the ring is a centred circle sized by the smaller canvas side and its stroke", func(t *testing.T) {
+		checkRingForm(t, ring)
+	})
+	t.Run("AC7 the track is a full circle and the arc runs clockwise from 12 o'clock to the fraction", func(t *testing.T) {
+		checkRingArcs(t, ring)
+	})
+	t.Run("AC7 a fraction of 0 returns after the track, before the value arc, so round caps leave no dot", func(t *testing.T) {
+		checkRingZeroGuard(t, ring)
+	})
+	t.Run("AC7 Berry gives the canvas 88 px and centres the value in a box spanning it", func(t *testing.T) {
+		checkBerryGaugeBox(t, rules)
+	})
+	for _, w := range ringWidths {
+		t.Run("AC7 ring and value fit and the diameter is 88 px at most at "+strconv.FormatFloat(w, 'f', -1, 64)+" px", func(t *testing.T) {
+			checkRingFits(t, rules, w)
+		})
+	}
+	t.Run("AC7 the geometry check reports a value wider than the chord", func(t *testing.T) {
+		if got := ringProblems(60, 88, 9, 30, 1, ringValueEm); len(got) == 0 {
+			t.Error("ringProblems(60 px gauge, 30 px font) = none, want the value reported as too wide")
+		}
+		if got := ringProblems(88, 88, 9, 18, 1, ringValueEm); len(got) != 0 {
+			t.Errorf("ringProblems(88 px gauge, 18 px font) = %v, want none", got)
+		}
+	})
+}
+
+// checkRingForm checks the centre, the radius and the ring fields of drawGaugeRing.
+func checkRingForm(t *testing.T, ring string) {
+	t.Helper()
+	if strings.TrimSpace(ring) == "" {
+		t.Fatal("gauge.js: expected a function drawGaugeRing(ctx, ring, fraction)")
+	}
+	requireContains(t, "drawGaugeRing", ring,
+		"ring.width / 2", "ring.height / 2",
+		"Math.max(1, Math.min(ring.width, ring.height) / 2 - ring.lineWidth / 2)",
+		"ring.lineWidth", "ring.lineCap", "ring.trackColor", "ring.fillColor")
+}
+
+// checkRingArcs checks the full-circle track and the clockwise value arc from 12 o'clock.
+func checkRingArcs(t *testing.T, ring string) {
+	t.Helper()
+	requireContains(t, "drawGaugeRing", ring, "0, 2 * Math.PI", "-Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * fraction")
+	if strings.Contains(ring, "true)") {
+		t.Error("gauge.js drawGaugeRing: unexpected anticlockwise arc, the value runs clockwise")
+	}
+	if n := strings.Count(ring, "ctx.arc("); n != 2 {
+		t.Errorf("gauge.js drawGaugeRing: %d ctx.arc( calls, want 2 (track and value arc)", n)
+	}
+}
+
+// checkRingZeroGuard checks that the track is stroked, then a fraction of 0 returns, then the value arc is drawn.
+func checkRingZeroGuard(t *testing.T, ring string) {
+	t.Helper()
+	guard := strings.Index(ring, "if (fraction <= 0) return;")
+	track, value := strings.Index(ring, "ctx.arc("), strings.LastIndex(ring, "ctx.arc(")
+	if guard < 0 || track < 0 || track > guard || guard > value {
+		t.Errorf("gauge.js drawGaugeRing: track arc at %d, guard `if (fraction <= 0) return;` at %d, value arc at %d, want that order", track, guard, value)
+	}
+	if stroke := strings.Index(ring, "ctx.stroke()"); stroke < 0 || stroke > guard {
+		t.Errorf("gauge.js drawGaugeRing: the track is stroked at %d, want it before the guard at %d", stroke, guard)
+	}
+}
+
+// checkBerryGaugeBox checks Berry's canvas height and the value box that spans the dial and centres its text.
+func checkBerryGaugeBox(t *testing.T, rules []cssRule) {
+	t.Helper()
+	checkWants(t, rules, berryScope, []cssWant{
+		{[]string{".gauge canvas"}, "height", "88px"},
+		{[]string{".gauge .gauge-value"}, "top", "0"},
+		{[]string{".gauge .gauge-value"}, "bottom", "0"},
+		{[]string{".gauge .gauge-value"}, "display", "flex"},
+		{[]string{".gauge .gauge-value"}, "align-items", "center"},
+		{[]string{".gauge .gauge-value"}, "justify-content", "center"},
+	}, true)
+	for prop, want := range map[string]string{"position": "absolute", "left": "0", "right": "0"} {
+		if got, ok := effectiveValue(rules, berryScope, prop, []string{".gauge .gauge-value"}); !ok || normCSS(got) != want {
+			t.Errorf("style.css: effective .gauge .gauge-value { %s } for Berry = %q, want %q (the box spans the dial)", prop, got, want)
+		}
+	}
+}
+
+// checkRingFits checks the ring and the centred value of a gauge of width w with Berry's values from the stylesheet.
+func checkRingFits(t *testing.T, rules []cssRule, w float64) {
+	t.Helper()
+	h := berryGaugePx(t, rules, ".gauge canvas", "height")
+	block, _ := blockTokens(rules, berryScope)
+	lineWidth, err := strconv.ParseFloat(block["--gauge-width"], 64)
+	if err != nil {
+		t.Fatalf("style.css: Berry --gauge-width = %q, want a number", block["--gauge-width"])
+	}
+	lineHeight, _ := effectiveValue(rules, berryScope, "line-height", []string{".gauge .gauge-value"})
+	lh, err := strconv.ParseFloat(lineHeight, 64)
+	if err != nil {
+		t.Fatalf("style.css: Berry .gauge .gauge-value line-height = %q, want a number", lineHeight)
+	}
+	for _, p := range ringProblems(w, h, lineWidth, berryGaugeFont(t, rules, w), lh, ringValueEm) {
+		t.Errorf("gauge %.0f px: %s", w, p)
+	}
+	if _, outer := ringOuter(w, h, lineWidth); 2*outer != math.Min(w, 88) {
+		t.Errorf("gauge %.0f px: outer diameter %.2f, want %.0f (88 px, smaller only where the gauge is narrower)", w, 2*outer, math.Min(w, 88))
+	}
+}
+
+// TestGaugeJS_ShapePerDraw_AC10 guards that the shape of the load gauge is read
+// at every draw (feature 220, AC10): a switch between Berry and another theme
+// ends in repaintCanvases, which calls drawGauge again, so drawGauge reads
+// --gauge-shape inside its body (no module-level cache), after clearing the
+// canvas and before drawing, and the ring branch draws on the cleared canvas
+// with the colours and the clamped fraction computed before it and returns.
+func TestGaugeJS_ShapePerDraw_AC10(t *testing.T) {
+	js := readAsset(t, "gauge.js")
+	body := jsFunctionBody(js, "function drawGauge(")
+
+	t.Run("AC10 the shape is read once, inside drawGauge, never at module level", func(t *testing.T) {
+		if n := strings.Count(js, "'--gauge-shape'"); n != 1 {
+			t.Errorf("gauge.js: %d mentions of '--gauge-shape', want exactly 1 (the read inside drawGauge)", n)
+		}
+		requireContains(t, "drawGauge", body, shapeRead)
+	})
+	t.Run("AC10 the read comes after clearRect and before the first path or arc", func(t *testing.T) {
+		checkShapeReadOrder(t, body)
+	})
+	t.Run("AC10 the colours and the clamped fraction are computed before the first draw", func(t *testing.T) {
+		checkComputedBeforeDraw(t, body)
+	})
+	t.Run("AC10 the ring branch hands the context, the ring and the clamped fraction over and returns", func(t *testing.T) {
+		checkRingBranch(t, body)
+	})
+	t.Run("AC10 the half circle keeps its two cap assignments and the canvas size reads", func(t *testing.T) {
+		requireContains(t, "drawGauge", body, "canvas.clientWidth", "canvas.clientHeight", "ctx.setTransform(dpr, 0, 0, dpr, 0, 0);")
+		if n := strings.Count(body, "ctx.lineCap = "); n != 2 {
+			t.Errorf("gauge.js drawGauge: %d assignments of ctx.lineCap, want 2 (the half circle's track and value arc)", n)
+		}
+	})
+}
+
+// shapeRead is the read of the gauge shape inside drawGauge.
+const shapeRead = "themeKeyword('--gauge-shape', ['half', 'ring'])"
+
+// firstDrawIndex returns the index of the first ctx.beginPath( or ctx.arc( of body, or its length.
+func firstDrawIndex(body string) int {
+	first := len(body)
+	for _, call := range []string{"ctx.beginPath(", "ctx.arc("} {
+		if i := strings.Index(body, call); i >= 0 && i < first {
+			first = i
+		}
+	}
+	return first
+}
+
+// checkShapeReadOrder checks that the shape is read after clearRect and before the first path or arc.
+func checkShapeReadOrder(t *testing.T, body string) {
+	t.Helper()
+	clearIdx, shape, first := strings.Index(body, "ctx.clearRect("), strings.Index(body, shapeRead), firstDrawIndex(body)
+	if clearIdx < 0 || shape < clearIdx || shape > first {
+		t.Errorf("gauge.js drawGauge: clearRect at %d, shape read at %d, first beginPath/arc at %d, want that order", clearIdx, shape, first)
+	}
+}
+
+// checkComputedBeforeDraw checks that the track and fill colours and the clamped fraction precede the first draw.
+func checkComputedBeforeDraw(t *testing.T, body string) {
+	t.Helper()
+	first := firstDrawIndex(body)
+	for _, decl := range []string{"const trackColor = themeColor('--track');", "const fillColor = themeColor(gaugeColorVar(colorClass));", "const clamped = Math.max(0, Math.min(value / max, 1));"} {
+		if i := strings.Index(body, decl); i < 0 || i > first {
+			t.Errorf("gauge.js drawGauge: %q at %d, want it before the first draw at %d", decl, i, first)
+		}
+	}
+}
+
+// ringBranchRE matches the ring branch of drawGauge: the call and the return.
+var ringBranchRE = regexp.MustCompile(`(?s)if \(shape === 'ring'\) \{\s*drawGaugeRing\(ctx, [^;]*, clamped\);\s*return;\s*\}`)
+
+// checkRingBranch checks the call of drawGaugeRing with the context, the ring and the clamped fraction, the return and the fields of the ring.
+func checkRingBranch(t *testing.T, body string) {
+	t.Helper()
+	if !ringBranchRE.MatchString(body) {
+		t.Fatal("gauge.js drawGauge: expected `if (shape === 'ring') { drawGaugeRing(ctx, <ring>, clamped); return; }`")
+	}
+	for _, field := range []string{"width", "height", "lineWidth", "lineCap", "trackColor", "fillColor"} {
+		if !regexp.MustCompile(`\b` + field + `\b`).MatchString(body) {
+			t.Errorf("gauge.js drawGauge: the ring object has no %s, want width, height, lineWidth, lineCap, trackColor and fillColor", field)
+		}
+	}
+	if shape, clearIdx := strings.Index(body, "if (shape === 'ring')"), strings.Index(body, "ctx.clearRect("); shape < clearIdx {
+		t.Errorf("gauge.js drawGauge: ring branch at %d before clearRect at %d, want the ring drawn on a cleared canvas", shape, clearIdx)
+	}
 }

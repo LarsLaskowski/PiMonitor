@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-11-28
 - **Area:** Dashboard
-- **Source:** Issue #217, issue #218, issue #219
+- **Source:** Issue #217, issue #218, issue #219, issue #220
 - **Supersedes:** —
 
 ## Context
@@ -32,6 +32,10 @@ names, and each design has to be swappable without touching the markup or the sc
    — no theme ever adds a rule. Cost: Console changes fonts, border styles, bar patterns, heading layout and hidden
    elements; about thirty more tokens would enter all three blocks of every theme, Clear's included, where most
    name a property Clear does not use.
+6. **A value that differs between a theme's modes as a new token read by the unscoped rule** (considered for Berry,
+   issue #220, whose card border is invisible in light and a hairline in dark mode, and whose badge tint is 16 % in
+   light and 18 % in dark mode) — Clear and Console get the token with the value their rule had, so their look stays.
+   The alternative, a scoped rule per mode, repeats each rule three times (light, explicit dark, OS dark).
 
 ## Decision
 
@@ -39,7 +43,9 @@ Option 1. Light/dark is the *mode*; its storage key `pimonitor-theme` and attrib
 since renaming them would reset every stored choice. The look is described in
 [Dashboard](../areas/dashboard.md#look); the per-card colours are tokens of the palette blocks like every other
 colour. What a theme changes beyond a token value (a font family, a dashed border, a segmented bar, a hidden element)
-is a rule scoped to `:root[data-style="<id>"]` that uses only tokens (issue #219).
+is a rule scoped to `:root[data-style="<id>"]` that uses only tokens (issue #219); a value that differs between a
+theme's modes is a token, which an unscoped rule may read when every other theme's blocks give it that rule's former
+value (option 6, issue #220).
 
 ## Consequences
 

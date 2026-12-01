@@ -5,6 +5,7 @@
   --text: #171a1f;
   --muted: #5f6876;
   --border: #e4e7ec;
+  --card-border: #e4e7ec;
   --track: #e8eaef;
   --accent: #2563eb;
   --on-accent: #ffffff;
@@ -26,6 +27,7 @@
   --accent-network: #be185d;
   --accent-openhab: #0369a1;
   --chip-tint: 12%;
+  --pill-tint: 20%;
   --btn-tint: 8%;
   --btn-border-tint: 30%;
   --spark-fill-alpha: 0.28;
@@ -43,8 +45,10 @@
   --spark-fill: fade;
   --spark-dot: ring;
   --spark-grid: none;
+  --spark-dot-size: 8;
   --gauge-width: 9;
   --gauge-cap: round;
+  --gauge-shape: half;
 }
 
 /* Dark palette. Applied either by an explicit user choice
@@ -57,6 +61,7 @@
   --text: #e8eaee;
   --muted: #a0a7b3;
   --border: #2b2f37;
+  --card-border: #2b2f37;
   --track: #2c3039;
   --accent: #60a5fa;
   --on-accent: #0b1220;
@@ -78,6 +83,7 @@
   --accent-network: #f472b6;
   --accent-openhab: #38bdf8;
   --chip-tint: 16%;
+  --pill-tint: 20%;
   --btn-tint: 14%;
   --btn-border-tint: 35%;
   --spark-fill-alpha: 0.30;
@@ -95,8 +101,10 @@
   --spark-fill: fade;
   --spark-dot: ring;
   --spark-grid: none;
+  --spark-dot-size: 8;
   --gauge-width: 9;
   --gauge-cap: round;
+  --gauge-shape: half;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -106,6 +114,7 @@
     --text: #e8eaee;
     --muted: #a0a7b3;
     --border: #2b2f37;
+    --card-border: #2b2f37;
     --track: #2c3039;
     --accent: #60a5fa;
     --on-accent: #0b1220;
@@ -127,6 +136,7 @@
     --accent-network: #f472b6;
     --accent-openhab: #38bdf8;
     --chip-tint: 16%;
+    --pill-tint: 20%;
     --btn-tint: 14%;
     --btn-border-tint: 35%;
     --spark-fill-alpha: 0.30;
@@ -144,8 +154,10 @@
     --spark-fill: fade;
     --spark-dot: ring;
     --spark-grid: none;
+    --spark-dot-size: 8;
     --gauge-width: 9;
     --gauge-cap: round;
+    --gauge-shape: half;
   }
 }
 
@@ -157,6 +169,7 @@
   --text: #111418;
   --muted: #5a626e;
   --border: #d5d9df;
+  --card-border: #d5d9df;
   --track: #dde0e5;
   --accent: #111418;
   --on-accent: #ffffff;
@@ -178,6 +191,7 @@
   --accent-network: #111418;
   --accent-openhab: #111418;
   --chip-tint: 0%;
+  --pill-tint: 20%;
   --btn-tint: 0%;
   --btn-border-tint: 100%;
   --spark-fill-alpha: 0.07;
@@ -195,8 +209,10 @@
   --spark-fill: flat;
   --spark-dot: none;
   --spark-grid: lines;
+  --spark-dot-size: 8;
   --gauge-width: 5;
   --gauge-cap: butt;
+  --gauge-shape: half;
 }
 
 :root[data-style="console"][data-theme="dark"] {
@@ -205,6 +221,7 @@
   --text: #e6e8eb;
   --muted: #98a0ab;
   --border: #282c33;
+  --card-border: #282c33;
   --track: #2b2f36;
   --accent: #e6e8eb;
   --on-accent: #121417;
@@ -226,6 +243,7 @@
   --accent-network: #e6e8eb;
   --accent-openhab: #e6e8eb;
   --chip-tint: 0%;
+  --pill-tint: 20%;
   --btn-tint: 0%;
   --btn-border-tint: 100%;
   --spark-fill-alpha: 0.09;
@@ -243,8 +261,10 @@
   --spark-fill: flat;
   --spark-dot: none;
   --spark-grid: lines;
+  --spark-dot-size: 8;
   --gauge-width: 5;
   --gauge-cap: butt;
+  --gauge-shape: half;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -254,6 +274,7 @@
     --text: #e6e8eb;
     --muted: #98a0ab;
     --border: #282c33;
+    --card-border: #282c33;
     --track: #2b2f36;
     --accent: #e6e8eb;
     --on-accent: #121417;
@@ -275,6 +296,7 @@
     --accent-network: #e6e8eb;
     --accent-openhab: #e6e8eb;
     --chip-tint: 0%;
+    --pill-tint: 20%;
     --btn-tint: 0%;
     --btn-border-tint: 100%;
     --spark-fill-alpha: 0.09;
@@ -292,8 +314,170 @@
     --spark-fill: flat;
     --spark-dot: none;
     --spark-grid: lines;
+    --spark-dot-size: 8;
     --gauge-width: 5;
     --gauge-cap: butt;
+    --gauge-shape: half;
+  }
+}
+
+/* Berry theme (`data-style="berry"`): the same three blocks as Clear. Accent, on-accent, the
+   ok fill and the per-card accents are literals so the contrast checks can read them. */
+:root[data-style="berry"] {
+  --bg: #f4f1f4;
+  --card-bg: #ffffff;
+  --card-border: transparent;
+  --text: #1d1921;
+  --muted: #665f6d;
+  --border: #eee9ef;
+  --track: #ece6ed;
+  --accent: #c2255c;
+  --on-accent: #ffffff;
+  --ok: #16a34a;
+  --ok-ink: #166534;
+  --warn: #d97706;
+  --warn-ink: #92400e;
+  --crit: #dc2626;
+  --crit-ink: #b91c1c;
+  --shadow: 0 1px 2px rgba(40, 20, 50, 0.05), 0 10px 28px rgba(40, 20, 50, 0.07);
+  --accent-system: #c2255c;
+  --accent-updates: #c2255c;
+  --accent-uptime: #c2255c;
+  --accent-cpu: #c2255c;
+  --accent-load: #c2255c;
+  --accent-temperature: #c2255c;
+  --accent-memory: #c2255c;
+  --accent-disks: #c2255c;
+  --accent-network: #c2255c;
+  --accent-openhab: #c2255c;
+  --chip-tint: 11%;
+  --pill-tint: 16%;
+  --btn-tint: 8%;
+  --btn-border-tint: 30%;
+  --spark-fill-alpha: 0.26;
+  --dialog-shadow: 0 1px 2px rgba(40, 20, 50, 0.05), 0 10px 28px rgba(40, 20, 50, 0.07);
+  --backdrop: rgba(0, 0, 0, 0.5);
+  --radius-card: 22px;
+  --radius-control: 18px;
+  --radius-button: 999px;
+  --radius-chip: 50%;
+  --card-padding: 10px 22px 22px;
+  --gap: 20px;
+  --ok-fill: #16a34a;
+  --spark-line-width: 2.5;
+  --spark-shape: line;
+  --spark-fill: fade;
+  --spark-dot: ring;
+  --spark-grid: none;
+  --spark-dot-size: 10;
+  --gauge-width: 9;
+  --gauge-cap: round;
+  --gauge-shape: ring;
+}
+
+:root[data-style="berry"][data-theme="dark"] {
+  --bg: #131116;
+  --card-bg: #1d1a21;
+  --card-border: #2c2832;
+  --text: #f0ebf3;
+  --muted: #a8a0b0;
+  --border: #2e2a33;
+  --track: #342f3a;
+  --accent: #f06595;
+  --on-accent: #2a0a17;
+  --ok: #22c55e;
+  --ok-ink: #4ade80;
+  --warn: #f59e0b;
+  --warn-ink: #fbbf24;
+  --crit: #ef4444;
+  --crit-ink: #f87171;
+  --shadow: 0 0 0 transparent;
+  --accent-system: #f06595;
+  --accent-updates: #f06595;
+  --accent-uptime: #f06595;
+  --accent-cpu: #f06595;
+  --accent-load: #f06595;
+  --accent-temperature: #f06595;
+  --accent-memory: #f06595;
+  --accent-disks: #f06595;
+  --accent-network: #f06595;
+  --accent-openhab: #f06595;
+  --chip-tint: 15%;
+  --pill-tint: 18%;
+  --btn-tint: 14%;
+  --btn-border-tint: 35%;
+  --spark-fill-alpha: 0.30;
+  --dialog-shadow: 0 0 0 transparent;
+  --backdrop: rgba(0, 0, 0, 0.5);
+  --radius-card: 22px;
+  --radius-control: 18px;
+  --radius-button: 999px;
+  --radius-chip: 50%;
+  --card-padding: 10px 22px 22px;
+  --gap: 20px;
+  --ok-fill: #22c55e;
+  --spark-line-width: 2.5;
+  --spark-shape: line;
+  --spark-fill: fade;
+  --spark-dot: ring;
+  --spark-grid: none;
+  --spark-dot-size: 10;
+  --gauge-width: 9;
+  --gauge-cap: round;
+  --gauge-shape: ring;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-style="berry"]:not([data-theme]) {
+    --bg: #131116;
+    --card-bg: #1d1a21;
+    --card-border: #2c2832;
+    --text: #f0ebf3;
+    --muted: #a8a0b0;
+    --border: #2e2a33;
+    --track: #342f3a;
+    --accent: #f06595;
+    --on-accent: #2a0a17;
+    --ok: #22c55e;
+    --ok-ink: #4ade80;
+    --warn: #f59e0b;
+    --warn-ink: #fbbf24;
+    --crit: #ef4444;
+    --crit-ink: #f87171;
+    --shadow: 0 0 0 transparent;
+    --accent-system: #f06595;
+    --accent-updates: #f06595;
+    --accent-uptime: #f06595;
+    --accent-cpu: #f06595;
+    --accent-load: #f06595;
+    --accent-temperature: #f06595;
+    --accent-memory: #f06595;
+    --accent-disks: #f06595;
+    --accent-network: #f06595;
+    --accent-openhab: #f06595;
+    --chip-tint: 15%;
+    --pill-tint: 18%;
+    --btn-tint: 14%;
+    --btn-border-tint: 35%;
+    --spark-fill-alpha: 0.30;
+    --dialog-shadow: 0 0 0 transparent;
+    --backdrop: rgba(0, 0, 0, 0.5);
+    --radius-card: 22px;
+    --radius-control: 18px;
+    --radius-button: 999px;
+    --radius-chip: 50%;
+    --card-padding: 10px 22px 22px;
+    --gap: 20px;
+    --ok-fill: #22c55e;
+    --spark-line-width: 2.5;
+    --spark-shape: line;
+    --spark-fill: fade;
+    --spark-dot: ring;
+    --spark-grid: none;
+    --spark-dot-size: 10;
+    --gauge-width: 9;
+    --gauge-cap: round;
+    --gauge-shape: ring;
   }
 }
 
@@ -370,7 +554,7 @@ header h1 {
   line-height: 1;
   background: var(--card-bg);
   color: var(--text);
-  border: 1px solid var(--border);
+  border: 1px solid var(--card-border);
   border-radius: var(--radius-control);
   box-shadow: var(--shadow);
   transition: box-shadow 0.15s ease;
@@ -451,7 +635,7 @@ main {
 .card {
   --card-accent: var(--accent);
   background: var(--card-bg);
-  border: 1px solid var(--border);
+  border: 1px solid var(--card-border);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow);
   padding: var(--card-padding);
@@ -790,7 +974,7 @@ dialog.modal[open] {
   padding: 0;
   background: var(--card-bg);
   color: var(--text);
-  border: 1px solid var(--border);
+  border: 1px solid var(--card-border);
   border-radius: var(--radius-card);
   width: min(640px, 100%);
   max-height: 85vh;
@@ -1120,7 +1304,7 @@ dialog.modal::backdrop {
   font-size: 0.75rem;
   padding: 0.125rem 0.5rem;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--warn) 20%, transparent);
+  background: color-mix(in srgb, var(--warn) var(--pill-tint), transparent);
   color: var(--warn-ink);
 }
 
@@ -1140,12 +1324,12 @@ dialog.modal::backdrop {
 }
 
 .alert-badge.metric-warn {
-  background: color-mix(in srgb, var(--warn) 20%, transparent);
+  background: color-mix(in srgb, var(--warn) var(--pill-tint), transparent);
   color: var(--warn-ink);
 }
 
 .alert-badge.metric-crit {
-  background: color-mix(in srgb, var(--crit) 20%, transparent);
+  background: color-mix(in srgb, var(--crit) var(--pill-tint), transparent);
   color: var(--crit-ink);
 }
 
@@ -1576,4 +1760,321 @@ footer {
 :root[data-style="console"] footer a {
   color: var(--text);
   text-decoration: underline;
+}
+
+/* Berry gauge: the ring canvas and the value box centred in it (the rest of
+   Berry's look follows in its own rules). */
+
+:root[data-style="berry"] .gauge canvas {
+  height: 88px;
+}
+
+:root[data-style="berry"] .gauge .gauge-value {
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(12px, 21cqi, 18px);
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+
+/* Berry look: page, header, banner, cards, values, bars, Updates row, tiles,
+   network, badges and dialogs. Every selector is under Berry's scope. */
+
+:root[data-style="berry"] body {
+  font-size: 14px;
+}
+
+:root[data-style="berry"] header {
+  padding: 22px 28px 8px;
+}
+
+:root[data-style="berry"] main {
+  padding: 12px 28px 22px;
+}
+
+:root[data-style="berry"] footer {
+  padding: 0 28px 22px;
+  font-size: 12px;
+}
+
+:root[data-style="berry"] footer a {
+  color: var(--accent);
+}
+
+:root[data-style="berry"] header h1 {
+  font-size: 22px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+
+:root[data-style="berry"] .logo-tile {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+:root[data-style="berry"] .logo-tile .icon {
+  width: 24px;
+  height: 24px;
+}
+
+:root[data-style="berry"] .theme-toggle,
+:root[data-style="berry"] .layout-toggle {
+  border-radius: 50%;
+}
+
+:root[data-style="berry"] .alert-banner {
+  margin: 0 28px 20px;
+  border: 0;
+  font-weight: 650;
+}
+
+:root[data-style="berry"] .alert-banner-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+:root[data-style="berry"] .alert-banner-icon .icon {
+  width: 17px;
+  height: 17px;
+}
+
+:root[data-style="berry"] .alert-banner.metric-warn .alert-banner-icon {
+  background: color-mix(in srgb, var(--warn) 22%, transparent);
+}
+
+:root[data-style="berry"] .alert-banner.metric-crit .alert-banner-icon {
+  background: color-mix(in srgb, var(--crit) 22%, transparent);
+}
+
+:root[data-style="berry"] .card h2 {
+  text-transform: none;
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--text);
+  min-height: 48px;
+  letter-spacing: -0.01em;
+}
+
+:root[data-style="berry"] .card-icon {
+  width: 32px;
+  height: 32px;
+  color: var(--card-accent);
+}
+
+:root[data-style="berry"] .card-icon .icon {
+  width: 17px;
+  height: 17px;
+}
+
+:root[data-style="berry"] .card-header-btn .chevron {
+  width: 18px;
+  height: 18px;
+}
+
+:root[data-style="berry"] .kv-row {
+  font-size: 14px;
+  padding: 8px 0;
+}
+
+:root[data-style="berry"] .metric-value {
+  font-size: 38px;
+  font-weight: 750;
+  letter-spacing: -0.035em;
+  line-height: 1;
+}
+
+:root[data-style="berry"] .metric-unit {
+  font-size: 18px;
+  font-weight: 650;
+  margin-left: 4px;
+}
+
+:root[data-style="berry"] .metric-unit::before {
+  content: none;
+}
+
+:root[data-style="berry"] .metric-sub {
+  font-size: 13px;
+  margin-top: 6px;
+}
+
+:root[data-style="berry"] .bar-track {
+  height: 10px;
+}
+
+:root[data-style="berry"] .bar-label {
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+
+:root[data-style="berry"] .bar-pct {
+  font-weight: 650;
+}
+
+:root[data-style="berry"] .bar-row {
+  margin-bottom: 16px;
+}
+
+:root[data-style="berry"] .bar-row:last-child {
+  margin-bottom: 0;
+}
+
+:root[data-style="berry"] .gauge .gauge-label {
+  font-size: 12px;
+  margin-top: 8px;
+}
+
+:root[data-style="berry"] #card-updates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 12px;
+}
+
+:root[data-style="berry"] #card-updates h2 {
+  flex: 0 0 100%;
+}
+
+:root[data-style="berry"] #updates-count {
+  flex: 1 1 auto;
+}
+
+:root[data-style="berry"] #updates-show {
+  order: 1;
+}
+
+:root[data-style="berry"] #updates-checked,
+:root[data-style="berry"] #updates-stale,
+:root[data-style="berry"] #pihole-section {
+  order: 2;
+}
+
+:root[data-style="berry"] #updates-checked,
+:root[data-style="berry"] #pihole-section {
+  flex: 0 0 100%;
+}
+
+:root[data-style="berry"] .updates-button {
+  background: var(--accent);
+  color: var(--on-accent);
+  border: 0;
+  font-size: 14px;
+  font-weight: 650;
+  padding: 0 20px;
+  margin-top: 0;
+  min-height: 44px;
+}
+
+:root[data-style="berry"] .updates-button:hover {
+  filter: brightness(1.08);
+}
+
+:root[data-style="berry"] .pihole-section {
+  background: var(--bg);
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin-top: 16px;
+  border-top: 0;
+}
+
+:root[data-style="berry"] #pihole-status {
+  font-size: 12px;
+  font-weight: 650;
+  padding: 2px 10px;
+  border-radius: 999px;
+}
+
+:root[data-style="berry"] #pihole-status.metric-ok {
+  background: color-mix(in srgb, var(--ok) var(--pill-tint), transparent);
+}
+
+:root[data-style="berry"] #pihole-status.metric-warn {
+  background: color-mix(in srgb, var(--warn) var(--pill-tint), transparent);
+}
+
+:root[data-style="berry"] .net-row {
+  background: var(--bg);
+  border-radius: 14px;
+  padding: 11px 14px;
+  margin-bottom: 8px;
+  border-bottom: 0;
+}
+
+:root[data-style="berry"] .net-row:last-child {
+  margin-bottom: 0;
+}
+
+:root[data-style="berry"] .net-name {
+  font-weight: 650;
+}
+
+:root[data-style="berry"] .net-rate:first-child .net-icon {
+  color: var(--accent);
+}
+
+:root[data-style="berry"] .net-rate:last-child .net-icon {
+  color: var(--muted);
+}
+
+:root[data-style="berry"] .net-icon {
+  stroke-width: 2.5;
+}
+
+:root[data-style="berry"] .alert-badge,
+:root[data-style="berry"] .stale-badge {
+  font-size: 12px;
+  font-weight: 650;
+  padding: 2px 10px;
+}
+
+:root[data-style="berry"] .alert-badge {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+:root[data-style="berry"] .alert-badge::first-letter {
+  text-transform: uppercase;
+}
+
+:root[data-style="berry"] .range-button.active,
+:root[data-style="berry"] .apikey-submit {
+  font-weight: 650;
+}
+
+:root[data-style="berry"] .range-button.active {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+:root[data-style="berry"] .apikey-submit {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+:root[data-style="berry"] .range-button,
+:root[data-style="berry"] .layout-move,
+:root[data-style="berry"] .layout-reset,
+:root[data-style="berry"] .modal-close {
+  background: var(--bg);
+  border-color: transparent;
+  border-radius: 999px;
+}
+
+:root[data-style="berry"] .range-button:hover,
+:root[data-style="berry"] .layout-move:hover:not(:disabled),
+:root[data-style="berry"] .layout-reset:hover {
+  border-color: var(--accent);
+}
+
+:root[data-style="berry"] .apikey-input {
+  border-radius: 999px;
 }

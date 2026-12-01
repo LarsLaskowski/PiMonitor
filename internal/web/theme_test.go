@@ -770,6 +770,8 @@ var newDrawingReads = map[string]string{
 	"--spark-line-width": "Number", "--gauge-width": "Number",
 	"--spark-shape": "Keyword", "--spark-fill": "Keyword", "--spark-dot": "Keyword",
 	"--spark-grid": "Keyword", "--gauge-cap": "Keyword",
+	// Feature 220: the ring shape word and the sparkline dot diameter.
+	"--gauge-shape": "Keyword", "--spark-dot-size": "Number",
 }
 
 // keywordReads returns the allowed words of every themeKeyword read of the canvas scripts, by property.
@@ -805,10 +807,10 @@ func numberReads(t *testing.T) map[string][2]float64 {
 	return out
 }
 
-// themeBlockSelectors returns the light, explicit dark and OS dark selectors of the themes clear and console.
+// themeBlockSelectors returns the light, explicit dark and OS dark selectors of the themes clear, console and berry.
 func themeBlockSelectors() map[string][3]string {
 	out := map[string][3]string{}
-	for _, id := range []string{"clear", "console"} {
+	for _, id := range []string{"clear", "console", "berry"} {
 		light, dark, media := themeSelectors(id, id == "clear")
 		out[id] = [3]string{light, dark, media}
 	}
@@ -898,7 +900,7 @@ func checkKeywordLists(t *testing.T, rules []cssRule, fallbacks map[string]strin
 func checkNumberBounds(t *testing.T, rules []cssRule) {
 	t.Helper()
 	numbers := numberReads(t)
-	for _, prop := range []string{"--spark-line-width", "--gauge-width"} {
+	for _, prop := range []string{"--spark-line-width", "--gauge-width", "--spark-dot-size"} {
 		bounds, ok := numbers[prop]
 		if !ok {
 			t.Errorf("%s: no themeNumber read found", prop)
@@ -955,14 +957,16 @@ func checkOkFillHex(t *testing.T, rules []cssRule, fallbacks map[string]string) 
 // TestThemeRegistry_HasConsole_AC1 guards the registry entry of feature 219:
 // Console follows Clear with the id the stylesheet and the stored choice use
 // and the name the picker shows. The picker, the stored-theme and the
-// attribute tests run over the registry, so this entry reaches them.
+// attribute tests run over the registry, so this entry reaches them. Later
+// themes (Berry, feature 220) follow Console; the exact list is
+// TestThemeRegistry_HasBerry_AC1's.
 func TestThemeRegistry_HasConsole_AC1(t *testing.T) {
 	themes := parseThemeRegistry(readAsset(t, "theme-init.js"))
 
 	t.Run("AC1 Console is the second entry after Clear", func(t *testing.T) {
 		want := []themeEntry{{"clear", "Clear"}, {"console", "Console"}}
-		if !slices.Equal(themes, want) {
-			t.Errorf("theme-init.js registry = %v, want %v", themes, want)
+		if len(themes) < len(want) || !slices.Equal(themes[:len(want)], want) {
+			t.Errorf("theme-init.js registry = %v, want it to start with %v", themes, want)
 		}
 	})
 
@@ -971,6 +975,52 @@ func TestThemeRegistry_HasConsole_AC1(t *testing.T) {
 		requireContains(t, "buildStylePicker", body, "for (const theme of PIMONITOR_THEMES)",
 			"classList.toggle('hidden', PIMONITOR_THEMES.length < 2)")
 	})
+}
+
+// TestThemeRegistry_HasBerry_AC1 guards the registry entry of feature 220
+// (issue 220, AC1): Berry is the third theme, id `berry`, name "Berry". The
+// picker and the stored-choice code run over the registry, so the entry makes
+// it a radio option and lets a stored `berry` apply before the first paint; a
+// stored value that is not exactly a registered id keeps meaning Clear (E8).
+func TestThemeRegistry_HasBerry_AC1(t *testing.T) {
+	initJS := readAsset(t, "theme-init.js")
+	themes := parseThemeRegistry(initJS)
+
+	t.Run("AC1 the registry is exactly Clear, Console, Berry in that order", func(t *testing.T) {
+		want := []themeEntry{{"clear", "Clear"}, {"console", "Console"}, {"berry", "Berry"}}
+		if !slices.Equal(themes, want) {
+			t.Errorf("theme-init.js registry = %v, want %v", themes, want)
+		}
+	})
+
+	t.Run("AC1 only an exact registered id is applied, so Berry or 'berry ' stays Clear", func(t *testing.T) {
+		checkExactIDMatch(t, themes, initJS)
+	})
+
+	t.Run("AC1 the picker lists every registry entry as a radio option", func(t *testing.T) {
+		requireContains(t, "buildStylePicker", jsFunctionBody(readAsset(t, "app.js"), "function buildStylePicker("),
+			"for (const theme of PIMONITOR_THEMES)", "type = 'radio'", "theme.name")
+	})
+}
+
+// registeredID reports whether v is exactly the id of a registry entry.
+func registeredID(themes []themeEntry, v string) bool {
+	return slices.ContainsFunc(themes, func(th themeEntry) bool { return th.id == v })
+}
+
+// checkExactIDMatch checks that only the exact id berry matches the registry and that theme-init.js holds no id literal.
+func checkExactIDMatch(t *testing.T, themes []themeEntry, initJS string) {
+	t.Helper()
+	for v, want := range map[string]bool{"berry": true, "Berry": false, "berry ": false, " berry": false, "BERRY": false, "": false} {
+		if got := registeredID(themes, v); got != want {
+			t.Errorf("registeredID(%q) = %v, want %v", v, got, want)
+		}
+	}
+	iife := themeInitIIFE(initJS)
+	requireContains(t, "theme-init.js IIFE", iife, "PIMONITOR_THEMES", "dataset.style = ")
+	if strings.Contains(iife, "'berry'") {
+		t.Error("theme-init.js IIFE: unexpected 'berry' literal, the stored choice is matched against the registry")
+	}
 }
 
 // TestAppJS_ThemeSwitchRedraws_AC10 guards that switching the theme or the

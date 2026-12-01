@@ -13,6 +13,31 @@ function gaugeColorVar(colorClass) {
   return '--ok-fill';
 }
 
+// drawGaugeRing draws the ring gauge: a full-circle track and, from 12 o'clock
+// clockwise, the value arc over `fraction` (0 to 1) of a full turn. `ring` is
+// { width, height, lineWidth, lineCap, trackColor, fillColor }. The ring is
+// centred and its outer edge, caps included, touches the smaller canvas side.
+// Nothing is drawn for a fraction of 0, so round caps leave no dot.
+function drawGaugeRing(ctx, ring, fraction) {
+  const cx = ring.width / 2;
+  const cy = ring.height / 2;
+  const radius = Math.max(1, Math.min(ring.width, ring.height) / 2 - ring.lineWidth / 2);
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, 2 * Math.PI);
+  ctx.lineWidth = ring.lineWidth;
+  ctx.strokeStyle = ring.trackColor;
+  ctx.stroke();
+
+  if (fraction <= 0) return;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * fraction, false);
+  ctx.lineWidth = ring.lineWidth;
+  ctx.strokeStyle = ring.fillColor;
+  ctx.lineCap = ring.lineCap;
+  ctx.stroke();
+}
+
 function drawGauge(canvas, value, max, colorClass) {
   const dpr = window.devicePixelRatio || 1;
   const cssWidth = canvas.clientWidth || 80;
@@ -27,6 +52,15 @@ function drawGauge(canvas, value, max, colorClass) {
 
   const lineWidth = themeNumber('--gauge-width', 1, 12);
   const lineCap = themeKeyword('--gauge-cap', ['round', 'butt']);
+  const shape = themeKeyword('--gauge-shape', ['half', 'ring']);
+  const trackColor = themeColor('--track');
+  const fillColor = themeColor(gaugeColorVar(colorClass));
+  const clamped = Math.max(0, Math.min(value / max, 1));
+  if (shape === 'ring') {
+    drawGaugeRing(ctx, { width: cssWidth, height: cssHeight, lineWidth, lineCap, trackColor, fillColor }, clamped);
+    return;
+  }
+
   const margin = 4;
   const cx = cssWidth / 2;
   const cy = cssHeight - margin - lineWidth / 2;
@@ -41,9 +75,6 @@ function drawGauge(canvas, value, max, colorClass) {
   const startAngle = Math.PI; // left (9 o'clock)
   const endAngle = 2 * Math.PI; // right (3 o'clock), via the top
 
-  const trackColor = themeColor('--track');
-  const fillColor = themeColor(gaugeColorVar(colorClass));
-
   // Background track (full top semicircle).
   ctx.beginPath();
   ctx.arc(cx, cy, radius, startAngle, endAngle, false);
@@ -53,8 +84,6 @@ function drawGauge(canvas, value, max, colorClass) {
   ctx.stroke();
 
   // Value arc (proportional sweep from the left).
-  const clamped = Math.max(0, Math.min(value / max, 1));
-
   ctx.beginPath();
   ctx.arc(cx, cy, radius, startAngle, startAngle + Math.PI * clamped, false);
   ctx.lineWidth = lineWidth;

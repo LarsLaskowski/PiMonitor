@@ -239,6 +239,12 @@ func expectedTokens(dark bool) map[string]string {
 		"--spark-grid":       "none",
 		"--gauge-width":      "9",
 		"--gauge-cap":        "round",
+
+		// Feature 220: the four tokens every theme declares; Clear's keep its look.
+		"--card-border":    pick("#e4e7ec", "#2b2f37"),
+		"--pill-tint":      "20%",
+		"--gauge-shape":    "half",
+		"--spark-dot-size": "8",
 	}
 }
 
@@ -793,6 +799,12 @@ func consoleTokens(dark bool) map[string]string {
 		"--spark-grid":       "lines",
 		"--gauge-width":      "5",
 		"--gauge-cap":        "butt",
+
+		// Feature 220: the four tokens every theme declares; Console's keep its look.
+		"--card-border":    pick("#d5d9df", "#282c33"),
+		"--pill-tint":      "20%",
+		"--gauge-shape":    "half",
+		"--spark-dot-size": "8",
 	}
 	for _, card := range []string{"system", "updates", "uptime", "cpu", "load", "temperature", "memory", "disks", "network", "openhab"} {
 		tokens["--accent-"+card] = text
@@ -800,9 +812,9 @@ func consoleTokens(dark bool) map[string]string {
 	return tokens
 }
 
-// consoleBlockProblems lists the tokens of block that differ from want and
+// blockProblems lists the tokens of block that differ from want and
 // the keys it has too many or too few.
-func consoleBlockProblems(name string, block, want map[string]string) []string {
+func blockProblems(name string, block, want map[string]string) []string {
 	out := tokenDiffs(name, block, want)
 	for _, d := range keySetDiff(block, want) {
 		out = append(out, name+": "+d)
@@ -835,7 +847,7 @@ func TestStyleCSS_ConsolePalette_AC2(t *testing.T) {
 		dark bool
 	}{{lightSel, light, false}, {darkSel, dark, true}, {mediaSel, media, true}} {
 		t.Run("AC2 "+b.name+" holds the palette and exactly the tokens expected", func(t *testing.T) {
-			for _, d := range consoleBlockProblems(b.name, b.got, consoleTokens(b.dark)) {
+			for _, d := range blockProblems(b.name, b.got, consoleTokens(b.dark)) {
 				t.Error(d)
 			}
 		})
@@ -853,11 +865,11 @@ func TestStyleCSS_ConsolePalette_AC2(t *testing.T) {
 	})
 }
 
-// consoleContrastFailures checks the AC11 pairs of one Console mode: text
+// themeContrastFailures checks the AC11 pairs of one Console mode: text
 // contrast of at least 4.5:1 for --text, --muted and the three inks against
 // --card-bg, --text and --muted against --bg, and a graphic contrast of at
 // least 3:1 for --ok, --warn and --crit against --card-bg.
-func consoleContrastFailures(mode string, tokens map[string]string) []string {
+func themeContrastFailures(mode string, tokens map[string]string) []string {
 	var out []string
 	check := func(fgName, bgName string, floor float64) {
 		fg, errFg := hexRGB(tokens[fgName])
@@ -888,7 +900,7 @@ func TestStyleCSS_ThemeContrast_AC11(t *testing.T) {
 		tokens := consoleTokens(false)
 		tokens["--muted"] = "#aaaaaa"
 		tokens["--warn"] = "#ffee99"
-		if got := consoleContrastFailures("fixture", tokens); len(got) < 3 {
+		if got := themeContrastFailures("fixture", tokens); len(got) < 3 {
 			t.Errorf("failures = %v, want --muted on --card-bg, --muted on --bg and --warn on --card-bg", got)
 		}
 	})
@@ -898,7 +910,7 @@ func TestStyleCSS_ThemeContrast_AC11(t *testing.T) {
 	for _, m := range []struct{ name, selector string }{{"light", lightSel}, {"dark", darkSel}, {"OS dark", mediaSel}} {
 		t.Run("AC11 Console "+m.name+" mode meets 4.5:1 for text and 3:1 for fills", func(t *testing.T) {
 			block, _ := blockTokens(rules, m.selector)
-			for _, f := range consoleContrastFailures("Console "+m.name, block) {
+			for _, f := range themeContrastFailures("Console "+m.name, block) {
 				t.Error(f)
 			}
 		})
@@ -915,7 +927,7 @@ func TestStyleCSS_ConsoleColourRule_AC3(t *testing.T) {
 	rules := parseCSSRules(readAsset(t, "style.css"))
 
 	t.Run("AC3 ok text is --text, the new-version column too", func(t *testing.T) {
-		checkWants(t, rules, []cssWant{
+		checkWants(t, rules, consoleScope, []cssWant{
 			{[]string{".metric-ok"}, "color", "var(--text)"},
 			{[]string{".kv-val.metric-ok"}, "color", "var(--text)"},
 			{[]string{".updates-table td.pkg-new"}, "color", "var(--text)"},
@@ -925,7 +937,7 @@ func TestStyleCSS_ConsoleColourRule_AC3(t *testing.T) {
 		checkOnlyPiholeGreen(t, rules)
 	})
 	t.Run("AC3 the Pi-hole dot is a 6 px square, green when up to date and amber when an update exists", func(t *testing.T) {
-		checkWants(t, rules, []cssWant{
+		checkWants(t, rules, consoleScope, []cssWant{
 			{[]string{"#pihole-status::before"}, "width", "6px"},
 			{[]string{"#pihole-status::before"}, "height", "6px"},
 			{[]string{"#pihole-status::before"}, "content", "re:^(\"\"|''|\" \")$"},
@@ -934,7 +946,7 @@ func TestStyleCSS_ConsoleColourRule_AC3(t *testing.T) {
 		}, true)
 	})
 	t.Run("AC3 warn and crit text keep their ink colour", func(t *testing.T) {
-		for _, r := range consoleScoped(rules) {
+		for _, r := range scopedRules(rules, consoleScope) {
 			checkLevelInk(t, r)
 		}
 	})
@@ -949,7 +961,7 @@ func TestStyleCSS_ConsoleColourRule_AC3(t *testing.T) {
 // greenOutsideDot returns the Console declarations that use --ok or --ok-ink outside the Pi-hole dot.
 func greenOutsideDot(rules []cssRule) []string {
 	var out []string
-	for _, r := range consoleScoped(rules) {
+	for _, r := range scopedRules(rules, consoleScope) {
 		dot := true
 		for _, s := range r.selectors {
 			dot = dot && strings.Contains(s, "#pihole-status")
@@ -966,7 +978,7 @@ func greenOutsideDot(rules []cssRule) []string {
 // checkOnlyPiholeGreen reports every Console use of the green tokens outside the Pi-hole dot.
 func checkOnlyPiholeGreen(t *testing.T, rules []cssRule) {
 	t.Helper()
-	if len(consoleScoped(rules)) == 0 {
+	if len(scopedRules(rules, consoleScope)) == 0 {
 		t.Fatal("style.css: no Console-scoped rule")
 	}
 	for _, f := range greenOutsideDot(rules) {
@@ -999,21 +1011,21 @@ func TestStyleCSS_ConsoleRulesScoped_AC12(t *testing.T) {
 	rules := parseCSSRules(readAsset(t, "style.css"))
 
 	t.Run("AC12 Console rules exist and every selector of one is scoped", func(t *testing.T) {
-		if len(consoleScoped(rules)) == 0 {
+		if len(scopedRules(rules, consoleScope)) == 0 {
 			t.Fatal("style.css: no Console-scoped rule")
 		}
-		for _, p := range unscopedMix(rules) {
+		for _, p := range unscopedMix(rules, consoleScope) {
 			t.Error(p)
 		}
 	})
 	t.Run("AC12 the mixed-selector check reports a rule", func(t *testing.T) {
 		fixture := parseCSSRules(consoleScope + " .a, .b { color: var(--text); }")
-		if got := unscopedMix(fixture); len(got) != 1 {
-			t.Errorf("unscopedMix(fixture) = %v, want one problem", got)
+		if got := unscopedMix(fixture, consoleScope); len(got) != 1 {
+			t.Errorf("unscopedMix(fixture, consoleScope) = %v, want one problem", got)
 		}
 	})
 	t.Run("AC12 no !important and no change of the gauge value box or canvas height", func(t *testing.T) {
-		for _, p := range consoleBoxProblems(rules) {
+		for _, p := range scopedBoxProblems(rules, consoleScope, true) {
 			t.Error(p)
 		}
 	})
@@ -1025,12 +1037,12 @@ func TestStyleCSS_ConsoleRulesScoped_AC12(t *testing.T) {
 	})
 }
 
-// unscopedMix reports each rule that lists a Console selector together with another one.
-func unscopedMix(rules []cssRule) []string {
+// unscopedMix reports each rule that lists a selector under scope together with another one.
+func unscopedMix(rules []cssRule, scope string) []string {
 	var out []string
-	for _, r := range consoleScoped(rules) {
+	for _, r := range scopedRules(rules, scope) {
 		for _, s := range r.selectors {
-			if !strings.HasPrefix(s, consoleScope) {
+			if !strings.HasPrefix(s, scope) {
 				out = append(out, fmt.Sprintf("style.css: the rule for %q lists the unscoped selector %q", strings.Join(r.selectors, ", "), s))
 			}
 		}
@@ -1038,11 +1050,11 @@ func unscopedMix(rules []cssRule) []string {
 	return out
 }
 
-// consoleBoxProblems reports !important and changes of the gauge value box in Console rules.
-func consoleBoxProblems(rules []cssRule) []string {
+// scopedBoxProblems reports !important in the rules under scope and, when boxLocked, changes of the gauge value box.
+func scopedBoxProblems(rules []cssRule, scope string, boxLocked bool) []string {
 	var out []string
 	boxProps := map[string]bool{"font-size": true, "bottom": true, "line-height": true, "height": true}
-	for _, r := range consoleScoped(rules) {
+	for _, r := range scopedRules(rules, scope) {
 		gauge := false
 		for _, s := range r.selectors {
 			gauge = gauge || strings.Contains(s, ".gauge-value") || strings.Contains(s, ".gauge canvas") || strings.Contains(s, ".gauge-dial")
@@ -1051,7 +1063,7 @@ func consoleBoxProblems(rules []cssRule) []string {
 			if strings.Contains(d.value, "!important") {
 				out = append(out, fmt.Sprintf("style.css: %s { %s: %s } uses !important", strings.Join(r.selectors, ", "), d.prop, d.value))
 			}
-			if gauge && boxProps[d.prop] {
+			if boxLocked && gauge && boxProps[d.prop] {
 				out = append(out, fmt.Sprintf("style.css: %s { %s: %s } changes the gauge box the chord check does not see", strings.Join(r.selectors, ", "), d.prop, d.value))
 			}
 		}
@@ -1074,9 +1086,9 @@ func checkClearUnitRule(t *testing.T, rules []cssRule) {
 	}
 }
 
-// unitRuleProblems reports the declarations of an unscoped rule for a unit selector other than the gap.
+// unitRuleProblems reports the declarations of an unscoped rule (not under any theme scope) for a unit selector other than the gap.
 func unitRuleProblems(selector string, decls []cssDecl) []string {
-	if !strings.Contains(selector, ".metric-unit") || strings.HasPrefix(selector, consoleScope) {
+	if !strings.Contains(selector, ".metric-unit") || strings.HasPrefix(selector, `:root[data-style=`) {
 		return nil
 	}
 	var out []string
@@ -1125,5 +1137,563 @@ func checkWantsUnscoped(t *testing.T, rules []cssRule) {
 		if got := declsFor(rules, w.selector)[w.prop]; normCSS(got) != normCSS(w.value) {
 			t.Errorf("style.css: %s { %s } = %q, want Clear's %q", w.selector, w.prop, got, w.value)
 		}
+	}
+}
+
+// berryTokens returns Berry's palette blocks of feature 220 for the light or
+// the dark mode: issue 220 section 1 and the tokens the plan fixes. The two
+// departures from section 1 are the light --ok-ink `#166534` (decision 0045:
+// `#15803d` gives the Pi-hole pill 3.79:1) and the dark --shadow
+// `0 0 0 transparent` instead of `none` (spec Q2: `none` inside the hover
+// box-shadow list of the header buttons would invalidate the declaration). Every
+// per-card accent equals the mode's --accent, --ok-fill equals --ok and
+// --dialog-shadow the mode's --shadow.
+func berryTokens(dark bool) map[string]string {
+	pick := func(light, dk string) string {
+		if dark {
+			return dk
+		}
+		return light
+	}
+	accent, ok, shadow := pick("#c2255c", "#f06595"), pick("#16a34a", "#22c55e"),
+		pick("0 1px 2px rgba(40, 20, 50, 0.05), 0 10px 28px rgba(40, 20, 50, 0.07)", "0 0 0 transparent")
+	tokens := map[string]string{
+		"--bg":          pick("#f4f1f4", "#131116"),
+		"--card-bg":     pick("#ffffff", "#1d1a21"),
+		"--card-border": pick("transparent", "#2c2832"),
+		"--text":        pick("#1d1921", "#f0ebf3"),
+		"--muted":       pick("#665f6d", "#a8a0b0"),
+		"--border":      pick("#eee9ef", "#2e2a33"),
+		"--track":       pick("#ece6ed", "#342f3a"),
+		"--accent":      accent,
+		"--on-accent":   pick("#ffffff", "#2a0a17"),
+		"--ok":          ok,
+		"--ok-ink":      pick("#166534", "#4ade80"),
+		"--warn":        pick("#d97706", "#f59e0b"),
+		"--warn-ink":    pick("#92400e", "#fbbf24"),
+		"--crit":        pick("#dc2626", "#ef4444"),
+		"--crit-ink":    pick("#b91c1c", "#f87171"),
+		"--shadow":      shadow,
+
+		"--chip-tint":        pick("11%", "15%"),
+		"--pill-tint":        pick("16%", "18%"),
+		"--btn-tint":         pick("8%", "14%"),
+		"--btn-border-tint":  pick("30%", "35%"),
+		"--spark-fill-alpha": pick("0.26", "0.30"),
+
+		"--dialog-shadow":  shadow,
+		"--backdrop":       "rgba(0, 0, 0, 0.5)",
+		"--radius-card":    "22px",
+		"--radius-control": "18px",
+		"--radius-button":  "999px",
+		"--radius-chip":    "50%",
+		"--card-padding":   "10px 22px 22px",
+		"--gap":            "20px",
+
+		"--ok-fill":          ok,
+		"--spark-line-width": "2.5",
+		"--spark-shape":      "line",
+		"--spark-fill":       "fade",
+		"--spark-dot":        "ring",
+		"--spark-grid":       "none",
+		"--spark-dot-size":   "10",
+		"--gauge-width":      "9",
+		"--gauge-cap":        "round",
+		"--gauge-shape":      "ring",
+	}
+	for _, card := range []string{"system", "updates", "uptime", "cpu", "load", "temperature", "memory", "disks", "network", "openhab"} {
+		tokens["--accent-"+card] = accent
+	}
+	return tokens
+}
+
+// TestStyleCSS_BerryPalette_AC2 guards Berry's three palette blocks: one rule
+// each, the values of berryTokens with exactly that key set, the same key set
+// as Clear's light block, every per-card accent equal to --accent, --ok-fill
+// equal to --ok and identical explicit and OS dark blocks.
+func TestStyleCSS_BerryPalette_AC2(t *testing.T) {
+	rules := parseCSSRules(readAsset(t, "style.css"))
+	clearTokens, _ := blockTokens(rules, selLight)
+	lightSel, darkSel, mediaSel := themeSelectors("berry", false)
+	light, nl := blockTokens(rules, lightSel)
+	dark, nd := blockTokens(rules, darkSel)
+	media, nm := blockTokens(rules, mediaSel)
+
+	t.Run("AC2 each block is one rule", func(t *testing.T) {
+		for sel, n := range map[string]int{lightSel: nl, darkSel: nd, mediaSel: nm} {
+			if n != 1 {
+				t.Errorf("style.css: %d rules for %s, want exactly 1", n, sel)
+			}
+		}
+	})
+	for _, b := range []struct {
+		name string
+		got  map[string]string
+		dark bool
+	}{{lightSel, light, false}, {darkSel, dark, true}, {mediaSel, media, true}} {
+		t.Run("AC2 "+b.name+" holds the palette, the key set of Clear's light block and the derived tokens", func(t *testing.T) {
+			checkBerryBlock(t, b.name, b.got, berryTokens(b.dark), clearTokens)
+		})
+	}
+	t.Run("AC2 both dark blocks are identical", func(t *testing.T) {
+		for _, d := range mapDiffs(dark, media) {
+			t.Errorf("Berry dark blocks differ: %s", d)
+		}
+	})
+	t.Run("AC2 the two departures from the issue are kept: light ok ink and dark shadow", func(t *testing.T) {
+		checkBerryDepartures(t, map[string]map[string]string{lightSel: light, darkSel: dark, mediaSel: media})
+	})
+	t.Run("AC2 the derived-token check reports a card with its own colour and an ok fill that differs", func(t *testing.T) {
+		fixture := berryTokens(false)
+		fixture["--accent-cpu"] = "#7c3aed"
+		fixture["--ok-fill"] = "#000000"
+		if got := berryDerivedProblems("fixture", fixture); len(got) != 2 {
+			t.Errorf("berryDerivedProblems(fixture) = %v, want 2 problems", got)
+		}
+	})
+}
+
+// checkBerryDepartures checks the light --ok-ink of decision 0045 and the dark --shadow of spec Q2 in Berry's blocks, keyed by selector.
+func checkBerryDepartures(t *testing.T, blocks map[string]map[string]string) {
+	t.Helper()
+	for sel, block := range blocks {
+		want, token := "0 0 0 transparent", "--shadow"
+		if !strings.Contains(sel, "[data-theme") && !strings.Contains(sel, ":not(") {
+			want, token = "#166534", "--ok-ink"
+		}
+		if got := block[token]; normCSS(got) != normCSS(want) {
+			t.Errorf("%s %s = %q, want %q (decision 0045, spec Q2)", sel, token, got, want)
+		}
+	}
+}
+
+// checkBerryBlock checks one Berry block against its expected tokens, Clear's key set and the derived tokens.
+func checkBerryBlock(t *testing.T, name string, got, want, clearTokens map[string]string) {
+	t.Helper()
+	for _, d := range blockProblems(name, got, want) {
+		t.Error(d)
+	}
+	for _, d := range keySetDiff(got, clearTokens) {
+		t.Errorf("%s compared with Clear's light block: %s", name, d)
+	}
+	for _, p := range berryDerivedProblems(name, got) {
+		t.Error(p)
+	}
+}
+
+// berryDerivedProblems reports each --accent-<card> that is not the block's
+// --accent and an --ok-fill that is not the block's --ok.
+func berryDerivedProblems(name string, block map[string]string) []string {
+	var out []string
+	for _, k := range sortedKeys(block) {
+		if strings.HasPrefix(k, "--accent-") && block[k] != block["--accent"] {
+			out = append(out, fmt.Sprintf("%s: %s = %q, want the block's --accent %q", name, k, block[k], block["--accent"]))
+		}
+	}
+	if block["--ok-fill"] != block["--ok"] {
+		out = append(out, fmt.Sprintf("%s: --ok-fill = %q, want the block's --ok %q", name, block["--ok-fill"], block["--ok"]))
+	}
+	return out
+}
+
+// sharedTokenProblems reports the four tokens of feature 220 in one palette
+// block of Clear or Console that deviate from the values keeping their look.
+func sharedTokenProblems(name string, block map[string]string) []string {
+	var out []string
+	if block["--card-border"] == "" || block["--card-border"] != block["--border"] {
+		out = append(out, fmt.Sprintf("%s: --card-border = %q, want the block's --border %q", name, block["--card-border"], block["--border"]))
+	}
+	for prop, want := range map[string]string{"--pill-tint": "20%", "--gauge-shape": "half", "--spark-dot-size": "8"} {
+		if normCSS(block[prop]) != normCSS(want) {
+			out = append(out, fmt.Sprintf("%s: %s = %q, want %q", name, prop, block[prop], want))
+		}
+	}
+	return out
+}
+
+// TestStyleCSS_SharedNewTokens_AC2 guards the four tokens every palette block
+// gains: Clear's and Console's six blocks keep their look through them
+// (--card-border their --border, --pill-tint 20 %, --gauge-shape half,
+// --spark-dot-size 8), and DRAWING_FALLBACKS holds the last two with Clear's
+// value.
+func TestStyleCSS_SharedNewTokens_AC2(t *testing.T) {
+	rules := parseCSSRules(readAsset(t, "style.css"))
+
+	for _, id := range []string{"clear", "console"} {
+		light, dark, media := themeSelectors(id, id == "clear")
+		for _, sel := range []string{light, dark, media} {
+			t.Run("AC2 "+id+" block "+sel+" holds the four tokens that keep its look", func(t *testing.T) {
+				block, _ := blockTokens(rules, sel)
+				for _, p := range sharedTokenProblems(sel, block) {
+					t.Error(p)
+				}
+			})
+		}
+	}
+
+	t.Run("AC2 DRAWING_FALLBACKS holds the ring word and the dot size with Clear's values", func(t *testing.T) {
+		fallbacks := parseDrawingFallbacks(readAsset(t, "theme-init.js"))
+		for prop, want := range map[string]string{"--gauge-shape": "half", "--spark-dot-size": "8"} {
+			if fallbacks[prop] != want {
+				t.Errorf("DRAWING_FALLBACKS[%s] = %q, want %q", prop, fallbacks[prop], want)
+			}
+		}
+	})
+
+	t.Run("AC2 the check reports a missing token, a card border that is not the border and a wrong word", func(t *testing.T) {
+		fixture := map[string]string{"--border": "#111", "--card-border": "#222", "--pill-tint": "20%", "--gauge-shape": "ring"}
+		if got := sharedTokenProblems("fixture", fixture); len(got) != 3 {
+			t.Errorf("sharedTokenProblems(fixture) = %v, want 3 problems (card border, gauge shape, dot size)", got)
+		}
+	})
+}
+
+// tokenRGB parses the hex colour of a token.
+func tokenRGB(tokens map[string]string, name string) ([3]float64, error) {
+	rgb, err := hexRGB(tokens[name])
+	if err != nil {
+		return rgb, fmt.Errorf("%s: %w", name, err)
+	}
+	return rgb, nil
+}
+
+// ratioProblem returns a message when fg on bg is below floor.
+func ratioProblem(mode, fgName string, fg [3]float64, bgName string, bg [3]float64, floor float64) []string {
+	if r := contrastRatio(fg, bg); r < floor {
+		return []string{fmt.Sprintf("%s: %s on %s = %.2f:1, want at least %.1f:1", mode, fgName, bgName, r, floor)}
+	}
+	return nil
+}
+
+// berryContrastFailures checks the pairs of feature 220 in one Berry mode: the
+// shared pairs of themeContrastFailures, --accent on --card-bg and --bg and
+// --on-accent on --accent at 4.5:1, each status ink on its own pill tint
+// (--pill-tint of the base colour) over --card-bg and over --bg and on its
+// banner tint (14 %) over --bg at 4.5:1.
+func berryContrastFailures(mode string, tokens map[string]string) []string {
+	out := themeContrastFailures(mode, tokens)
+	card, errCard := tokenRGB(tokens, "--card-bg")
+	page, errPage := tokenRGB(tokens, "--bg")
+	accent, errAccent := tokenRGB(tokens, "--accent")
+	onAccent, errOn := tokenRGB(tokens, "--on-accent")
+	tint, errTint := strconv.ParseFloat(strings.TrimSuffix(strings.TrimSpace(tokens["--pill-tint"]), "%"), 64)
+	for _, err := range []error{errCard, errPage, errAccent, errOn} {
+		if err != nil {
+			return append(out, mode+": "+err.Error())
+		}
+	}
+	if errTint != nil {
+		return append(out, fmt.Sprintf("%s: --pill-tint = %q is not a percentage", mode, tokens["--pill-tint"]))
+	}
+	out = append(out, ratioProblem(mode, "--accent", accent, "--card-bg", card, 4.5)...)
+	out = append(out, ratioProblem(mode, "--accent", accent, "--bg", page, 4.5)...)
+	out = append(out, ratioProblem(mode, "--on-accent", onAccent, "--accent", accent, 4.5)...)
+	for _, level := range []string{"ok", "warn", "crit"} {
+		out = append(out, levelTintFailures(mode, tokens, level, card, page, tint)...)
+	}
+	return out
+}
+
+// levelTintFailures checks one status ink on its pill tint over --card-bg and --bg and on its banner tint over --bg.
+func levelTintFailures(mode string, tokens map[string]string, level string, card, page [3]float64, tint float64) []string {
+	base, errBase := tokenRGB(tokens, "--"+level)
+	ink, errInk := tokenRGB(tokens, "--"+level+"-ink")
+	if errBase != nil || errInk != nil {
+		return []string{fmt.Sprintf("%s: --%s or --%s-ink is not a hex colour (%q, %q)", mode, level, level, tokens["--"+level], tokens["--"+level+"-ink"])}
+	}
+	name := "--" + level + "-ink"
+	var out []string
+	out = append(out, ratioProblem(mode, name, ink, fmt.Sprintf("--%s at %.0f%% over --card-bg", level, tint), mixRGB(base, card, tint/100), 4.5)...)
+	out = append(out, ratioProblem(mode, name, ink, fmt.Sprintf("--%s at %.0f%% over --bg", level, tint), mixRGB(base, page, tint/100), 4.5)...)
+	out = append(out, ratioProblem(mode, name, ink, fmt.Sprintf("--%s banner tint 14%% over --bg", level), mixRGB(base, page, 0.14), 4.5)...)
+	return out
+}
+
+// TestStyleCSS_BerryContrast_AC11 guards the contrast of Berry's tokens in
+// both modes, computed from the stylesheet's three blocks: text at 4.5:1 (the
+// accent on both surfaces, the on-accent label, every ink on its pill tint and
+// banner tint), fills and arcs at 3:1.
+func TestStyleCSS_BerryContrast_AC11(t *testing.T) {
+	t.Run("AC11 the issue's palette with the light ok ink #166534 passes in both modes", func(t *testing.T) {
+		for _, dark := range []bool{false, true} {
+			if got := berryContrastFailures(fmt.Sprintf("dark=%v", dark), berryTokens(dark)); len(got) != 0 {
+				t.Errorf("berryContrastFailures(berryTokens(%v)) = %v, want none", dark, got)
+			}
+		}
+	})
+	t.Run("AC11 the issue's light ok ink #15803d fails on the Pi-hole pill tint over --bg", func(t *testing.T) {
+		fixture := berryTokens(false)
+		fixture["--ok-ink"] = "#15803d"
+		got := strings.Join(berryContrastFailures("fixture", fixture), "\n")
+		if !strings.Contains(got, "--ok-ink on --ok at 16% over --bg = 3.79:1") {
+			t.Errorf("berryContrastFailures(#15803d) = %q, want the 3.79:1 pill pair over --bg reported", got)
+		}
+	})
+	t.Run("AC11 a pair below the floor is reported for the accent, the label and the banner", func(t *testing.T) {
+		fixture := berryTokens(false)
+		fixture["--accent"] = "#f06595"
+		fixture["--warn-ink"] = "#d97706"
+		got := strings.Join(berryContrastFailures("fixture", fixture), "\n")
+		for _, want := range []string{"--accent on --card-bg", "--accent on --bg", "--on-accent on --accent", "banner tint 14% over --bg"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("berryContrastFailures(fixture) = %q, want a report of %q", got, want)
+			}
+		}
+	})
+
+	rules := parseCSSRules(readAsset(t, "style.css"))
+	lightSel, darkSel, mediaSel := themeSelectors("berry", false)
+	for _, m := range []struct{ name, selector string }{{"light", lightSel}, {"dark", darkSel}, {"OS dark", mediaSel}} {
+		t.Run("AC11 Berry "+m.name+" mode meets 4.5:1 for text and pills and 3:1 for fills", func(t *testing.T) {
+			checkBerryModeContrast(t, rules, m.name, m.selector)
+		})
+	}
+}
+
+// checkBerryModeContrast reports every contrast failure of the Berry block with selector.
+func checkBerryModeContrast(t *testing.T, rules []cssRule, name, selector string) {
+	t.Helper()
+	block, n := blockTokens(rules, selector)
+	if n != 1 {
+		t.Fatalf("style.css: %d rules for %s, want exactly 1", n, selector)
+	}
+	for _, f := range berryContrastFailures("Berry "+name, block) {
+		t.Error(f)
+	}
+}
+
+// statusSelectorRE matches the selectors AC4 reserves for the status colours.
+var statusSelectorRE = regexp.MustCompile(`\.metric-|\.bar-fill|\.bar-pct`)
+
+// accentRE matches a use of --accent or a per-card accent token.
+var accentRE = regexp.MustCompile(`var\(\s*--accent`)
+
+// accentOnStatusProblems reports each rule under scope that gives a value, bar
+// fill, bar percentage or gauge arc selector a colour or background taken from
+// the accent.
+func accentOnStatusProblems(rules []cssRule, scope string) []string {
+	var out []string
+	colourProps := map[string]bool{"color": true, "background": true, "background-color": true, "border-color": true, "fill": true, "stroke": true}
+	for _, r := range scopedRules(rules, scope) {
+		for _, s := range r.selectors {
+			if !statusSelectorRE.MatchString(s) {
+				continue
+			}
+			for _, d := range r.decls {
+				if colourProps[d.prop] && accentRE.MatchString(d.value) {
+					out = append(out, fmt.Sprintf("style.css: %s { %s: %s }: the accent is never the colour of a value, a fill or an arc", s, d.prop, d.value))
+				}
+			}
+		}
+	}
+	return out
+}
+
+// TestStyleCSS_BerryStatusColours_AC4 guards that Berry colours levels as Clear
+// does: its --ok-fill (the ok arc and bar fill) is its --ok in every block, and
+// no Berry rule colours a value, a bar fill or a percentage with the accent.
+// The arcs read --ok-fill, --warn and --crit (TestGaugeJS_OkFill_AC3).
+func TestStyleCSS_BerryStatusColours_AC4(t *testing.T) {
+	rules := parseCSSRules(readAsset(t, "style.css"))
+
+	t.Run("AC4 --ok-fill is --ok in each of Berry's blocks, and none of its status tokens is the accent", func(t *testing.T) {
+		light, dark, media := themeSelectors("berry", false)
+		for _, sel := range []string{light, dark, media} {
+			checkBerryStatusBlock(t, rules, sel)
+		}
+	})
+	t.Run("AC4 no Berry rule colours a value, a fill or a percentage with the accent", func(t *testing.T) {
+		for _, p := range accentOnStatusProblems(rules, berryScope) {
+			t.Error(p)
+		}
+	})
+	t.Run("AC4 the scan reports a Berry value, fill and percentage coloured by the accent", func(t *testing.T) {
+		fixture := parseCSSRules(berryScope + " .metric-value { color: var(--accent); }\n" +
+			berryScope + " .bar-fill { background: var(--accent-cpu); }\n" +
+			berryScope + " .bar-pct { color: var(--accent); }\n" +
+			berryScope + " .card-icon { color: var(--accent); }")
+		if got := accentOnStatusProblems(fixture, berryScope); len(got) != 3 {
+			t.Errorf("accentOnStatusProblems(fixture) = %v, want 3 problems (not the icon chip)", got)
+		}
+	})
+}
+
+// checkBerryStatusBlock checks that one Berry block keeps --ok-fill equal to --ok and the status colours apart from --accent.
+func checkBerryStatusBlock(t *testing.T, rules []cssRule, sel string) {
+	t.Helper()
+	block, n := blockTokens(rules, sel)
+	if n != 1 {
+		t.Errorf("style.css: %d rules for %s, want exactly 1", n, sel)
+	}
+	if block["--ok-fill"] == "" || block["--ok-fill"] != block["--ok"] {
+		t.Errorf("%s: --ok-fill = %q, want --ok %q", sel, block["--ok-fill"], block["--ok"])
+	}
+	for _, level := range []string{"--ok", "--warn", "--crit"} {
+		if block[level] == "" || block[level] == block["--accent"] {
+			t.Errorf("%s: %s = %q, want a status colour distinct from --accent %q", sel, level, block[level], block["--accent"])
+		}
+	}
+}
+
+// checkUnscopedTokenReads pins the unscoped rules that read the two
+// mode-dependent tokens of feature 220 (decision 0038, option 6): the border of
+// the cards, the header buttons and the dialogs, and the badge tints.
+func checkUnscopedTokenReads(t *testing.T, rules []cssRule) {
+	t.Helper()
+	for _, sel := range []string{".card", ".theme-toggle", ".layout-toggle", "dialog.modal[open]"} {
+		if got, want := declsFor(rules, sel)["border"], "1px solid var(--card-border)"; normCSS(got) != normCSS(want) {
+			t.Errorf("style.css: %s { border } = %q, want %q (a token every theme declares)", sel, got, want)
+		}
+	}
+	if got, want := declsFor(rules, ".card")["box-shadow"], "var(--shadow)"; got != want {
+		t.Errorf("style.css: .card { box-shadow } = %q, want %q", got, want)
+	}
+	for sel, level := range map[string]string{".stale-badge": "warn", ".alert-badge.metric-warn": "warn", ".alert-badge.metric-crit": "crit"} {
+		want := "color-mix(in srgb, var(--" + level + ") var(--pill-tint), transparent)"
+		if got := declsFor(rules, sel)["background"]; normCSS(got) != normCSS(want) {
+			t.Errorf("style.css: %s { background } = %q, want %q", sel, got, want)
+		}
+	}
+}
+
+// TestStyleCSS_BerryRulesScoped_AC12 guards that Berry changes only Berry:
+// every selector of a Berry rule is under its scope, no Berry rule uses
+// !important, Clear's own values stay (the pins of checkWantsUnscoped) and the
+// unscoped rules read the border and pill-tint tokens instead of a literal, so
+// Clear and Console look as before.
+func TestStyleCSS_BerryRulesScoped_AC12(t *testing.T) {
+	rules := parseCSSRules(readAsset(t, "style.css"))
+
+	t.Run("AC12 Berry rules exist and every selector of one is scoped", func(t *testing.T) {
+		if len(scopedRules(rules, berryScope)) == 0 {
+			t.Fatal("style.css: no Berry-scoped rule")
+		}
+		for _, p := range unscopedMix(rules, berryScope) {
+			t.Error(p)
+		}
+	})
+	t.Run("AC12 the mixed-selector check reports a Berry rule listing an unscoped selector", func(t *testing.T) {
+		fixture := parseCSSRules(berryScope + " .a, .b { color: var(--text); }")
+		if got := unscopedMix(fixture, berryScope); len(got) != 1 {
+			t.Errorf("unscopedMix(fixture, berryScope) = %v, want one problem", got)
+		}
+	})
+	t.Run("AC12 no Berry rule uses !important", func(t *testing.T) {
+		for _, p := range scopedBoxProblems(rules, berryScope, false) {
+			t.Error(p)
+		}
+		fixture := parseCSSRules(berryScope + " .a { color: red !important; }")
+		if got := scopedBoxProblems(fixture, berryScope, false); len(got) != 1 {
+			t.Errorf("scopedBoxProblems(fixture) = %v, want one problem", got)
+		}
+	})
+	t.Run("AC12 Clear keeps its look and the only unscoped unit rule is the gap", func(t *testing.T) {
+		checkWantsUnscoped(t, rules)
+		checkClearUnitRule(t, rules)
+	})
+	t.Run("AC12 the unscoped rules read the card border and pill tint tokens", func(t *testing.T) {
+		checkUnscopedTokenReads(t, rules)
+	})
+	t.Run("AC12 no Console rule lists a Berry selector", func(t *testing.T) {
+		for _, p := range consoleBerryMix(rules) {
+			t.Error(p)
+		}
+	})
+}
+
+// consoleBerryMix reports each Console rule that lists a Berry selector.
+func consoleBerryMix(rules []cssRule) []string {
+	var out []string
+	for _, r := range scopedRules(rules, consoleScope) {
+		for _, s := range r.selectors {
+			if strings.Contains(s, berryScope) {
+				out = append(out, fmt.Sprintf("style.css: the Console rule %q lists the Berry selector %q", strings.Join(r.selectors, ", "), s))
+			}
+		}
+	}
+	return out
+}
+
+// berryCards are the ten per-card accent tokens (--accent-<card>) of the palette blocks.
+var berryCards = []string{"system", "updates", "uptime", "cpu", "load", "temperature", "memory", "disks", "network", "openhab"}
+
+// berryNamedAccentRules returns the Berry rules (as selector text) that read a
+// per-card accent token (var(--accent-<card>)): Berry has one accent, so its
+// rules read --accent or --card-accent only.
+func berryNamedAccentRules(rules []cssRule) []string {
+	var out []string
+	for _, r := range scopedRules(rules, berryScope) {
+		for _, d := range r.decls {
+			if strings.Contains(d.value, "var(--accent-") {
+				out = append(out, strings.Join(r.selectors, ", ")+" { "+d.prop+" }")
+			}
+		}
+	}
+	return out
+}
+
+// TestStyleCSS_BerryAccent_AC3 guards Berry's single accent: every
+// --accent-<card> token of its three blocks equals the block's --accent, the 32 px
+// chip keeps var(--card-accent), the logo, the Updates button, the primary
+// dialog buttons and the footer link take var(--accent), and no Berry rule
+// names an --accent-<card> token.
+func TestStyleCSS_BerryAccent_AC3(t *testing.T) {
+	rules := parseCSSRules(readAsset(t, "style.css"))
+
+	t.Run("AC3 every card accent token of Berry's blocks equals --accent", func(t *testing.T) {
+		light, dark, media := themeSelectors("berry", false)
+		for _, sel := range []string{light, dark, media} {
+			checkAccentBlock(t, rules, sel)
+		}
+	})
+	t.Run("AC3 the chip keeps the card accent and the accent surfaces take --accent", func(t *testing.T) {
+		checkWants(t, rules, berryScope, []cssWant{
+			{[]string{".card-icon"}, "color", "var(--card-accent)"},
+			{[]string{".logo-tile"}, "background", "var(--accent)"},
+			{[]string{".updates-button"}, "background", "var(--accent)"},
+			{[]string{".apikey-submit"}, "background", "var(--accent)"},
+			{[]string{"footer a"}, "color", "var(--accent)"},
+		}, false)
+	})
+	t.Run("AC3 the active range button keeps its accent under Berry's secondary-button rule", func(t *testing.T) {
+		// A Berry rule for .range-button (specificity 0,3,0) beats Clear's
+		// .range-button.active (0,2,0), so Berry must restate the active pill.
+		checkWants(t, rules, berryScope, []cssWant{
+			{[]string{".range-button.active"}, "background", "var(--accent)"},
+			{[]string{".range-button.active"}, "color", "var(--on-accent)"},
+		}, true)
+	})
+	t.Run("AC3 no Berry rule names a per-card accent token", func(t *testing.T) {
+		checkNoNamedAccent(t, rules)
+	})
+	t.Run("AC3 the checker reports a per-card accent read", func(t *testing.T) {
+		fixture := parseCSSRules(berryScope + " .a { color: var(--accent-cpu); }\n" + berryScope + " .b { color: var(--accent); }")
+		if got := berryNamedAccentRules(fixture); len(got) != 1 {
+			t.Errorf("berryNamedAccentRules(fixture) = %v, want one problem", got)
+		}
+	})
+}
+
+func checkAccentBlock(t *testing.T, rules []cssRule, sel string) {
+	t.Helper()
+	block, found := blockTokens(rules, sel)
+	if found == 0 {
+		t.Errorf("style.css: no block %s", sel)
+		return
+	}
+	for _, card := range berryCards {
+		if got, want := block["--accent-"+card], block["--accent"]; want == "" || normCSS(got) != normCSS(want) {
+			t.Errorf("style.css: %s { --accent-%s } = %q, want --accent %q", sel, card, got, want)
+		}
+	}
+}
+
+func checkNoNamedAccent(t *testing.T, rules []cssRule) {
+	t.Helper()
+	if len(scopedRules(rules, berryScope)) == 0 {
+		t.Fatal("style.css: no Berry rule")
+	}
+	for _, p := range berryNamedAccentRules(rules) {
+		t.Errorf("style.css: %s reads an --accent-<card> token, want --accent or --card-accent", p)
 	}
 }
