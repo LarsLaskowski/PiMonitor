@@ -6,3 +6,4 @@ are quoted in full.
 | Date | Step | Member | Result |
 | ---- | ---- | ------ | ------ |
 | 2026-12-02 19:36 | 1 Intake | Orchestrator | Issue #221 (enhancement, open) is a feature: squad-spec. Branch claude/admiring-gauss-f5568w off main 92eb1e1; themes Clear, Console and Berry all exist in style.css, so this issue covers all three renderings. |
+| 2026-12-02 19:38 | 2a Spec | Lead | RESULT: DONE. spec.md written (AC1-AC10, covers Clear, Console and Berry); one core hides the meter, no cap for large core counts; also fixes stale per-core line after a poll without values. (opus/medium · 57,726 tokens · 15 tool uses · 101 s · 28 in · 9,798 out · 533,724 cache read · 56,661 cache write · 293,061 weighted) |
