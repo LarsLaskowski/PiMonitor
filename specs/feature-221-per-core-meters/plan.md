@@ -143,6 +143,11 @@ nothing to build; the tests fail on today's assets because the functions, classe
 
 Existing test code that calls a changed signature: none (no test reads `levelClass` or `cpu-per-core`).
 
+Existing test adapted (decided in step 6, owner Tester): `TestStyleCSS_MainUsesFlatMultiColumnLayout`
+(`layout_test.go:495`) forbade `grid-template-columns` anywhere in `style.css`, which the per-core lists need. It is
+narrowed to what it guards — `main`'s layout: no rule whose selector is `main` (or ends in ` main`, a theme override),
+in the base sheet or any `@media` block, sets `grid-template-columns` or `display: grid`; its other checks stay.
+
 Files no unit test can cover: `app.js`, `style.css`, `index.html` behavior beyond the static scans — already outside
 both coverage measures (fact 11); no new exclusion or record.
 
