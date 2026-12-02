@@ -13,3 +13,4 @@ are quoted in full.
 | 2026-12-02 19:47 | 3 Plan security | Security | VERDICT: APPROVED. No findings; CSP behaviour of setProperty vs style attribute verified in Chrome. (opus/medium · 34,755 tokens · 5 tool uses · 46 s · 10 in · 5,072 out · 100,767 cache read · 31,942 cache write · 140,672 weighted) |
 | 2026-12-02 19:48 | 2b Plan challenge | Devil's Advocate | VERDICT: OBJECTIONS 0 major, 4 minor. Minor: decision 0046 wording on Berry without :has(); AC7 run values need >100 and <0; strip Content-Encoding/Length in fulfillRequest; also test Berry with short/empty cpu_model. (opus/medium · 65,265 tokens · 19 tool uses · 125 s · 36 in · 12,427 out · 763,236 cache read · 63,129 cache write · 358,488 weighted) |
 | 2026-12-02 19:48 | 2b Challenge notes | Orchestrator | minor objections appended verbatim to plan.md |
+| 2026-12-02 19:48 | 4 Skeleton skipped (G1) | Orchestrator | skipped — plan.md Signatures names only private JavaScript functions, no Go API |
