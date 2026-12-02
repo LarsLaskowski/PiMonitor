@@ -188,3 +188,36 @@ No guarantee of `.squad/project.md` is touched: no API, config or server change;
 
 - Moving the existing bars to `--meter-fill` (0046, *Consequences*).
 - Splitting `docs/areas/dashboard.md` (see *Areas*).
+
+## Challenge notes
+
+Devil's Advocate, plan challenge, feature 221 (per-core meters). Work folder: /home/user/PiMonitor/specs/feature-221-per-core-meters/
+
+The plan holds up on substance. I checked these claims in the code and found them correct:
+- The stale line comes from the guarded `setText` at `internal/web/assets/app.js:322-324`.
+- `levelClass` (`app.js:184-188`) can become `'metric-' + levelName(...)` safely. Its callers at 321, 338, 1114, 1120 and 1131 only compare the result to `'metric-ok'`, and no test reads `levelClass` or `cpu-per-core`.
+- No test or CSS rule depends on the CPU card's child structure. `.metric-value` and `.metric-sub` are styled by class only (`style.css:805, 818, 1670, 1688, 1888, 1905`). The test references are ids only (`look_test.go:810, 818`; `layout_test.go:52, 375`).
+- `transition: width 0.4s ease` matches the existing bars (`style.css:931`).
+- `AREA_MAX_WORDS` is 5000 (`squad_settings.py:38`), and `dashboard.md` has 4765 words today.
+- `app.js` is outside the coverage gate (`COVERAGE_PATHSPECS = ["*.go"]`).
+- Writing a custom property through the CSSOM is not governed by `style-src`.
+
+All four objections are minor and need no change to the plan.
+
+1. minor — Decision record 0046 contradicts the plan about Berry without `:has()` support. Why it matters: the record would state a fallback the code does not have.
+   - `docs/decisions/0046-meter-fill-as-custom-property.md`, *Consequences*: "The rule without `:has()` is the one that always fits (Console one column, Berry's block below the value)".
+   - The plan (*Approach*, Berry) keeps the list beside the value by default (`margin-top 0`, flex wrap). It moves the list below only through `.core-meters:has(> .core-meter:nth-child(5))`, so without `:has()` the block stays beside the value and wraps only when it does not fit.
+   - Instruction (Dev): reword the record's sentence to that behavior, or make the default rule "below" and the `:has()` rule "beside". Keep the record and `docs/areas/dashboard.md` *Look* in agreement.
+
+2. minor — The AC7 run's values do not exercise the clamp (E4). Why it matters: the run would not show the clamp working.
+   - The plan says the values "cycle 0, 100, 85, 95, 12.4, 79.6 so every level, both clamps and E5 appear". All of them lie inside 0 … 100, so no value is clamped.
+   - Instruction (Dev, Reviewer): add one value above 100 (e.g. 104.2) and one below 0 (e.g. -2) to the cycle. Check that each bar shows the clamped extent, the text shows the rounded value as received, and the label and value are not clipped.
+
+3. minor — The AC7 run would break the metrics response. Why it matters: as written it would make the page fail its poll in a way unrelated to the feature.
+   - `internal/httpapi/middleware.go:136-160` gzips responses for clients that accept gzip, and headless Chrome does. `Fetch.getResponseBody` returns the decoded body.
+   - Instruction (Dev): when calling `Fetch.fulfillRequest` with the rewritten JSON, drop `Content-Encoding` and `Content-Length` from the copied response headers.
+
+4. minor — The AC7 run would only test the long CPU-model sub line from this session. Why it matters: on a real Pi the sub line is often much shorter, which changes where Berry places the meters.
+   - Berry's beside/below placement depends on the width of `.cpu-main`, whose `flex: 1 0 auto` basis is the max-content of `#cpu-info`.
+   - That line holds `system.cpu_model` (`app.js:327-329`). In this session it is "Intel(R) Xeon(R) Processor @ 2.10GHz". On a Pi it is "ARMv8 Processor rev 1 (v8l)" or empty, because some Pi kernels omit `model name` (`collector/sysinfo.go:89-104`; `sysinfo_test.go:81, 90`).
+   - Instruction (Dev): in the interception, also run each Berry case once with `system.cpu_model` set to "" and once with "ARMv8 Processor rev 1 (v8l)". This tests the four-core beside layout with the short sub line real Pis show.
