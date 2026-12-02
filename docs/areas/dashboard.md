@@ -156,8 +156,7 @@ client of the [HTTP API](http-api.md) like any third-party integration and has n
 - The CPU Usage card shows, below the `<n> cores` line and above the sparkline, a list named "CPU usage per core" with
   one meter per value of `cpu.per_core_percent`, in order: the label `C<index>`, the value rounded to a whole number
   with its percent sign, and a bar filled to the value clamped to 0 … 100 %. With fewer than two values the list is
-  empty and takes no space, on every poll. The meters are kept between polls and rebuilt only when the number of
-  values changes. The bars are hidden from assistive technology; label and value are read in every theme.
+  empty and takes no space, on every poll. The meters are kept between polls and rebuilt only when the count changes. The bars are hidden from assistive technology; label and value are read in every theme.
 
 ### Value coloring
 
@@ -296,8 +295,8 @@ client of the [HTTP API](http-api.md) like any third-party integration and has n
   across the card, and in a clickable card the whole strip is the button.
 - The per-core meters take their layout from the stylesheet alone, from one fill value (`--meter-fill`,
   [0046](../decisions/0046-meter-fill-as-custom-property.md)). Clear: an auto-fill grid of label/value rows over a
-  4 px rounded bar. Console: one row per core (label, segmented 8 px bar, value), two columns above eight cores.
-  Berry: vertical bars beside the CPU value (value above, label below, percent sign hidden visually only); above four
+  4 px rounded bar. Console: one row per core (label, segmented bar, value), two columns above eight.
+  Berry: vertical bars beside the CPU value (value above, label below, percent sign visually hidden); above four
   cores, or when the card is too narrow, the block moves below the value.
 - A card's own color appears only on its icon chip (28 px in Clear; Console draws a 14 px icon in `--muted` without a chip and sets every card color to `--text`) and on the hover/focus highlight of a clickable card; cards
   have no colored top border. Clickable cards end their heading with a chevron.
@@ -354,6 +353,7 @@ client of the [HTTP API](http-api.md) like any third-party integration and has n
 - [0044](../decisions/0044-berry-one-accent-status-colours-for-values.md): Berry has one accent, status colours stay for values
 - [0045](../decisions/0045-berry-light-ok-ink-darker-for-pill-contrast.md): Berry's light `--ok-ink` is darker for pill contrast
 - [0046](../decisions/0046-meter-fill-as-custom-property.md): a per-core meter's fill is one custom property
+- [0047](../decisions/0047-per-core-list-keeps-explicit-list-role.md): the per-core list keeps its explicit list role
 
 ## Not here
 
