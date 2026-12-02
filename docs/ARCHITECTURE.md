@@ -23,7 +23,9 @@ under [`areas/`](areas/README.md); this document links them instead of repeating
 - [HTTP API](areas/http-api.md) — routes and when they are registered, authentication, compression, caching, the
   concurrency limit, security headers, `/healthz`, Prometheus, server stats, TLS and timeouts.
 - [Dashboard](areas/dashboard.md) — asset serving and caching, polling, the history merge, API key handling,
-  rendering, coloring, alert badges, layout, mode, theme and look.
+  rendering, coloring, alert badges and layout.
+- [Dashboard look](areas/dashboard-look.md) — mode, the registered themes and their choice per browser, palette
+  tokens, and the look of values, bars, gauges, cards and icons.
 - [openHAB](areas/openhab.md) — detecting a local openHAB, its states and values, the poll cadence, the loopback-only
   requests and the handling of its API token.
 - [Configuration](areas/configuration.md) — sources and their precedence, every option with its default and valid
@@ -402,7 +404,7 @@ necessity; a test in `internal/web` guards that copy against drift via reflectio
 
 ## Web dashboard (`internal/web`)
 
-Behavior: [Dashboard](areas/dashboard.md).
+Behavior: [Dashboard](areas/dashboard.md) and [Dashboard look](areas/dashboard-look.md).
 
 `web.Handler()` embeds `internal/web/assets/*` (`index.html`, `app.js`, `chart.js`,
 `gauge.js`, `theme-init.js`, `style.css`) into the binary via `//go:embed` and serves them
