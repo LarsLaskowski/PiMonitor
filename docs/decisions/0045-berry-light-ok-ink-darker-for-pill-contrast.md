@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-30
-- **Area:** Dashboard
+- **Area:** Dashboard look
 - **Source:** Issue #220
 - **Supersedes:** —
 
@@ -25,7 +25,7 @@ lighter tint can fix it. Every other pair of the issue's palette passes.
 ## Decision
 
 Option 1, chosen by the Product Manager: Berry's light `--ok-ink` is `#166534`; its dark `--ok-ink` and every other
-token keep the issue's values. The palette is in [Dashboard](../areas/dashboard.md#theme).
+token keep the issue's values. The palette is in [Dashboard look](../areas/dashboard-look.md#theme).
 
 ## Consequences
 

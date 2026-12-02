@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-02
-- **Area:** Dashboard
+- **Area:** Dashboard look
 - **Source:** Issue #221
 - **Supersedes:** —
 
@@ -12,7 +12,7 @@ Issue #221 replaces the per-core text line of the CPU Usage card with one meter 
 from one DOM and with no theme branch in the page script. Clear and Console fill a horizontal bar, Berry a vertical
 bar from the bottom. The existing bars set their extent as `style.width` from the script; the Content-Security-Policy
 allows that (CSSOM) but no inline `style` attribute in markup. An inline `width` overrides any stylesheet rule that is
-not `!important`, and Berry's rules use no `!important` ([Dashboard](../areas/dashboard.md#theme)). Two Console and
+not `!important`, and Berry's rules use no `!important` ([Dashboard look](../areas/dashboard-look.md#theme)). Two Console and
 Berry layout rules also depend on the number of cores (two columns above eight cores; Berry's block moves below the
 value above four).
 
@@ -33,7 +33,7 @@ value above four).
 Option 1: the script writes the value clamped to 0 … 100 as the custom property `--meter-fill` on each meter's fill
 element, and the stylesheet of each theme maps it to the fill's width or height. Layout rules that depend on the core
 count select on the number of list items in the stylesheet (`:has()` with `:nth-child`), not on anything the
-script sets. The rules are in [Dashboard](../areas/dashboard.md#look).
+script sets. The rules are in [Dashboard look](../areas/dashboard-look.md#look).
 
 ## Consequences
 

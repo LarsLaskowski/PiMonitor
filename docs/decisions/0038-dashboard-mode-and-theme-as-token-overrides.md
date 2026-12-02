@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-28
-- **Area:** Dashboard
+- **Area:** Dashboard look
 - **Source:** Issue #217, issue #218, issue #219, issue #220
 - **Supersedes:** —
 
@@ -41,7 +41,7 @@ names, and each design has to be swappable without touching the markup or the sc
 
 Option 1. Light/dark is the *mode*; its storage key `pimonitor-theme` and attribute `data-theme` keep their names,
 since renaming them would reset every stored choice. The look is described in
-[Dashboard](../areas/dashboard.md#look); the per-card colours are tokens of the palette blocks like every other
+[Dashboard look](../areas/dashboard-look.md#look); the per-card colours are tokens of the palette blocks like every other
 colour. What a theme changes beyond a token value (a font family, a dashed border, a segmented bar, a hidden element)
 is a rule scoped to `:root[data-style="<id>"]` that uses only tokens (issue #219); a value that differs between a
 theme's modes is a token, which an unscoped rule may read when every other theme's blocks give it that rule's former

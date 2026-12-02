@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-30
-- **Area:** Dashboard
+- **Area:** Dashboard look
 - **Source:** Issue #220
 - **Supersedes:** —
 
@@ -29,7 +29,7 @@ The levels and thresholds are shared by every theme and must not change.
 
 Option 1. While Berry is active every chrome element that is coloured takes `--accent`, and values, bar fills and gauge
 arcs take the status colour of their level exactly as in Clear; the accent is never the colour of a value, a fill or
-an arc. The rules are in [Dashboard](../areas/dashboard.md#look).
+an arc. The rules are in [Dashboard look](../areas/dashboard-look.md#look).
 
 ## Consequences
 

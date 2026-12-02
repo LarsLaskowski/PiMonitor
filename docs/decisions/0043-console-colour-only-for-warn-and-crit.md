@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-29
-- **Area:** Dashboard
+- **Area:** Dashboard look
 - **Source:** Issue #219
 - **Supersedes:** —
 
