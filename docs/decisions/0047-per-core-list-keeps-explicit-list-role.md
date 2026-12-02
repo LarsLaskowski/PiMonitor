@@ -33,6 +33,6 @@ Sonar gate fails on every open issue.
 
 ## Consequences
 
-A redundant role added to `index.html` later is not reported; the *Sonar gate* note on `Web:S6822` in
-`.squad/stack.md` tells authors not to write one. Revisit once WebKit exposes lists styled `list-style: none` as
+A redundant role added to `index.html` later is not reported; the `Web:S6822` entry among the Sonar
+rules not reported locally (*Analyzer gate* in `.squad/stack.md`) tells authors not to write one. Revisit once WebKit exposes lists styled `list-style: none` as
 lists: then the attribute, the ignore entry and this record go.
