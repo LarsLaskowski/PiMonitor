@@ -62,9 +62,13 @@
 
   <section class="card accent-cpu card-clickable" data-metric="cpu" id="card-cpu">
     <h2><button type="button" class="card-header-btn" aria-label="Open CPU usage detail"><span class="card-icon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg></span> CPU Usage<span class="alert-badge hidden" id="badge-cpu"></span><svg class="icon chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></h2>
-    <div class="metric-value" id="cpu-overall">&ndash;</div>
-    <div class="metric-sub" id="cpu-info"></div>
-    <div class="metric-sub" id="cpu-per-core"></div>
+    <div class="cpu-head">
+      <div class="cpu-main">
+        <div class="metric-value" id="cpu-overall">&ndash;</div>
+        <div class="metric-sub" id="cpu-info"></div>
+      </div>
+      <ul class="core-meters hidden" id="cpu-per-core" role="list" aria-label="CPU usage per core"></ul>
+    </div>
     <canvas class="sparkline" id="cpu-sparkline"></canvas>
   </section>
 

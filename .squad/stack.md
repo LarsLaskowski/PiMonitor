@@ -59,6 +59,10 @@ Sonar rules not reported locally, with how to avoid them while writing code:
   condition. Write the expression directly in the condition, e.g. `if normCSS(v) != "inherit" {`.
 - `go:S978` (identifier shadows a predeclared identifier): do not name a parameter or variable `min`, `max`, `len`,
   `cap`, `new`, `copy`, `string`, `error` and the like; use a qualified name such as `minCount`.
+- `Web:S6822` (explicit ARIA role equal to the element's implicit one, e.g. `role="list"` on `ul`): leave the role out.
+  The one deliberate exception, `role="list"` on the per-core list in `internal/web/assets/index.html` (WebKit drops
+  the list semantics of a list styled `list-style: none`), is ignored for that file in `sonar-project.properties`
+  (decision 0047).
 
 Changed shell scripts (`*.sh`), GitHub workflows (`.github/workflows/*.yml`) and Dockerfiles are checked with
 `shellcheck`, `actionlint` and `hadolint`; the SessionStart hook installs the three as pinned, checksum-verified

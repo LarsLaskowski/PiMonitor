@@ -112,4 +112,6 @@ once in the [area document](../areas/README.md) of the record's area, and the re
 | [0043](0043-console-colour-only-for-warn-and-crit.md) | In Console, colour is reserved for `warn` and `crit` | Accepted | 2026-11-29 |
 | [0044](0044-berry-one-accent-status-colours-for-values.md) | Berry uses one accent colour; status colours stay reserved for values | Accepted | 2026-11-30 |
 | [0045](0045-berry-light-ok-ink-darker-for-pill-contrast.md) | Berry's light `ok` ink is one step darker than the issue's palette | Accepted | 2026-11-30 |
+| [0046](0046-meter-fill-as-custom-property.md) | A per-core meter's fill is one custom property that each theme maps to its geometry | Accepted | 2026-12-02 |
+| [0047](0047-per-core-list-keeps-explicit-list-role.md) | The per-core list keeps its explicit list role despite SonarQube's redundancy rule | Accepted | 2026-12-02 |
 <!-- project:end index -->

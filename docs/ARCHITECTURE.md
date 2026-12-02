@@ -238,8 +238,8 @@ synthetic `cleared` event if that mountpoint was still alerting, so a vanished f
 can't leave a permanently "stuck" alert in the report.
 
 The value-to-level cutoffs are the same inclusive `>=` comparison the dashboard's frontend (`app.js`'s
-`levelClass`) uses for card coloring, so the server-reported alert state always agrees with what the dashboard
-visually shows.
+`levelName`, behind `levelClass` and the per-core meters) uses for card coloring, so the server-reported alert
+state always agrees with what the dashboard visually shows.
 
 ## Alert delivery (`internal/alert/notify.go`)
 

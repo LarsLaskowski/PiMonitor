@@ -19,7 +19,7 @@ The Berry theme, light and dark:
 
 ## Features
 
-- **CPU usage** - overall and per-core percentage, with a trend sparkline
+- **CPU usage** - overall usage and per-core meters, with a trend sparkline
 - **CPU frequency & governor** (REST API) - per-core clock speed and
   active `cpufreq` scaling governor
 - **Load average** - 1/5/15 minute values shown as gauges, scaled to CPU
