@@ -473,6 +473,48 @@ func TestAppJS_LayoutModalWiredAndAccessible(t *testing.T) {
 	}
 }
 
+var (
+	cssRuleRe     = regexp.MustCompile(`([^{}]+)\{([^{}]*)\}`)
+	cssMainGridRe = regexp.MustCompile(`grid-template-columns\s*:|display\s*:\s*(inline-)?grid\b`)
+)
+
+// mainGridSelectors returns the selectors of every rule of css, in the base
+// sheet or inside an @media block, whose selector is "main" or ends in " main"
+// (a theme override) and whose declarations set grid-template-columns or
+// display: grid.
+func mainGridSelectors(css string) []string {
+	var found []string
+	for _, m := range cssRuleRe.FindAllStringSubmatch(css, -1) {
+		if !cssMainGridRe.MatchString(m[2]) {
+			continue
+		}
+		for _, sel := range strings.Split(m[1], ",") {
+			sel = strings.TrimSpace(sel)
+			if sel == "main" || strings.HasSuffix(sel, " main") {
+				found = append(found, sel)
+			}
+		}
+	}
+	return found
+}
+
+// TestMainGridSelectors_Detects checks the helper of the main-layout test: a
+// grid declaration on a main rule is found in the base sheet, in a media block
+// and on a theme override, and an unrelated grid rule is not.
+func TestMainGridSelectors_Detects(t *testing.T) {
+	css := "main {\n  column-count: 3;\n}\n" +
+		"@media (max-width: 720px) {\n  main {\n    grid-template-columns: 1fr 1fr;\n  }\n}\n" +
+		":root[data-style=\"x\"] main {\n  display: grid;\n}\n" +
+		".cards {\n  display: grid;\n}\n"
+	got := mainGridSelectors(css)
+	if len(got) != 2 || got[0] != "main" || got[1] != `:root[data-style="x"] main` {
+		t.Errorf("mainGridSelectors = %q, want [main, :root[data-style=\"x\"] main]", got)
+	}
+	if got := mainGridSelectors("main {\n  column-count: 3;\n}\n"); len(got) != 0 {
+		t.Errorf("mainGridSelectors on a column-count rule = %q, want none", got)
+	}
+}
+
 // TestStyleCSS_MainUsesFlatMultiColumnLayout guards the CSS side of the
 // flat-list refactor: cards are laid out as plain siblings distributed by
 // CSS multi-column (so app.js can reorder them by DOM order alone), with
@@ -492,8 +534,8 @@ func TestStyleCSS_MainUsesFlatMultiColumnLayout(t *testing.T) {
 	if !strings.Contains(css, "break-inside: avoid;") {
 		t.Error(`style.css: expected ".card" to set "break-inside: avoid;" so a card is never split across columns`)
 	}
-	if strings.Contains(css, "grid-template-columns") {
-		t.Error(`style.css: found "grid-template-columns"; main should use CSS multi-column (column-count) instead of an explicit column grid, now that cards are flat siblings`)
+	for _, sel := range mainGridSelectors(css) {
+		t.Errorf("style.css: rule %q sets a column grid; main must use CSS multi-column (column-count), not a column grid, now that cards are flat siblings", sel)
 	}
 	for _, width := range []string{"1100px", "720px"} {
 		if !strings.Contains(css, "@media (max-width: "+width+") {\n  main {\n    column-count:") {
