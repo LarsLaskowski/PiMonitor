@@ -39,5 +39,6 @@ script sets. The rules are in [Dashboard](../areas/dashboard.md#look).
 
 - A future theme draws the meters without touching the script; a new orientation is one fill rule.
 - The existing bars keep `style.width`; moving them to the same property is possible later but not part of #221.
-- The count-dependent layouts need a browser with `:has()` support. The rule without `:has()` is the one that always
-  fits (Console one column, Berry's block below the value), so a browser without it loses only the denser layout.
+- The count-dependent layouts need a browser with `:has()` support. Without it Console keeps one column and Berry
+  keeps the block beside the value, where it still wraps when it does not fit, so a browser without `:has()` loses
+  only the denser Console layout and Berry's move below the value.

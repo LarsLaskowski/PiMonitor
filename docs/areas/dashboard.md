@@ -153,6 +153,11 @@ client of the [HTTP API](http-api.md) like any third-party integration and has n
   button. An open package list is closed when the status leaves `ok`; keyboard focus then falls back to the page,
   because the button that opened the list is hidden.
 - An empty filesystem list shows "No data".
+- The CPU Usage card shows, below the `<n> cores` line and above the sparkline, a list named "CPU usage per core" with
+  one meter per value of `cpu.per_core_percent`, in order: the label `C<index>`, the value rounded to a whole number
+  with its percent sign, and a bar filled to the value clamped to 0 … 100 %. With fewer than two values the list is
+  empty and takes no space, on every poll. The meters are kept between polls and rebuilt only when the number of
+  values changes. The bars are hidden from assistive technology; label and value are read in every theme.
 
 ### Value coloring
 
@@ -161,6 +166,8 @@ client of the [HTTP API](http-api.md) like any third-party integration and has n
   `*_warn` threshold, otherwise `ok` — the same comparison the alert engine uses. The levels are the same in every theme; only the color of `ok` differs: green in Clear, `--text` in Console, where color marks only `warn` and `crit` (*Look*, [0043](../decisions/0043-console-colour-only-for-warn-and-crit.md)); Berry is colored as Clear.
 - The load-average gauges (1, 5 and 15 min) run from 0 to the CPU core count and are colored against the CPU
   thresholds scaled to the core count (`cores × cpu_warn_percent / 100`, `cores × cpu_crit_percent / 100`).
+- Each per-core meter is colored against the CPU thresholds by its unrounded value: the bar `--ok-fill`, `--warn` or
+  `--crit`, the value text in the primary color at `ok` and the `*-ink` color otherwise; no alert is affected.
 - Coloring follows the raw value of every poll and is independent of alert state: a value can be colored `crit`
   before its alert fires, because alerts are debounced ([Alerts](alerts.md)).
 
@@ -287,6 +294,11 @@ client of the [HTTP API](http-api.md) like any third-party integration and has n
 - Console's bars are 12 px high and square, drawn as a repeating gradient of 6 px segments with 2 px gaps on the
   track and on the fill, both from the track's left edge; its card heading is a 44 px strip with a bottom border
   across the card, and in a clickable card the whole strip is the button.
+- The per-core meters take their layout from the stylesheet alone, from one fill value (`--meter-fill`,
+  [0046](../decisions/0046-meter-fill-as-custom-property.md)). Clear: an auto-fill grid of label/value rows over a
+  4 px rounded bar. Console: one row per core (label, segmented 8 px bar, value), two columns above eight cores.
+  Berry: vertical bars beside the CPU value (value above, label below, percent sign hidden visually only); above four
+  cores the block moves below the value.
 - A card's own color appears only on its icon chip (28 px in Clear; Console draws a 14 px icon in `--muted` without a chip and sets every card color to `--text`) and on the hover/focus highlight of a clickable card; cards
   have no colored top border. Clickable cards end their heading with a chevron.
 - Icons are inline SVG drawn in `currentColor`, hidden from assistive technology; the page uses no emoji. The mode
@@ -341,6 +353,7 @@ client of the [HTTP API](http-api.md) like any third-party integration and has n
 - [0043](../decisions/0043-console-colour-only-for-warn-and-crit.md): in Console, colour only for `warn` and `crit`
 - [0044](../decisions/0044-berry-one-accent-status-colours-for-values.md): Berry has one accent, status colours stay for values
 - [0045](../decisions/0045-berry-light-ok-ink-darker-for-pill-contrast.md): Berry's light `--ok-ink` is darker for pill contrast
+- [0046](../decisions/0046-meter-fill-as-custom-property.md): a per-core meter's fill is one custom property
 
 ## Not here
 

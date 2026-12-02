@@ -181,10 +181,63 @@
     }
   }
 
+  // Level name of a value against its thresholds: "crit" and "warn" from the
+  // threshold up (>=), "ok" below. The one comparison for text and meters.
+  function levelName(value, warn, crit) {
+    if (value >= crit) return 'crit';
+    if (value >= warn) return 'warn';
+    return 'ok';
+  }
+
   function levelClass(value, warn, crit) {
-    if (value >= crit) return 'metric-crit';
-    if (value >= warn) return 'metric-warn';
-    return 'metric-ok';
+    return 'metric-' + levelName(value, warn, crit);
+  }
+
+  // One per-core meter: label, value (number and percent sign) and a bar
+  // that is hidden from assistive technology. Text only, no markup parsing.
+  function perCoreMeter(index) {
+    const meter = document.createElement('li');
+    meter.className = 'core-meter';
+    const label = document.createElement('span');
+    label.className = 'core-label';
+    label.textContent = 'C' + index;
+    const value = document.createElement('span');
+    value.className = 'core-value';
+    const number = document.createElement('span');
+    number.className = 'core-number';
+    const unit = document.createElement('span');
+    unit.className = 'core-unit';
+    unit.textContent = '%';
+    value.append(number, unit);
+    const bar = document.createElement('span');
+    bar.className = 'core-bar';
+    bar.setAttribute('aria-hidden', 'true');
+    const fill = document.createElement('span');
+    fill.className = 'core-fill';
+    bar.appendChild(fill);
+    meter.append(label, value, bar);
+    return meter;
+  }
+
+  // Shows one meter per core for two or more values, nothing otherwise. The
+  // meters are kept between polls and rebuilt only when the count changes.
+  function renderPerCore(values, warn, crit) {
+    const list = document.getElementById('cpu-per-core');
+    if (!values || values.length < 2) {
+      list.replaceChildren();
+      list.classList.add('hidden');
+      return;
+    }
+    list.classList.remove('hidden');
+    if (list.children.length !== values.length) {
+      list.replaceChildren(...values.map((_, i) => perCoreMeter(i)));
+    }
+    values.forEach((v, i) => {
+      const meter = list.children[i];
+      meter.dataset.level = levelName(v, warn, crit);
+      meter.querySelector('.core-number').textContent = v.toFixed(0);
+      meter.querySelector('.core-fill').style.setProperty('--meter-fill', Math.min(Math.max(v, 0), 100).toFixed(1));
+    });
   }
 
   // Severity ordering for alert.Level values ("ok" < "warn" < "crit"), so
@@ -319,9 +372,7 @@
     setMetricValue('cpu-overall', snap.cpu.overall_percent.toFixed(1), '%');
     document.getElementById('cpu-overall').className =
       'metric-value ' + levelClass(snap.cpu.overall_percent, t.cpu_warn_percent, t.cpu_crit_percent);
-    if (snap.cpu.per_core_percent?.length) {
-      setText('cpu-per-core', snap.cpu.per_core_percent.map((v, i) => 'C' + i + ': ' + v.toFixed(0) + '%').join('  '));
-    }
+    renderPerCore(snap.cpu.per_core_percent, t.cpu_warn_percent, t.cpu_crit_percent);
     lastCPUCount = snap.cpu_count || (snap.cpu.per_core_percent || []).length || 1;
 
     // CPU details: core count plus model name where the kernel exposes it.
