@@ -298,7 +298,7 @@ client of the [HTTP API](http-api.md) like any third-party integration and has n
   [0046](../decisions/0046-meter-fill-as-custom-property.md)). Clear: an auto-fill grid of label/value rows over a
   4 px rounded bar. Console: one row per core (label, segmented 8 px bar, value), two columns above eight cores.
   Berry: vertical bars beside the CPU value (value above, label below, percent sign hidden visually only); above four
-  cores the block moves below the value.
+  cores, or when the card is too narrow, the block moves below the value.
 - A card's own color appears only on its icon chip (28 px in Clear; Console draws a 14 px icon in `--muted` without a chip and sets every card color to `--text`) and on the hover/focus highlight of a clickable card; cards
   have no colored top border. Clickable cards end their heading with a chevron.
 - Icons are inline SVG drawn in `currentColor`, hidden from assistive technology; the page uses no emoji. The mode
