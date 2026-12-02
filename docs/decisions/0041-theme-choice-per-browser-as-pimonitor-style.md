@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-28
-- **Area:** Dashboard
+- **Area:** Dashboard look
 - **Source:** Issue #218
 - **Supersedes:** —
 
@@ -31,7 +31,7 @@ the page applies the stored mode before the first paint from `theme-init.js` und
 
 Option 1. The theme id is stored per browser under `pimonitor-style`; a registered non-default id is applied as
 `data-style="<id>"` on `<html>`, and Clear is the absence of the attribute. The rules (fallback, storage entries)
-are in [Dashboard](../areas/dashboard.md#theme).
+are in [Dashboard look](../areas/dashboard-look.md#theme).
 
 ## Consequences
 

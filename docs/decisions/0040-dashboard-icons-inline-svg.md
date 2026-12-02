@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-28
-- **Area:** Dashboard
+- **Area:** Dashboard look
 - **Source:** Issue #217
 - **Supersedes:** —
 
@@ -27,7 +27,7 @@ data:`, no inline style), embedded in the binary, small enough for a Pi Zero, an
 ## Decision
 
 Option 1. The favicon stays a `data:` URI, now an SVG drawing in a fixed accent colour, since a favicon cannot read
-the page's tokens. The rules (sizes, accessible names) are in [Dashboard](../areas/dashboard.md#look).
+the page's tokens. The rules (sizes, accessible names) are in [Dashboard look](../areas/dashboard-look.md#look).
 
 ## Consequences
 

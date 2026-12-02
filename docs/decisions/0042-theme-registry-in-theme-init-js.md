@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-28
-- **Area:** Dashboard
+- **Area:** Dashboard look
 - **Source:** Issue #218, issue #219
 - **Supersedes:** —
 
@@ -38,7 +38,7 @@ Option 1. `theme-init.js` declares the registry `PIMONITOR_THEMES` (id and displ
 `DRAWING_FALLBACKS` of every custom property a canvas renderer reads with Clear's light value, and the readers
 `themeColor`, `themeNumber` and `themeKeyword` (a value from a fixed list, issue #219); `app.js`, `chart.js` and
 `gauge.js` use only these. The rules are in
-[Dashboard](../areas/dashboard.md#theme).
+[Dashboard look](../areas/dashboard-look.md#theme).
 
 ## Consequences
 

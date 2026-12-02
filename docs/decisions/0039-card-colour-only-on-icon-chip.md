@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-28
-- **Area:** Dashboard
+- **Area:** Dashboard look
 - **Source:** Issue #217
 - **Supersedes:** —
 
@@ -26,7 +26,7 @@ and `#d97706` on white reach only about 3.3:1 and 3.2:1, below the 4.5:1 that sm
 
 Option 1: no coloured card border; the card colour tints the icon chip and the highlight of clickable cards; text in
 a status colour uses `--ok-ink`, `--warn-ink` or `--crit-ink`, fills use `--ok`, `--warn` or `--crit`. The rules are
-in [Dashboard](../areas/dashboard.md#look).
+in [Dashboard look](../areas/dashboard-look.md#look).
 
 ## Consequences
 
