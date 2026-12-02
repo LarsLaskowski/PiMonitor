@@ -1,6 +1,6 @@
 # 0046: A per-core meter's fill is one custom property that each theme maps to its geometry
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-02
 - **Area:** Dashboard
 - **Source:** Issue #221

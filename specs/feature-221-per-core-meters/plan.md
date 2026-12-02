@@ -27,7 +27,7 @@ inside `if (snap.cpu.per_core_percent?.length)`, so a poll without values leaves
 | 12 | `docs/areas/dashboard.md` has 4765 words (decision-check's split count) | `len(read().split())` | confirmed |
 | 13 | Headless Chrome and Node 22 are in the session for the AC7 run | `/usr/bin/google-chrome`, `/opt/node22/bin/node` | confirmed |
 | 14 | `:has()` with `:nth-child` and the flex wrap render as planned in Chrome | to verify: the AC7 run (Dev step 6, Reviewer step 8) | unverified |
-| 15 | Label and value, as grid/flex items, are read as two chunks (`C0`, `13%`) in every theme, Berry's `%` included | to verify: the AC7 run's accessibility tree, Reviewer step 8 | unverified |
+| 15 | Label and value, as grid/flex items, are read in every theme, Berry's `%` included | AC7 run's accessibility tree: three text nodes (`C0`, `13`, `%`) per item in every theme, from the `.core-number`/`.core-unit` split; meets S5 and AC8 (step 9) | confirmed |
 
 ## Tests per criterion
 
@@ -99,7 +99,7 @@ Console (`:root[data-style="console"]`, no `font-family`: the one mono rule is i
   fill the same pattern in `--ok-fill`/`--warn`/`--crit`, radius 0, both from the bar's left edge.
 
 Berry (`:root[data-style="berry"]`, no `!important`):
-- `.cpu-head` flex, wrap, centred, column gap free; `.cpu-main` `flex: 1 0 auto`; the list a wrapping flex row with
+- `.cpu-head` flex, wrap, centred, column gap free; `.cpu-main` `flex: 1 0 auto`, `max-width: 100%` (a long `cpu_model` line overflowed at 360/721 px; step 9); the list a wrapping flex row with
   gap 12px and margin-top 0 beside the value; `.core-meters:has(> .core-meter:nth-child(5))` takes `flex-basis: 100%`
   (below the value and its sub line). A narrow card wraps by the flex wrap alone; without `:has()` support the block
   still wraps when it does not fit.
