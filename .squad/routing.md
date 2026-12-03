@@ -39,10 +39,12 @@ a production host) keeps the skill its kind decides, but the orchestrator asks f
 creates no branch until they are in; the Lead writes them, as given, into the work folder's `measurements.md`, which
 step 10 posts with the working record.
 
-Supplied material (results, figures, logs, benchmark output) can name internal data: host names, device models,
-absolute paths, kernel builds. At intake the orchestrator lists what it names and asks the Product Manager once how it
-may be written down; until they allow more, the work folder, the documents and the records say "the reference host"
-and leave the rest out, and a working record never links a commit or file that holds such data.
+Supplied material (results, figures, logs, benchmark output, a Product Manager's answer or dry run) can name internal
+data: host names, device models, absolute paths, user or volume ids, kernel builds. At intake, and again when the
+Product Manager supplies more during the run, the orchestrator lists what it names and asks the Product Manager once
+how it may be written down; until they allow more, the work folder (`log.md` included), the documents and the records
+say "the reference host" and leave the rest out, and a working record never links a commit or file that holds such
+data.
 
 ## Work folder
 
@@ -136,7 +138,9 @@ in `plan.md` where and by whom each acceptance criterion is verified instead (a 
 build, a read-only check); `squad-next.py` prints the row that logs the skipped steps. Step 6 is the Dev's
 edits, then, in mode `coverage`, the Tester's share where *Verification without tests* or *Documentation updates*
 names the Tester (test documentation, a dry-run artifact: *Dry-run artifacts*); step 7 runs the gates without the
-*Coverage gate* (`gate-stamp.py`). The Reviewer checks that the section exists and covers every criterion and that
+*Coverage gate* (`gate-stamp.py`). When the Lead made the whole change in its plan step (a decision-record edit),
+`plan.md` says `No Dev or Tester work remains` on a line of its own and step 6 launches no member (`squad-next.py`
+prints the row). The Reviewer checks that the section exists and covers every criterion and that
 the diff really holds no production or test code; otherwise the skip is blocking. If such code changes after all,
 steps 4–6 apply again.
 
@@ -233,7 +237,7 @@ round on the same head; step 10 then only posts the working record and removes `
 
 | # | Step | Owner | Exit condition |
 | - | ---- | ----- | -------------- |
-| 1 | Intake | Orchestrator | Branch off `main`, work folder and `log.md` created (rows appended with `squad-log.py`), committed and pushed |
+| 1 | Intake | Orchestrator | Several issues in one request grouped (`squad-issue` step 1); branch off `main`, work folder and `log.md` created (rows appended with `squad-log.py`), committed and pushed |
 | 2 | Plan | Lead, Devil's Advocate | Features first: `spec.md`, `plan-check.py --spec` clean, one spec challenge and, where *Spec approval* calls for it, the Product Manager's approval (`squad-spec` step 2a). Then `plan.md` from `specs/_template/plan.md` (features: and `tasks.md`), decision records `Proposed` and indexed, `plan-check.py` clean before anyone else reads it — or the `docs`/`patch` result (*Tiers*), or outcome **no change**. One plan challenge when *Plan challenge* calls for it |
 | 3 | Plan security review | Security | Whenever *Security areas touched* is not "none" (always on tier `security`), in parallel with the plan challenge. `APPROVED` → 4; `CHANGES_REQUIRED` → Lead revision and Security delta confirmation (*Loop limits*) |
 | 4 | Skeleton | Dev | Only when the plan adds or changes API: compile-only signatures built as *Skeleton* in `.squad/stack.md` describes, *Build* passes |
@@ -242,9 +246,9 @@ round on the same head; step 10 then only posts the working record and removes `
 | 7 | Code check | Orchestrator, Code Officer | `main` merged first when it moved (*Merge conflicts*). The orchestrator commits and runs `gate-stamp.py`, which runs the tier's gates (`patch`: *Gates of a patch*) and `figure-check.py` (no gate) and logs them as a stamp with the head SHA: a gate result counts only as that stamp, never as a member's report. The *Sonar gate* runs in step 11 on the draft PR. A `figure-check.py` hit (documentation still stating a value the diff changed) that the Dev's last report does not confirm goes back to the Dev; the others reach the Reviewer with the gate output. The orchestrator clears a *Format check* failure itself (`squad-next.py` prints how); analyzer diagnostics and style findings that need reading launch the Code Officer (*Loop limits*), or the Tester in mode `coverage` when they are only in test files it wrote, then the stamp runs again. Exit: a passing stamp on the head |
 | 8 | Review | Reviewer (+ Security's diff review on `security`, and on an unlisted security area) | They get the code SHA and gate output of step 7's stamp (they do not re-run the gates); commits during the round may touch only `specs/` and do not make it stale. No blocking findings → 9; blocking → owner fixes (Dev: code and documentation, Tester: tests), back to 6, then a mandatory delta round — except a verbatim documentation fix (*Verbatim documentation fixes*) |
 | 9 | PR approval | Orchestrator, Lead when needed | *PR approval* below, and what *Early draft PR* adds |
-| 10 | Pull request | Orchestrator | Working record posted as comment, `specs/<folder>/` removed and `scope-check.py --no-specs` clean, PR opened **as a draft** (*Draft until green*; merged later with *Squash and merge*) — or, after an *Early draft PR*, only the record and the removal |
+| 10 | Pull request | Orchestrator | The run's follow-up issues triaged (*Milestones of follow-up issues*), working record posted as comment, `specs/<folder>/` removed and `scope-check.py --no-specs` clean, PR opened **as a draft** (*Draft until green*; merged later with *Squash and merge*) — or, after an *Early draft PR*, only the record and the removal |
 | 11 | After the PR | Dev, Code Officer, Reviewer | *Draft until green* holds and the PR is marked ready for review; review comments worked |
-| 12 | Wrap-up | Orchestrator | Squad lessons filed and the lessons row logged (*Squad lessons*); the output of `squad-log.py --summary` (exit 0), then of `session-usage.py`, appended to the working record exactly as printed (`squad-next.py` names the headings) and reported to the user — never a screenshot or a figure typed from `/usage` |
+| 12 | Wrap-up | Orchestrator | Follow-up issues created since step 10 triaged (*Milestones of follow-up issues*); squad lessons filed and the lessons row logged (*Squad lessons*); the output of `squad-log.py --summary` (exit 0), then of `session-usage.py`, appended to the working record exactly as printed (`squad-next.py` names the headings) and reported to the user — never a screenshot or a figure typed from `/usage` |
 
 ### PR approval
 
@@ -355,9 +359,10 @@ user is told so.
   branch through steps 7–8 again (delta review), at most 2 fix rounds per failure; then the Lead decides.
 - **New scope on the open PR (step 11):** a Product Manager request on the open pull request that adds or changes
   behavior beyond the spec's acceptance criteria (not a criterion the change misses) goes to the Lead before any edit,
-  which decides, recorded in `log.md`: a follow-up issue (the default), or the change grows — the spec gets the new
-  criteria as amendments (mode `decide` in `squad-lead.md`) and the plan a new task group, which runs steps 3–8 like
-  the others (plan challenge and Security plan review as the tier asks) before step 9 approves again.
+  which decides, recorded in `log.md`: a follow-up issue (the default; its milestone: *Milestones of follow-up
+  issues*), or the change grows — the spec gets the new criteria as amendments (mode `decide` in `squad-lead.md`) and
+  the plan a new task group, which runs steps 3–8 like the others (plan challenge and Security plan review as the tier
+  asks) before step 9 approves again.
 - **Safeguard stop (any member, any step):** an API `invalid_request` of category `cyber` is not an API error:
   relaunching unchanged loops, and rephrasing the request is a workaround. The orchestrator escalates to the
   Product Manager at once, naming the finding the member had not reviewed as unverified.
@@ -372,16 +377,17 @@ from the description with the residual risk recorded in the decision record; a s
 stays outside the repository, the Tester builds an anonymized fixture, a test that reads the sample from an
 environment variable checks the fixture against it, and only counts are reported. The escalation is one concise
 question with the options and the Lead's recommendation. The orchestrator creates the follow-up issues the Lead
-decides on and lists them in the PR under Next Steps.
+decides on and lists them in the PR under Next Steps (their milestones: *Milestones of follow-up issues*).
 
 Besides the Lead's escalation, the orchestrator involves the Product Manager only where a rule says so: *Bug or
 feature* (an issue labelled both, values only the Product Manager can produce); *Spec approval*; the public issue
 comment of *Outcome "no change"* and of *Outside authors*; *A denied measurement* (a download a member was denied);
 *Loop limits* (a Security rejection of a fix the Lead accepted, a safeguard stop); *Operator environments and
 documented procedures* (the dry run, statements no run has shown); *Pages the session cannot open*; *Criteria verified
-only in CI* (a manual test before step 9); a pull request the user marked ready before *Draft until green* holds. A
-request the Product Manager makes on the open pull request goes to the Lead first (*Loop limits*, New scope on the
-open PR).
+only in CI* (a manual test before step 9); a new milestone (*Milestones of follow-up issues*); a split of the issues
+one request names against the user's explicit request for one pull request (`squad-issue` step 1); a pull request the
+user marked ready before *Draft until green* holds. A request the Product Manager makes on the open pull request goes
+to the Lead first (*Loop limits*, New scope on the open PR).
 
 ## Non-blocking findings
 
@@ -393,4 +399,18 @@ Fixed in the same change or opened as a linked GitHub issue now — never deferr
 - Every other non-blocking finding — the Reviewer's or Security's, one that touches code, or one the orchestrator
   would turn into a follow-up issue — the Lead decides in step 8 in mode `decide` (one launch for all of a round's
   findings), before that round's fix round: a fix it orders goes to its owner with the round's blocking findings, one
-  delta round covering both; the orchestrator opens a linked issue. Step 9 does not take them up again.
+  delta round covering both; the orchestrator opens a linked issue (its milestone: *Milestones of follow-up issues*).
+  Step 9 does not take them up again.
+
+## Milestones of follow-up issues
+
+Every issue the run creates for later work — a finding or a split the Lead turns into an issue, new scope on the open
+PR, a verification issue, a Next Steps issue, a bug a check of the run finds — gets a milestone recommendation from
+`squad-triage` in mode `follow-up`: one launch for all of them before the PR opens (step 10), and one in step 12 for
+those created after it. Lesson issues (`squad`, `squad-upstream`) belong to no release of the project and are left
+out, and an issue the run did not create is never touched: sorting the backlog is the Product Manager's. The
+orchestrator first runs `python3 .squad/tools/milestone-list.py --issue <number>` (a feature without an issue: no
+`--issue`) and hands its output with the issues to Triage; when it prints `Milestones ever: no`, Triage is not
+launched and an Orchestrator row logs the skip. The orchestrator assigns each existing milestone Triage recommends and
+creates a new one only once the Product Manager agrees (`orchestration.md`, *New milestones*). The pull request never
+waits for this: an issue stays without a milestone until it is assigned.

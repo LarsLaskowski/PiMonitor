@@ -25,6 +25,7 @@ to this repository lives in two files the members read first:
 | Dev              | [`squad-dev`](../.claude/agents/squad-dev.md)                         | production code, the doc updates the plan lists, after the code  |
 | Code Officer     | [`squad-code-officer`](../.claude/agents/squad-code-officer.md)       | production and test code (format, analyzer and style fixes only); *Analyzer gate* notes in `stack.md` |
 | Reviewer         | [`squad-reviewer`](../.claude/agents/squad-reviewer.md)               | nothing (read-only)                                              |
+| Triage           | [`squad-triage`](../.claude/agents/squad-triage.md)                   | nothing (read-only)                                              |
 | Product Manager  | —                                                                     | answers escalations (the human user)                             |
 
 Each agent file's front matter sets the role's model and effort; the orchestrator may override them for a single
@@ -51,14 +52,13 @@ runs in the foreground under a time limit (`timeout 600 <command>`), on the chan
 the formatter takes paths; a run that hits the limit is reported, never left running in the background.
 
 **Git and GitHub.** Members never run Git write operations and never post to GitHub (no GitHub MCP write tool
-either); the hook `.claude/hooks/git-guard.py` denies such Bash commands. Read-only Git, `git add` and a scratch `git
-worktree` stay allowed; a member that needs anything else, or staged a file by mistake, reports it (`git reset` and
-`git restore` are denied to it), and the orchestrator unstages the file. A file the change deletes is removed with
-plain `rm` and the removal staged with `git add <path>` (a moved file: `mv`, then `git add` both paths; `git rm` and
-`git mv` are denied), and named in the report. Where the session's permission check denies `git add` or `rm`, the
-report lists every new and deleted file as not staged, and the orchestrator stages them with `git add -A` before it
-runs the *Coverage gate* (which refuses an untracked production file) or commits. The orchestrator checks
-`git status` after each report and restores any index or tree change the report does not name. Another revision is
+either); the hook `.claude/hooks/git-guard.py` denies such Bash commands. Read-only Git and a scratch `git worktree`
+stay allowed; a member that needs anything else reports it. Staging is the orchestrator's: a member does not run
+`git add` (the *Coverage gate* measures an untracked file as new code), and its report lists every file it created,
+deleted or moved. A file the change deletes is removed with plain `rm` (a moved file: `mv`; `git rm` and `git mv` are
+denied); where the session's permission check denies `rm`, the report lists the file under *To delete*, and the
+orchestrator removes it with `git rm`. After each report the orchestrator stages with `git add -A`, checks `git status`,
+and restores any index or tree change the report does not name. Another revision is
 read with `git show <sha>:<path>` or in a scratch worktree (`git worktree add --detach`), never checked out in the repository working tree. Experiments
 (mutation tests, trial edits, baselines) run in a scratch `git worktree` (`git stash` is a Git write, too). A member
 never calls a session-management tool (`create_session`, `send_message`, `archive_session`, the scheduled-task and

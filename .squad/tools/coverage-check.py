@@ -22,7 +22,8 @@ or the filesystem.
 Usage, from the repository root, after *Test with coverage* from `.squad/stack.md`:
     python3 .squad/tools/coverage-check.py
 
-An untracked production file is refused too: the gate cannot see its lines (stage it with `git add -A` first).
+An untracked file counts as staged: every line of an untracked production file is a changed line, so a member that
+cannot stage its new files still gets a gate that measures them.
 
 Exit code 0 when both values reach their threshold, 1 otherwise; an overall value measured over zero lines
 fails too, since it would meet any threshold without checking anything. When the diff contains neither production
@@ -43,6 +44,7 @@ import squad_settings as settings  # noqa: E402  (per-repository settings next t
 from analyzer_common import changed_line_map  # noqa: E402  (shared helpers next to this script)
 
 BASE_REF = getattr(settings, "BASE_REF", "origin/main")
+UNTRACKED = ("--others", "--exclude-standard")
 
 
 def merge_base():
@@ -63,7 +65,19 @@ def changed_lines():
     """Return {repo-relative path: set(line numbers)} of lines added or changed since the merge base with
     origin/main (working tree included) in the production paths from squad_settings."""
     pathspecs = list(settings.COVERAGE_PATHSPECS) + [f":(exclude){p}" for p in settings.COVERAGE_EXCLUDES]
-    return changed_line_map(merge_base(), pathspecs)
+    lines = changed_line_map(merge_base(), pathspecs)
+    for path in production_files(*UNTRACKED):
+        lines[path] = set(range(1, line_count(path) + 1))
+    return lines
+
+
+def line_count(path):
+    """The number of lines of a working-tree file; 0 when it cannot be read."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            return sum(1 for _ in handle)
+    except OSError:
+        return 0
 
 
 def tests_pathspecs():
@@ -77,9 +91,10 @@ def changed_test_files():
     pathspecs = tests_pathspecs()
     if not pathspecs:
         return []
-    return subprocess.run(
+    changed = subprocess.run(
         ["git", "diff", "--name-only", merge_base(), "--", *pathspecs],
         capture_output=True, text=True, check=True).stdout.splitlines()
+    return changed + sorted(tracked_files(pathspecs, *UNTRACKED))
 
 
 def report_sources():
@@ -110,7 +125,7 @@ def refuse_stale_reports():
     reports = [report for _, pattern in report_sources() for report in run_reports(pattern)]
     oldest = min(reports, key=os.path.getmtime)
     tests = tests_pathspecs()
-    files = production_files() | (tracked_files(tests) if tests else set())
+    files = measured_files() | (tracked_files(tests) | tracked_files(tests, *UNTRACKED) if tests else set())
     newest = max(((os.path.getmtime(path), path) for path in files if os.path.isfile(path)), default=None)
     if newest and newest[0] > os.path.getmtime(oldest):
         sys.exit(f"{oldest} is older than the last change of {newest[1]}: it does not measure the files as they "
@@ -265,6 +280,11 @@ def tracked_files(pathspecs, *options):
                               capture_output=True, text=True, check=True).stdout.splitlines())
 
 
+def measured_files():
+    """The production files the gate measures: the tracked ones and the untracked ones not ignored."""
+    return production_files() | production_files(*UNTRACKED)
+
+
 def production_files(*options):
     """The production files `git ls-files <options>` lists: COVERAGE_PATHSPECS minus COVERAGE_EXCLUDES. The
     excludes are subtracted from a second listing, not passed as `:(exclude)` pathspecs: `git ls-files`
@@ -277,8 +297,8 @@ def production_files(*options):
 
 
 def overall_coverage(hits):
-    """Return (percent, hit lines, coverable lines) over the tracked production files."""
-    tracked = production_files()
+    """Return (percent, hit lines, coverable lines) over the tracked and untracked production files."""
+    tracked = measured_files()
     production = {path: lines for path, lines in hits.items() if path in tracked}
     total = sum(len(lines) for lines in production.values())
     total_hit = sum(1 for lines in production.values() for count in lines.values() if count > 0)
@@ -313,23 +333,12 @@ def new_code_coverage(hits, conditions=None):
     return (covered / coverable * 100 if coverable else 100.0), *totals
 
 
-def refuse_untracked():
-    """Refuse to run while a production file is untracked: neither `git diff` nor `git ls-files` sees it, so its
-    lines would be left out of both values and the gate could pass on code it never measured
-    (DockerUpdateGuard#595)."""
-    untracked = production_files("--others", "--exclude-standard")
-    if untracked:
-        sys.exit("untracked production files, which this gate cannot measure: "
-                 + ", ".join(sorted(untracked)) + " - stage them with `git add -A` and run the gate again")
-
-
 def main():
     argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter).parse_args()
     threshold = float(getattr(settings, "COVERAGE_THRESHOLD", 80))
     overall_threshold = float(getattr(settings, "COVERAGE_OVERALL_THRESHOLD", threshold))
 
     os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-    refuse_untracked()
     refuse_stale_reports()
     hits = merged_hits()
     overall, total_hit, total = overall_coverage(hits)
