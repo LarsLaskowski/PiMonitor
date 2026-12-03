@@ -56,19 +56,22 @@ create the follow-up issues the Lead decides on.
    prescribes — unless its pull request is already merged: then a new branch off `main`, without a force-push, named
    in the intake row. Create `specs/issue-<number>/log.md` from `specs/_template/log.md`, commit and push it.
 
-   **Several issues in one request.** By default each issue gets its own run, branch and pull request, one after
-   another. Several may share one run: intake starts with the lowest number (its work folder), and its row lists every
-   issue; unless the Lead's step-2 result covers them all in one tier `docs` or `patch` change or the user asked for
-   one pull request, the others go back to runs of their own. A shared run's pull request carries one
-   `Closes #<number>` per issue; its working record goes to the first issue, with a one-line pointer on each other.
+   **Several issues in one request.** Before any branch exists, launch `squad-triage` in mode `batch` with the issue
+   numbers and the user's request, quoted: it proposes groups — one shared run, stacked runs, separate runs — and its
+   launch is logged as `1 Triage batch` in the first run's log once that exists. By default each issue gets its own
+   run, branch and pull request, one after another. Several may share one run: intake starts with the lowest number
+   (its work folder), and its row lists every issue and Triage's groups. The Lead confirms the grouping in step 2 or
+   deviates from it with a reason, both logged; an issue the Lead's result does not cover goes back to a run of its
+   own, and a split against the user's explicit request for one pull request goes to the Product Manager. A shared
+   run's pull request carries one `Closes #<number>` per issue; its working record goes to the first issue, with a one-line pointer on each other.
    When the session prescribes a single branch but the issues need separate pull requests, ask the user before step 2
    of the second issue. While one run waits on its pull request and the next works on another branch in the same
    clone, run the waiting one's checks and step-11 fixes in a worktree of its branch
    (`git worktree add ../<repository>-<number> <branch>`, removed once that pull request is merged):
    `gate-stamp.py --verify` and `squad-log.py` read the checked-out branch, `sonar-check.py pr` its `HEAD` unless
    `--head <sha>` is given. Issues that change the same lines, or one that needs another's change, share one run or
-   are stacked, decided at intake and named in the intake row: each branch starts from the previous one and its pull
-   request targets it; the last pull request repeats every `Closes #<number>` (one merged into another branch closes
+   are stacked, decided at intake from Triage's groups and named in the intake row: each branch starts from the
+   previous one and its pull request targets it; the last pull request repeats every `Closes #<number>` (one merged into another branch closes
    nothing); once the previous pull request is merged, merge `main` into the next branch and retarget its pull request
    to `main` before its own merge.
 
@@ -141,9 +144,11 @@ create the follow-up issues the Lead decides on.
    base ref, the gate output, the review outcome and the open points one by one (after the PR also the finished
    check-run list).
 10. **Pull request.** With a `plan.md`, run `python3 .squad/tools/plan-check.py <folder> --matrix` and fill in its
-    results: each `to record` from the log (the manual test, the check), each `after merge` with a linked verification
-    issue you create now, each `pending` CI row once the PR's checks have finished (step 11). Post as one comment on
-    the issue, headed "Squad working record", the matrix, not collapsed, then `plan.md` (tiers `docs` and `patch`:
+    results: each `to record` from the log (the check, a manual test the matrix did not read from its `7 Manual test`
+    row), each `after merge` with a linked verification
+    issue you create now, each `pending` CI row once the PR's checks have finished (step 11). Create the Next Steps
+    issues now too, then triage every follow-up issue of the run so far as `squad-next.py` prints (*Milestones of
+    follow-up issues*). Post as one comment on the issue, headed "Squad working record", the matrix, not collapsed, then `plan.md` (tiers `docs` and `patch`:
     `result.md`), `measurements.md` when the run has one and `log.md`, each in a collapsed `<details>` block — or, for
     any document but the matrix, a permalink to the last commit that contains it
     (`https://github.com/<owner>/<repo>/blob/<sha>/specs/issue-<number>/plan.md`) with a summary (for `plan.md`: tier,
@@ -158,8 +163,8 @@ create the follow-up issues the Lead decides on.
     (`update_pull_request`, `draft: true`). The body describes the bug, the fix and the reproducing test (or that the
     fix is not verifiable without a real external system), `Closes #<number>` under Issues and the decision records (with every `Wording-only edit:` line
     of a commit, `docs/decisions/README.md`),
-    the matrix as *Test Plan*; Next Steps lists **only linked GitHub issues** (create them now, the verification
-    issues included) or "None".
+    the matrix as *Test Plan*; Next Steps lists **only linked GitHub issues** (the ones created above, the
+    verification issues included) or "None".
 11. **After the PR.** Subscribe to the PR's activity at once (`subscribe_pr_activity`; without it, check CI and the
     code analysis yourself before finishing): a session that ends with an unwatched PR has not completed this step.
     Stay with the PR until *Draft until green* holds, then mark it ready. Route a merge conflict first (*Merge
@@ -175,12 +180,13 @@ create the follow-up issues the Lead decides on.
 12. **Wrap-up (mandatory, also when the PR was merged or closed before it was marked ready: *Draft until green*).**
     Collect what this run taught about the squad itself — an unclear or contradictory rule, a misbehaving tool, an
     agent that could not be launched, a step you had to improvise — each with the role it concerns and a concrete
-    proposal; file and log the lessons as *Squad lessons* says and link them from the working-record comment. Run
+    proposal; file and log the lessons as *Squad lessons* says and link them from the working-record comment. Triage
+    the follow-up issues created since step 10 (*Milestones of follow-up issues*). Run
     `python3 .squad/tools/squad-log.py issue-<number> --summary` (`--stdin` with the comment's log table) until it
     exits 0, completing what another exit code names (`--help`); append its tables, then the output of
     `python3 .squad/tools/session-usage.py`, exactly as printed to the comment under "Squad run metrics" and "Session
     usage" (a run without them is not wrapped up). Report the branch, the PR URL, the tier, the lesson issues (or "no
-    lessons"), the metrics tables and any escalation or Lead decision to the user.
+    lessons"), the metrics tables, any escalation or Lead decision and any milestone question still open to the user.
 
 ## Notes
 

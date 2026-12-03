@@ -11,7 +11,8 @@ trust, which a cloud or `-p` session never gives. It reads the hook input JSON f
 
 - allowed: read-only Git (`status`, `diff`, `log`, `show`, `ls-files`, `grep`, `rev-parse`, `merge-base`,
   `fetch`, `tag --list` / `--contains`, `branch --list` / `--show-current`, `ls-remote`, `clone`, …),
-  `git add` (the coverage gate only counts tracked files), `git worktree add` / `remove` / `prune` /
+  `git add` (members need not stage: the orchestrator does, and the coverage gate measures untracked files),
+  `git worktree add` / `remove` / `prune` /
   `list` (scratch worktrees, `.squad/orchestration.md`, *Concurrency*), `git apply --check` / `--stat` / `--numstat` /
   `--summary` with only options that write no file (`APPLY_HARMLESS`; a dry-run patch checked, never applied:
   `.squad/routing.md`, *Dry-run artifacts*),
@@ -32,7 +33,7 @@ trust, which a cloud or `-p` session never gives. It reads the hook input JSON f
 
 A denied call answers `{"hookSpecificOutput": {"permissionDecision": "deny", …}}` with the reason, so the
 member reports the need to the orchestrator instead; a denied `git rm` or `git mv` also names the plain `rm` or `mv`
-and the `git add` that do the same (`.squad/team.md`, *Git and GitHub*). Anything else, including input the hook cannot
+that does the same (`.squad/team.md`, *Git and GitHub*). Anything else, including input the hook cannot
 parse, is left to the normal permission flow (exit 0, no decision).
 
 The guard prevents accidents; it is not a security boundary. A command that runs Git or `gh` without naming it
@@ -117,8 +118,9 @@ APPLY_NUMBERED = re.compile(r"^-[pC]\d*$")
 SHELLS = {"sh", "bash", "zsh", "dash", "ksh"}
 # What a member runs instead of a denied command that has an allowed equivalent (`.squad/team.md`, *Git and GitHub*).
 GIT_INSTEAD = {
-    "git rm": "To delete a file the change removes, run `rm <path>`, then `git add <path>`, and name it in your report.",
-    "git mv": "To move a file, run `mv <old> <new>`, then `git add <old> <new>`, and name both in your report.",
+    "git rm": "To delete a file the change removes, run `rm <path>` and name it in your report; if `rm` is denied, "
+              "list it under *To delete* and the orchestrator removes it.",
+    "git mv": "To move a file, run `mv <old> <new>` and name both in your report; staging is the orchestrator's.",
     "git stash": "To run a test against the base or another revision, run it in a scratch worktree "
                  "(`git worktree add --detach <dir> <ref>`) and remove the worktree afterwards.",
 }

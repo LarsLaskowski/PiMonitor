@@ -73,8 +73,8 @@ mechanics out of the orchestrator's hands:
 - a row whose result text is wrong — a member's verdict line logged in another form than `squad-next.py` reads — is
   corrected with `--replace-last MEMBER --new-result "TEXT"` (with `--step` for an earlier row, also when other rows
   of the member follow): the result text is replaced and the trailer kept, so the launch is not logged twice. A new
-  row of the Reviewer, the Devil's Advocate, Security or the Lead whose result carries no verdict line `squad-next.py`
-  can read prints a warning that names the exact line;
+  row of the Reviewer, the Devil's Advocate, Security, the Lead or Triage whose result carries no verdict or result
+  line `squad-next.py` can read prints a warning that names the exact line;
 - a launch whose notification never arrived is marked with `--amend-last MEMBER --unreported --agent
   squad-<role>` (no numbers): the trailer `(opus/medium · usage not reported)` lets the summary count the
   launch, name it as unreported and exit 0, so the table is posted as the tool prints it instead of being
@@ -175,6 +175,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -1059,6 +1060,12 @@ def transcript_agent(parser, args, recorded):
     return recorded
 
 
+def round_one_command(args):
+    """The command that logs the agent's first round with the arguments given."""
+    words = [args.folder, args.step, args.member, args.result, "--agent-id", args.agent_id, "--round", "1"]
+    return " ".join(["python3 .squad/tools/squad-log.py", *(shlex.quote(word) for word in words if word)])
+
+
 def check_rounds(parser, args, count):
     """A new row of an agent with several rounds is a continuation, one of an agent with one round a fresh launch;
     with `--round N`, the round logged is the N-th (`count`), so round 1 is the fresh launch."""
@@ -1066,10 +1073,10 @@ def check_rounds(parser, args, count):
         return
     continued = args.continued or args.continued_from is not None
     if count > 1 and not continued:
-        parser.error(f"agent '{args.agent_id}' ran {count} rounds: its latest continues it — log it with --continued, "
-                     "or --continued-from \"<step>\" when it is not the member's last fresh launch; when no round "
-                     "of it is logged yet (a round logged late), log round 1 first with --round 1, then this one with "
-                     "--continued")
+        parser.error(f"agent '{args.agent_id}' ran {count} rounds. When no round of it is logged yet, log round 1 "
+                     f"first with --round 1:\n  {round_one_command(args)}\nthen its latest with --continued; when "
+                     "its earlier round is logged, log this one with --continued, or --continued-from \"<step>\" "
+                     "when it is not the member's last fresh launch")
     if count == 1 and continued:
         parser.error(f"agent '{args.agent_id}' ran one round: a fresh launch, logged without --continued or "
                      "--continued-from")

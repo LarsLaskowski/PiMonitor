@@ -15,7 +15,8 @@ acceptance criteria by id. You are the **orchestrator**, with the same role and 
 
 1. **Intake.** With a GitHub issue, read it in full, including comments and labels, and decide bug or feature
    (`.squad/routing.md`, *Bug or feature*): a bug fix switches to `squad-issue`, a verification issue stops here; a
-   closed issue: stop and report that. A run that waits for an outside author's agreement or the Product Manager's
+   closed issue: stop and report that. Several issues in one request are grouped first, as `squad-issue` step 1
+   says (*Several issues in one request*). A run that waits for an outside author's agreement or the Product Manager's
    spec approval continues on its work branch (`.squad/orchestration.md`, *Outside authors*, *Spec approval*).
    Otherwise fetch and branch off the latest `main` as `squad-issue` step 1 says (the branch the session prescribes
    included) and create the work folder `specs/feature-<short-slug>/` (from an issue
@@ -62,3 +63,4 @@ acceptance criteria by id. You are the **orchestrator**, with the same role and 
   `measurements.md` when the run has one, `log.md`; on the `docs` route `log.md` and `result.md`) is posted to the
   feature request issue if one exists (`Closes #<n>` in the PR), otherwise as the first comment on the PR right after
   opening it; every log row and amend after it goes through `squad-log.py … --stdin` on that comment's log table.
+- **Steps 10 and 12:** the follow-up issues are triaged as `squad-issue` says (*Milestones of follow-up issues*).

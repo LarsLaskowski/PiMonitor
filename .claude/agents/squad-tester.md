@@ -37,7 +37,10 @@ Mode `tests-first`:
    result collection instead of nesting in its loop.
    Evaluate every numeric expectation and every unit conversion of a helper once (a scratch run or a hand
    calculation in the test's comment), and check an expected step against the documented grid or alignment before
-   pinning it. Write control and bidirectional characters (U+202E) only as escapes, never as the character itself
+   pinning it. A matcher form a new test relies on (an alternative such as `a|b`, a pattern prefix) gets a helper case
+   that passes on a fixture input holding the expected text, so no test asks for what no implementation can satisfy;
+   an assertion that something is absent is scoped to the selector or function it protects, never to the whole file,
+   and before you add one, search the existing tests for an expectation that requires the banned text. Write control and bidirectional characters (U+202E) only as escapes, never as the character itself
    (SonarQube S6389, which no local analyzer reports).
    For a documented shell procedure derive the cases from the plan's list of what happens when the lines are
    pasted at once or one at a time, one fails or a variable is lost; a test that reads a repository document

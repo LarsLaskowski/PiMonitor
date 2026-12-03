@@ -42,8 +42,8 @@ SKILLS = ("create-pr", "decision-consolidate", "review-pr", "squad-issue", "squa
 TOOLS = (
     ".gitignore", "analyzer-check.py", "analyzer-check-*.py", "analyzer_common.py", "config-check.py",
     "coverage-check.py", "decision-check.py", "dotnet-rules.py", "dotnet_config.py", "dotnet_major.py",
-    "figure-check.py", "gate-stamp.py", "lesson-label.py", "plan-check.py", "scope-check.py", "session-usage.py",
-    "sonar-check.py", "sonar-rules.py", "squad-log.py", "squad-next.py", "squad-notes.py",
+    "figure-check.py", "gate-stamp.py", "lesson-label.py", "milestone-list.py", "plan-check.py", "scope-check.py",
+    "session-usage.py", "sonar-check.py", "sonar-rules.py", "squad-log.py", "squad-next.py", "squad-notes.py",
 )
 # Template-managed files, overwritten by every refresh (glob patterns; `*` stays within one folder).
 MANAGED = (

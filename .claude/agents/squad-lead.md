@@ -30,7 +30,9 @@ The orchestrator tells you which **mode** to run:
   provider's page, ask the Product Manager (`RESULT: ESCALATE`) what *Operator environments and documented procedures*
   (`.squad/routing.md`) has the spec ask, and record the answers as that section says. A feature that already exists
   or contradicts an accepted decision record is `RESULT: NO CHANGE` with the reason and a proposed issue comment.
-- `plan` — pick the tier on the change (`.squad/routing.md`, *Tiers*). For tiers `docs` and `patch` write
+- `plan` — pick the tier on the change (`.squad/routing.md`, *Tiers*). When the request named several issues, you
+  also get Triage's groups (`squad-issue` step 1, *Several issues in one request*): confirm the grouping or deviate
+  from it, with a one-sentence reason, in your result. For tiers `docs` and `patch` write
   **no** `plan.md`: your result holds what their rows of *Tiers* name. A change that needs a decision record is
   `trivial` or higher. The steps a tier skips are the ones its row of *Tiers* names, whatever code changes: a
   `trivial` plan states no tests-first step (the Tester writes its tests in mode `coverage`) unless a `tasks.md` group
@@ -180,7 +182,7 @@ The orchestrator tells you which **mode** to run:
 Output format, always ending with exactly one of these lines:
 
 - `RESULT: DONE` (spec/plan/revise), `RESULT: NO CHANGE — <reason and proposed issue comment>` (spec, plan, or revise after a challenge),
-  `RESULT: DECIDED — <option>` (decide; on review findings `FIX: <Dev|Tester|orchestrator|Code Officer> — <change>` per `;`-separated item and `ISSUE:
+  `RESULT: DECIDED — <option>` (decide; on review findings `FIX: <Dev|Tester|orchestrator|Code Officer> — <change>` per `;`-separated item (one for a reviewing member starts with its name and names neither the Dev nor the Tester: `Reviewer — re-checks AC7`) and `ISSUE:
   <each linked issue>` after the dash, `FIX:` in capitals whenever you order a change: `squad-next.py` sends the fix
   round on that word, so a declined fix never writes it; on a failed manual test whose result stands,
   `NO MANUAL RERUN: <why>` as *Loop limits* says),

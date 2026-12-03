@@ -62,7 +62,9 @@ the line, in total, also once the Dev has written them) passes `AREA_MAX_WORDS` 
 default 5000), or that is within 500 words of it with no such statement, is a warning: the split is planned now
 (Censio#38). A line of the plan that names `.squad/project.md` and says it gains more than `PROJECT_MAX_GROWTH` words
 (`+N words`; `squad_settings.py`, default 200), or names *Test doubles* of `docs/UNIT_TESTS.md` and says it gains more
-than `TEST_DOUBLES_MAX_GROWTH` (default 100), is a warning too: the new entries are planned as pointers.
+than `TEST_DOUBLES_MAX_GROWTH` (default 100), is a warning too: the new entries are planned as pointers. So is a
+count on such a line that stands after another path without belonging to it: the plan writes each file's growth as
+`path (+N words)` after its own name (`specs/_template/plan.md`).
 
 After a run with a `plan.md` the trigger of *Plan challenge* (`.squad/routing.md`) is printed with its reason,
 `Plan challenge: due — …` or `Plan challenge: not due — …`: due on tier `security`, and on tier `standard` when
@@ -87,8 +89,9 @@ in a test file the branch leaves alone is an earlier change's test and counts fo
 whole identifier (`…Name` and `Name…` as its end or start); one that more than `MATRIX_MAX_FILES` test files hold names
 no test of its own and lists none of them, `to record` when no other file is found. No such file makes it
 `MISSING` and the exit code 1. A *Verification without tests* line of another kind than the criterion's *Tests per
-criterion* row is printed as a `CONFLICT` row below it, also exit code 1. Every other kind prints the result still
-to fill in (`squad-issue`, step 10).
+criterion* row is printed as a `CONFLICT` row below it, also exit code 1. The Product Manager's manual test takes its
+result from the last `7 Manual test` row of the folder's `log.md` that names the criterion with `PASS` or `FAIL`, which
+no line of `plan.md` can state. Every other kind prints the result still to fill in (`squad-issue`, step 10).
 
 With `--spec` only `spec.md` is checked: after the Lead's mode `spec`, before the spec challenge. A spec longer
 than `SPEC_BASE_WORDS` plus `SPEC_WORDS_PER_CRITERION` per acceptance criterion, at most `SPEC_MAX_WORDS`
@@ -200,7 +203,8 @@ KIND = re.compile(r"^(CI|manual|after merge|check)\s*:\s*", re.I)
 # The ids a line starts with; the digits in the separators keep a range's end (`AC1-3`).
 LEADING_IDS = re.compile(r"^[\s*-]*(?:\**AC\d+\**[\s,.\u2013\u2014\d-]*)+:?\s*")
 QUOTE_PATHS = "core.quotePath=false"
-RESULTS = {"CI": "pending: the pull request's CI (step 11)", "manual": "to record: the manual test's result",
+RESULTS = {"CI": "pending: the pull request's CI (step 11)",
+           "manual": "to record: the manual test's result (its `7 Manual test` row of log.md, step 10)",
            "check": "to record: the check's result", AFTER_MERGE: f"{AFTER_MERGE}: the linked verification issue",
            "review": "pass: the clean review round", DROPPED: "dropped (*Amendments*)",
            WAIVED: "waived by the Product Manager (*Amendments*)"}
@@ -899,32 +903,72 @@ def check_area_sizes(plan, warnings):
 
 
 # The end of a path in a line of the plan: a count before the next path states that file's growth (#474); in any case
-# and before any character (`UNIT_TESTS.MD`, `_.squad/project.md_`), so the matched file's own name always ends at one.
-LINE_PATH = re.compile(r"\.md", re.I)
+# and before any character but a letter or digit (`UNIT_TESTS.MD`, `_.squad/project.md_`), so `.mdx` and `.mdc` are no
+# such end (#505).
+LINE_PATH = re.compile(r"\.md(?![a-z\d])", re.I)
+
+
+# A line that says the *Test doubles* stay as they are ("Test doubles unchanged"): the count of the line is another part's.
+UNCHANGED = re.compile(r"^[`*_)\s]*(?:are\s+|stay\s+|remain\s+)?(?:unchanged|untouched|no change)\b", re.I)
+
+
+def growth_count(line, match):
+    """The words the line says the matched file (or *Test doubles*) gains, or None: the count after its name, before
+    the next path (#474; after *Test doubles* before one between `docs/UNIT_TESTS.md` and the name, #504); none when
+    the line says the name stays unchanged; then a count between the file's `.md` and *Test doubles*; then, without a
+    count before the next path (a pointer that links an area document, then its count), the first count after it; and
+    without one after it, a count before its name when no other path stands before it (`| +250 words |
+    .squad/project.md | pointer to docs/areas/x.md |`; the count after `docs/areas/storage.md (+300 words), ` is that
+    file's)."""
+    after = line[match.end():]
+    following = LINE_PATH.search(after)
+    own = AREA_ADDS.search(after[:following.start()] if following else after)
+    if own:
+        return signed_words(own)
+    if UNCHANGED.match(after):
+        return None
+    name_end = LINE_PATH.search(line, match.start())
+    between = AREA_ADDS.search(line[name_end.end():match.end()]) if name_end and name_end.end() < match.end() else None
+    added = signed_words(between or AREA_ADDS.search(after))
+    before = line[:match.start()]
+    if added is None and LINE_PATH.search(before) is None:
+        added = signed_words(AREA_ADDS.search(before))
+    return added
+
+
+# What may stand between another path and its own count (`docs/areas/x.md` (+300 words), `| docs/areas/x.md | +300
+# words |`): a count after anything else stands between two paths and is assigned to neither (#502).
+ATTACHED = re.compile(r"^[`*_\s]*+(?:[(|][`*_\s]*+)?$")
+
+
+def unassigned_count(line, match):
+    """The words of a count that stands between another path and the matched name without belonging to that path
+    (`Pointer in docs/areas/x.md; +250 words to .squad/project.md`), or None: such a count can be either file's, so
+    the plan writes it as `path (+N words)` after the name it belongs to (#502)."""
+    before = line[:match.start()]
+    paths = list(LINE_PATH.finditer(before))
+    if not paths:
+        return None
+    segment = before[paths[-1].end():]
+    count = AREA_ADDS.search(segment)
+    if count is None or ATTACHED.match(segment[:count.start()]):
+        return None
+    return count.group(0)
 
 
 def growth_warnings(line):
     """The warnings for a line of the plan that states `.squad/project.md` or the *Test doubles* of
-    `docs/UNIT_TESTS.md` gain more words than their limit (GROWTH_LIMITS): each file is checked with the count that
-    follows its own name, before the next path on the line, not with the first count of the line (#474); without a
-    count before the next path (a pointer that links an area document, then its count), the first count after it;
-    and without one after it, a count before its name when no other path stands before it (`| +250 words |
-    .squad/project.md | pointer to docs/areas/x.md |`; the count after `docs/areas/storage.md (+300 words), ` is that
-    file's). The file's own name ends at its `.md`, so a count between `docs/UNIT_TESTS.md` and *Test doubles* is its
-    own."""
+    `docs/UNIT_TESTS.md` gain more words than their limit (GROWTH_LIMITS), each read with `growth_count`, and for a
+    count it cannot assign to either (`unassigned_count`)."""
     found = []
     for pattern, label, name, limit in GROWTH_LIMITS:
         match = pattern.search(line)
-        if match is None:
-            continue
-        name_end = LINE_PATH.search(line, match.start())
-        rest = line[name_end.end() if name_end else match.end():]
-        following = LINE_PATH.search(rest)
-        own = AREA_ADDS.search(rest[:following.start()]) if following else None
-        added = signed_words(own or AREA_ADDS.search(rest))
-        before = line[:match.start()]
-        if added is None and LINE_PATH.search(before) is None:
-            added = signed_words(AREA_ADDS.search(before))
+        added = growth_count(line, match) if match else None
+        loose = unassigned_count(line, match) if match and added is None else None
+        if loose:
+            found.append(f"plan.md: the count `{loose}` on the line that names {label} stands after another path, so "
+                         "it belongs to neither: write each file's growth after its own name, `path (+N words)` "
+                         "(specs/_template/plan.md)")
         if added is not None and added > limit:
             found.append(f"plan.md: {label} (+{added} words) passes {name} {limit}: plan the new entries as pointers "
                          "that name the files and link the area document or decision record, within the limit "
@@ -1234,6 +1278,41 @@ def conflict_row(criterion, row, line):
     return [criterion, line[0], line[1], f"CONFLICT: *Tests per criterion* verifies it as {row[0]}; the Lead keeps one"]
 
 
+# A `7 Manual test` row of log.md (`| <date> | 7 Manual test | <member> | <result> |`) and a criterion's verdict in
+# its result (`AC9 PASS`, `AC9: FAIL – …`, as `squad-next.py` asks for it): the matrix takes the Product Manager's
+# result from the log, which no line of plan.md can state (Vandox#523).
+MANUAL_STEP = re.compile(r"7\b.*\bmanual test\b", re.I)
+CELL_SEPARATOR = re.compile(r"(?<!\\)\|")
+MANUAL_ID = re.compile(r"\bAC\d+\b")
+MANUAL_VERDICT = r"\b{}\b[\s:*`=\u2013\u2014-]*\b(PASS|FAIL)(?:ED|ES|S)?\b"
+
+
+def manual_results(folder):
+    """{criterion: "PASS" or "FAIL"} from the last `7 Manual test` row of the work folder's log.md that names the
+    criterion with a verdict; empty without a log."""
+    path = os.path.join(folder, "log.md")
+    if not os.path.isfile(path):
+        return {}
+    with open(path, encoding="utf-8-sig") as handle:
+        cells = [CELL_SEPARATOR.split(line.strip())[1:-1] for line in handle if line.strip().startswith("|")]
+    rows = [row[3] for row in cells if len(row) >= 4 and MANUAL_STEP.match(row[1].strip())]
+    found = {}
+    for result in rows:
+        for criterion in set(MANUAL_ID.findall(result)):
+            verdict = re.search(MANUAL_VERDICT.format(re.escape(criterion)), result)
+            if verdict:
+                found[criterion] = verdict.group(1)
+    return found
+
+
+def with_manual_result(cells, results):
+    """The row with the Product Manager's manual result from log.md (`manual_results`) in place of `to record`."""
+    if cells[1] == "manual" and cells[3] == RESULTS["manual"] and cells[0] in results:
+        verdict = "pass" if results[cells[0]] == "PASS" else "FAIL"
+        return cells[:3] + [f"{verdict}: the `7 Manual test` row of log.md"]
+    return cells
+
+
 def matrix_table(folder):
     """The verification matrix of the work folder as Markdown lines, the number of MISSING rows and the number of
     CONFLICT rows."""
@@ -1257,8 +1336,10 @@ def matrix_table(folder):
     lines = [f"Verification matrix of {os.path.basename(folder)} on `{head}`", "",
              "| Criterion | Verification | Tests or check | Result |", "| --- | --- | --- | --- |"]
     missing = 0
+    manual = manual_results(folder)
     for criterion in sorted(criteria | set(settled), key=criterion_number):
         cells, absent = matrix_row(criterion, planned, settled, sources, head, changed)
+        cells = with_manual_result(cells, manual)
         missing += absent
         rows = [cells] + [conflict_row(*conflict) for conflict in conflicts if conflict[0] == criterion]
         lines += ["| " + " | ".join(value.replace("|", "\\|") for value in row) + " |" for row in rows]

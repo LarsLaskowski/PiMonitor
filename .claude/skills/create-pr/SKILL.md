@@ -51,8 +51,9 @@ description: Use when the user asks to open/create a pull request for changes on
      (`.github/release.yml`): `breaking-change` for a change that breaks existing users (a configuration, input,
      API or stored data that worked before is refused or means something else), else `enhancement` for a
      feature, `security` for a security fix, `bug` for a bug fix (with a linked issue: the matching label of the
-     issue, else judge from the change); none for anything else (it lands under *Other
-     changes*), `ignore-for-release` for a change that is not worth a release note, among them every change of the
+     issue, else judge from the change); else the label of another category `.github/release.yml` defines when the
+     change is all of that kind (`documentation` for a change of documentation only, where the file has that
+     category); none for anything else (it lands under *Other changes*), `ignore-for-release` for a change that is not worth a release note, among them every change of the
      squad alone (only `.squad/`, `.claude/`, `AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`)
    - read the body back right after creating or updating the PR
      (`pull_request_read`, method `get`) and compare its links and code spans
