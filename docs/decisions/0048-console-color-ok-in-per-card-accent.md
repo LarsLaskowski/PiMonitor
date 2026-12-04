@@ -1,6 +1,6 @@
 # 0048: Console Color draws the `ok` level in a per-card accent from a cool palette
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-04
 - **Area:** Dashboard look
 - **Source:** Issue #304

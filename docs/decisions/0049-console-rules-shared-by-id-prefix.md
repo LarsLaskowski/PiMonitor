@@ -1,6 +1,6 @@
 # 0049: Console's rules apply to every theme whose id is `console` or starts with `console-`
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-04
 - **Area:** Dashboard look
 - **Source:** Issue #304
