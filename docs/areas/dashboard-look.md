@@ -132,8 +132,8 @@ sizes and contrast. The user viewing the Pi in a browser relies on it. What the 
   4 px rounded bar. Console: one row per core (label, segmented bar of 4 px segments with 2 px gaps, value), two columns above eight; Console Color tints the empty segments like the bars.
   Berry: vertical bars beside the CPU value (value above, label below, percent sign visually hidden); above four
   cores, or when the card is too narrow, the block moves below the value.
-- A card's own color appears only on its icon chip (28 px in Clear; Console draws a 14 px icon in `--muted` without a chip and sets every card color to `--text`) and on the hover/focus highlight of a clickable card; in Clear, Console and Berry cards
-  have no colored top border (Console Color has one). Clickable cards end their heading with a chevron.
+- In Clear, Console and Berry a card's own color appears only on its icon chip (28 px in Clear; Console draws a 14 px icon in `--muted` without a chip and sets every card color to `--text`) and on the hover/focus highlight of a clickable card, and cards
+  have no colored top border; in Console Color it also appears on the top border, heading strip, icon, chevron, fills, sparklines, tracks, network arrows and Updates border ([0048](../decisions/0048-console-color-ok-in-per-card-accent.md)). Clickable cards end their heading with a chevron.
 - Icons are inline SVG drawn in `currentColor`, hidden from assistive technology; the page uses no emoji. The mode
   button shows the moon in light mode and the sun in dark mode, chosen by CSS. The network card names its rates
   Download and Upload for screen readers next to the arrow icons.

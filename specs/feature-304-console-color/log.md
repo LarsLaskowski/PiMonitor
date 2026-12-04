@@ -20,3 +20,4 @@ are quoted in full.
 | 2026-12-04 09:09 | 6 Documentation | Orchestrator | written in 6 Implement (G1) |
 | 2026-12-04 09:09 | 7 Gate stamp | Orchestrator | PASS on f4ab1c325802592f3ac308c7f38ab9294d2797f9 (tier standard): Format check pass; Analyzer gate pass; Test with coverage pass; Coverage gate pass; decision-check.py pass; scope-check.py pass · figure-check.py 0 hit(s) |
 | 2026-12-04 09:11 | 8 Review | Reviewer | VERDICT: BLOCKING 1 \| NON-BLOCKING 1 on f4ab1c325802592f3ac308c7f38ab9294d2797f9 — blocking: dashboard-look.md card-colour bullet says 'only' for all themes; non-blocking: light screenshot lacks CPU sparkline (opus/medium · 116,903 tokens · 23 tool uses · 112 s · 40 in · 12,484 out · 1,382,299 cache read · 114,204 cache write · 548,660 weighted) |
+| 2026-12-04 09:12 | 8 Verbatim fix | Orchestrator | verbatim: [BLOCKING, verbatim] docs/areas/dashboard-look.md:135-136 |
