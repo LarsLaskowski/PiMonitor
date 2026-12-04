@@ -468,7 +468,7 @@ func (p *dashPage) setScheme(t *testing.T, scheme string) {
 // fire runs the page's timers of the given delay and waits for their work.
 func (p *dashPage) fire(t *testing.T, delay int) {
 	t.Helper()
-	if n := evalJS[int](t, p, fmt.Sprintf("__pm.fire(%d)", delay)); n == 0 {
+	if evalJS[int](t, p, fmt.Sprintf("__pm.fire(%d)", delay)) == 0 {
 		t.Fatalf("the page has no timer of %d ms to fire", delay)
 	}
 }
