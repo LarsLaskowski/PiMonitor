@@ -308,10 +308,6 @@ func TestModeToggle_IconByCSS_AC10(t *testing.T) {
 	t.Run("AC10 updateThemeToggle keeps its labels and writes no text", func(t *testing.T) {
 		checkUpdateThemeToggle(t, js)
 	})
-
-	t.Run("AC10 applyTheme still redraws charts and gauges", func(t *testing.T) {
-		checkApplyThemeRedraws(t, js)
-	})
 }
 
 // checkModeIconsInToggle checks that both mode icons sit in the theme toggle button.
@@ -359,15 +355,6 @@ func checkUpdateThemeToggle(t *testing.T, js string) {
 	if strings.Contains(body, "textContent") {
 		t.Error("updateThemeToggle: expected no textContent write, the icon is shown by CSS")
 	}
-}
-
-// checkApplyThemeRedraws checks that applyTheme redraws the charts and gauges through repaintCanvases.
-func checkApplyThemeRedraws(t *testing.T, js string) {
-	t.Helper()
-	requireContains(t, "applyTheme", jsFunctionBody(js, "function applyTheme(theme)"),
-		"updateThemeToggle();", "repaintCanvases();")
-	requireContains(t, "repaintCanvases", jsFunctionBody(js, "function repaintCanvases()"),
-		"renderMetrics(latestSnapshot)", "renderHistory(latestHistory)")
 }
 
 func TestAppJS_NetworkRateNames_AC13(t *testing.T) {

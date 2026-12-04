@@ -11,12 +11,13 @@ profile and owned by this repository: keep it true when the build changes.
 - `gofmt` as the formatter, `go vet` and **golangci-lint** `v2.15.0` (configured in `.golangci.yml`) as the
   analyzers, `govulncheck` (a `tool` dependency in `go.mod`) for known vulnerabilities.
 - The SessionStart hook `.claude/hooks/session-start.sh` runs `go mod download` in remote sessions.
+- Chrome or Chromium for the browser tests of `internal/web` (`TestBrowser_`, decision 0050), driven by `github.com/chromedp/chromedp`, a test-only dependency; `PIMONITOR_CHROME` names the browser executable, else the first of `chromium`, `chromium-browser`, `google-chrome`, `google-chrome-stable`, `headless_shell`, `chrome` on `PATH` is used.
 
 ## Layout
 
 - Production code: `cmd/pimonitor` (the binary), `internal/collector`, `internal/alert`, `internal/httpapi`,
   `internal/web` (with the embedded dashboard assets under `internal/web/assets/`: vanilla HTML/CSS/JS, no build
-  step and no JS test framework) and `internal/config`.
+  step; the scripts and the stylesheet are run by the browser tests of `internal/web` (`TestBrowser_`, headless Chrome or Chromium through chromedp)) and `internal/config`.
 - Packaging: `packaging/` (`install.sh`, `download-latest.sh`, the systemd units, `pimonitor.example.yaml`); releases
   are built by GoReleaser (`.goreleaser.yaml`, `.github/workflows/release.yml`).
 - `Makefile`: `make build` (native, `bin/pimonitor`), `make build-arm64`, `make build-arm` (`GOARM=6`), `make run`
@@ -35,6 +36,7 @@ profile and owned by this repository: keep it true when the build changes.
 | *Build* | `go build ./...` |
 | *Test* | `go test ./... -race` |
 | *Single test* | `go test ./<package> -run '^TestName$'` |
+| *Test (browser)* | `go test ./internal/web -race -run '^TestBrowser'` |
 | *Test (project)* | `go test ./<package>/... -race` (the package of the changed code; a `patch` that changes only test code, `.squad/routing.md` *Gates of a patch* — it writes no coverage report, so a `patch` that changes production code runs *Test with coverage* instead) |
 | *Test with coverage* | `go test ./... -race -coverprofile=coverage.out` (overwrites `coverage.out`) |
 | *Coverage gate* | `python3 .squad/tools/coverage-check.py` |
@@ -177,6 +179,7 @@ time so results are attributable.
 
 ## Known pitfalls
 
+- The browser tests (`TestBrowser_` in `internal/web`) skip with `browser tests skipped: no Chrome or Chromium found (set PIMONITOR_CHROME)` when no browser is found, so a green local run without a browser has not run them; with `CI` set (GitHub sets it in every job) they fail instead. Set `PIMONITOR_CHROME` for a browser that is not on `PATH` under one of the searched names.
 - `make test` runs `go test ./...` without `-race`; the squad's *Test* and *Test with coverage* add it, and CI runs
   with it.
 - `golangci-lint` must be on the PATH; the version in CI (`.github/workflows/ci.yml`) is the reference.

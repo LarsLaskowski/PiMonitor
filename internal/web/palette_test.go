@@ -69,6 +69,25 @@ type cssRule struct {
 	decls     []cssDecl
 }
 
+// splitTopLevel splits a selector list on the commas outside parentheses, so
+// the selector list of :is(), :where(), :not() or :has() stays in its selector.
+func splitTopLevel(list string) []string {
+	var out []string
+	depth, start := 0, 0
+	for i, r := range list {
+		switch {
+		case r == '(':
+			depth++
+		case r == ')' && depth > 0:
+			depth--
+		case r == ',' && depth == 0:
+			out = append(out, list[start:i])
+			start = i + 1
+		}
+	}
+	return append(out, list[start:])
+}
+
 // parseCSSRules returns every innermost rule of css (rules inside @media
 // included) with its comma-separated selectors and its declarations in
 // source order. Comments are removed first.
@@ -76,7 +95,7 @@ func parseCSSRules(css string) []cssRule {
 	var rules []cssRule
 	for _, m := range cssRuleRE.FindAllStringSubmatch(cssCommentRE.ReplaceAllString(css, ""), -1) {
 		var r cssRule
-		for _, s := range strings.Split(m[1], ",") {
+		for _, s := range splitTopLevel(m[1]) {
 			if s = strings.Join(strings.Fields(s), " "); s != "" {
 				r.selectors = append(r.selectors, s)
 			}
@@ -90,6 +109,29 @@ func parseCSSRules(css string) []cssRule {
 		rules = append(rules, r)
 	}
 	return rules
+}
+
+func TestParseCSSRules_TopLevelCommas_AC6(t *testing.T) {
+	tests := []struct {
+		name string
+		css  string
+		want []string
+	}{
+		{"AC6 a comma inside :is() stays in its selector", ":is(a, b) c, d { color: red }", []string{":is(a, b) c", "d"}},
+		{"AC6 a plain selector list splits on every comma", "a, b { color: red }", []string{"a", "b"}},
+		{"AC6 :where(), :not() and :has() keep their lists", ":where(x, y), :not(.a, .b) p,\n:has(> i, > b) { color: red }", []string{":where(x, y)", ":not(.a, .b) p", ":has(> i, > b)"}},
+		{"AC6 nested parentheses keep their commas", ":is(:not(a, b), c) d, e { color: red }", []string{":is(:not(a, b), c) d", "e"}},
+		{"AC6 whitespace is collapsed, inside parentheses too", ":is(a,\n   b)   c ,  d { color: red }", []string{":is(a, b) c", "d"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			rules := parseCSSRules(tc.css)
+
+			if len(rules) != 1 || !slices.Equal(rules[0].selectors, tc.want) {
+				t.Errorf("parseCSSRules(%q) = %+v, want one rule with the selectors %q", tc.css, rules, tc.want)
+			}
+		})
+	}
 }
 
 func (r cssRule) has(selector string) bool {
