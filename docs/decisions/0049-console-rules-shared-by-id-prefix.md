@@ -20,8 +20,10 @@ scoping to the plan and requires that Console looks exactly as before, with no t
    Cost: a future theme id starting with `console-` inherits Console's rules, so the convention is documented.
 2. **A second selector per rule (`…="console"] X, …="console-color"] X`)** — explicit. Cost: about 70 selectors
    doubled, and every later Console rule has to remember the second one.
-3. **`:root:is([data-style="console"], [data-style="console-color"])`** — one prefix. Cost: a comma inside a
-   selector, which the CSS reader of the asset tests splits on, and a longer prefix on every rule.
+3. **`:root:is([data-style="console"], [data-style="console-color"])`** — one prefix. Cost: a longer prefix on
+   every rule and a list to extend for each further variant (when this was decided, the CSS reader of the asset
+   tests also split on the comma inside `:is()`; [0050](0050-dashboard-scripts-tested-in-headless-chromium.md)
+   removed that limit).
 4. **A copy of every Console rule under the Console Color scope** — independent themes. Cost: about 300 duplicated
    lines that drift apart.
 5. **A base-theme field in the registry that `theme-init.js` writes to a second attribute** — general. Cost: a
