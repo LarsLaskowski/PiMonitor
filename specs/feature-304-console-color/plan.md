@@ -118,6 +118,8 @@ Existing test code the change affects, adapted by the Tester in step 5:
   (rules under the prefix, the palette line exact), so the check is not vacuous.
 - `chart_test.go:51` → `themeColor('--accent', canvas)`; `gauge_test.go:579` →
   `themeColor(gaugeColorVar(colorClass), canvas)`; `openhab_test.go:195` → `themeColor(colors[line.key], canvas)`.
+- `palette_test.go:520` `checkCardNoTopBorder` (record 0039, Clear's look): its scan for a `border-top*` with
+  `--card-accent` skips rules whose every selector starts with `consoleColorScope` (step 6 decision).
 - Kept unchanged: `TestStyleCSS_ConsoleRulesScoped_AC12` (reads `consoleScope`), the palette-block tests using
   `themeSelectors("console", …)` (blocks stay exact), `TestStyleCSS_ThemeTokenSets_AC10`, `DRAWING_FALLBACKS` tests.
 
