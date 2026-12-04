@@ -1415,14 +1415,21 @@ func registryFixture(entries ...string) string {
 	return "const PIMONITOR_THEMES = Object.freeze([\n" + strings.Join(entries, "\n") + "\n]);\n"
 }
 
+func reportProblems(t *testing.T, problems []string) {
+	t.Helper()
+	for _, p := range problems {
+		t.Error(p)
+	}
+}
+
+const registryGoodEntry = "  Object.freeze({ id: 'clear', name: 'Clear' }),"
+
 func TestThemeRegistry_ConsolePrefixReserved(t *testing.T) {
 	src := readAsset(t, "theme-init.js")
-	good := "  Object.freeze({ id: 'clear', name: 'Clear' }),"
+	good := registryGoodEntry
 
 	t.Run("AC1 the shipped registry reserves the console- prefix", func(t *testing.T) {
-		for _, p := range consolePrefixProblems(registryIDs(t, src), consoleVariants) {
-			t.Error(p)
-		}
+		reportProblems(t, consolePrefixProblems(registryIDs(t, src), consoleVariants))
 	})
 
 	t.Run("AC1 AC5 an unlisted console-x id is reported with its name and the decision", func(t *testing.T) {
@@ -1447,9 +1454,7 @@ func TestThemeRegistry_ConsolePrefixReserved(t *testing.T) {
 	})
 
 	t.Run("AC6 the shipped registry is read completely", func(t *testing.T) {
-		for _, p := range registryReadProblems(src) {
-			t.Error(p)
-		}
+		reportProblems(t, registryReadProblems(src))
 	})
 
 	t.Run("AC6 AC5 a fully parsed fixture with comments passes", func(t *testing.T) {
@@ -1459,6 +1464,15 @@ func TestThemeRegistry_ConsolePrefixReserved(t *testing.T) {
 		}
 	})
 
+	t.Run("AC6 AC5 a source without the array fails", func(t *testing.T) {
+		if got := registryReadProblems("const OTHER = 1;"); len(got) != 1 || !strings.Contains(got[0], "PIMONITOR_THEMES") {
+			t.Errorf("registryReadProblems(no array) = %v, want one problem naming PIMONITOR_THEMES", got)
+		}
+	})
+}
+
+func TestThemeRegistry_SkippedEntriesFail(t *testing.T) {
+	good := registryGoodEntry
 	failing := map[string]struct{ entry, quoted string }{
 		"double-quoted id":   {`  Object.freeze({ id: "console-x", name: 'X' }),`, `console-x`},
 		"backtick id":        {"  Object.freeze({ id: `console-x`, name: 'X' }),", "`console-x`"},
@@ -1474,12 +1488,6 @@ func TestThemeRegistry_ConsolePrefixReserved(t *testing.T) {
 			}
 		})
 	}
-
-	t.Run("AC6 AC5 a source without the array fails", func(t *testing.T) {
-		if got := registryReadProblems("const OTHER = 1;"); len(got) != 1 || !strings.Contains(got[0], "PIMONITOR_THEMES") {
-			t.Errorf("registryReadProblems(no array) = %v, want one problem naming PIMONITOR_THEMES", got)
-		}
-	})
 }
 
 func TestStyleCSS_ConsoleVariantPaletteBlocks(t *testing.T) {
