@@ -1352,7 +1352,6 @@ var consoleVariants = []string{"console-color"}
 
 var (
 	prefixMatchRE  = regexp.MustCompile(`(?i)\[\s*(?:[a-z0-9_*-]*\|)?data-style\s*\|=\s*(?:"([^"]*)"|'([^']*)'|([^\s\]"']+))`)
-	registryBodyRE = regexp.MustCompile(`(?s)const PIMONITOR_THEMES = Object\.freeze\(\[(.*?)\]\);`)
 	registryJunkRE = regexp.MustCompile(`[\s,]+`)
 )
 
@@ -1378,7 +1377,7 @@ func consolePrefixProblems(ids, variants []string) []string {
 // read: it removes every entry it parses and the comments, and any text left
 // besides whitespace and commas is a problem.
 func registryReadProblems(src string) []string {
-	m := registryBodyRE.FindStringSubmatch(src)
+	m := themeRegistryRE.FindStringSubmatch(src)
 	if m == nil {
 		return []string{"theme-init.js: no PIMONITOR_THEMES array found"}
 	}
