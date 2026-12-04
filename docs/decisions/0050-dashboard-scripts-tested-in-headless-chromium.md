@@ -44,5 +44,8 @@ is set, where they fail. How they are written is in [`UNIT_TESTS.md`](../UNIT_TE
 - The CSS reader of the remaining text checks splits a selector list only on top-level commas, so it no longer
   limits a selector such as `:is(…, …)`.
 - CI needs Chrome on its runner; the GitHub-hosted Ubuntu image ships it. A runner without it fails the test job.
+- The GitHub-hosted runner forbids the unprivileged user namespaces Chrome's sandbox needs, so with `CI` set the
+  browser starts with `--no-sandbox`; elsewhere it keeps the sandbox unless the tests run as root (chromedp's rule).
+  The browser loads only the loopback test server and resolves no other host, which keeps that exposure small.
 - The checks that [0031](0031-dashboard-loaded-hidden-defers-initial-load.md) left to a manual browser run can now
   be automated; that is a later change.

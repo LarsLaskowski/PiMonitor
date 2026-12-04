@@ -89,17 +89,30 @@ func requireBrowser(t *testing.T) string {
 	return ""
 }
 
+// withoutSandbox reports whether the browser starts without its sandbox: only
+// when the CI environment variable is set, because the GitHub-hosted runner
+// forbids the unprivileged user namespaces Chrome's sandbox needs. Elsewhere
+// chromedp's own rule applies: the sandbox stays on unless the test runs as
+// root. The browser loads nothing but the loopback test server.
+func withoutSandbox(getenv func(string) string) bool {
+	return getenv("CI") != ""
+}
+
 // newBrowser starts a headless browser for one top-level test and returns its
 // context; the browser stops when the test ends. It resolves no host name but
 // 127.0.0.1 and uses no proxy.
 func newBrowser(t *testing.T) context.Context {
 	t.Helper()
 	path := requireBrowser(t)
-	ctx, cancel := chromedp.NewContext(context.Background(), chromedp.WithAllocatorOptions(
+	opts := []chromedp.ExecAllocatorOption{
 		chromedp.ExecPath(path),
 		chromedp.Flag("no-proxy-server", true),
 		chromedp.Flag("host-resolver-rules", "MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"),
-	))
+	}
+	if withoutSandbox(os.Getenv) {
+		opts = append(opts, chromedp.NoSandbox)
+	}
+	ctx, cancel := chromedp.NewContext(context.Background(), chromedp.WithAllocatorOptions(opts...))
 	t.Cleanup(cancel)
 	// The first run starts the browser; it must not carry a timeout, which
 	// would stop the browser with it.
@@ -550,6 +563,29 @@ func TestMissingBrowser_SkipOrFail_AC4(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestWithoutSandbox_OnlyInCI_AC4 pins when the browser starts without its
+// sandbox: with CI set, never otherwise (chromedp then decides by the user).
+func TestWithoutSandbox_OnlyInCI_AC4(t *testing.T) {
+	t.Run("AC4 with CI set the browser starts without its sandbox", func(t *testing.T) {
+		env := func(name string) string {
+			if name == "CI" {
+				return "true"
+			}
+			return ""
+		}
+
+		if !withoutSandbox(env) {
+			t.Errorf("withoutSandbox(CI=true) = false, want true")
+		}
+	})
+
+	t.Run("AC4 without CI the browser keeps chromedp's sandbox rule", func(t *testing.T) {
+		if withoutSandbox(fakeEnv("/opt/bin/chromium").get) {
+			t.Errorf("withoutSandbox(CI unset) = true, want false")
+		}
+	})
 }
 
 // fakeEnv is an environment of one variable, PIMONITOR_CHROME.

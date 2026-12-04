@@ -64,6 +64,9 @@ not be merged; see the checklist in [`.github/pull_request_template.md`](../.git
    and counts the draws of each canvas; nothing waits on the clock, and transitions are finished before a
    measurement. Without a browser the tests skip with `browser tests skipped: no Chrome or Chromium found (set
    PIMONITOR_CHROME)`; when the `CI` environment variable is set they fail instead, so CI runs the whole tier.
+   The browser keeps its sandbox unless the tests run as root (chromedp's rule) or `CI` is set: the GitHub-hosted
+   runner forbids the user namespaces the sandbox needs, so CI starts it with `--no-sandbox`, which is safe only
+   because it loads nothing but the loopback test server.
    `PIMONITOR_CHROME` names the browser executable, else the first of `chromium`, `chromium-browser`,
    `google-chrome`, `google-chrome-stable`, `headless_shell`, `chrome` on `PATH` is used. Run them alone with
    `go test ./internal/web -race -run '^TestBrowser'`.

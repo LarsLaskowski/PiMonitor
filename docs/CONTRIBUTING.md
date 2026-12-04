@@ -42,7 +42,8 @@ dependency in `go.mod` and runs as `go tool govulncheck ./...`.
 Chrome or Chromium is optional: only the browser tests of `internal/web` (`TestBrowser_*`) need it, and without
 one they skip. Put it on `PATH` (`chromium`, `chromium-browser`, `google-chrome`, `google-chrome-stable`,
 `headless_shell` or `chrome`) or point `PIMONITOR_CHROME` at the executable. With `CI` set (as GitHub does in
-every job) a missing browser fails them instead.
+every job) a missing browser fails them instead, and the browser starts without its sandbox, which the
+GitHub-hosted runner cannot provide; locally it keeps the sandbox unless the tests run as root.
 
 > [!IMPORTANT]
 > The above steps are a one-time setup for your machine and do not need to be repeated

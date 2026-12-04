@@ -179,7 +179,7 @@ time so results are attributable.
 
 ## Known pitfalls
 
-- The browser tests (`TestBrowser_` in `internal/web`) skip with `browser tests skipped: no Chrome or Chromium found (set PIMONITOR_CHROME)` when no browser is found, so a green local run without a browser has not run them; with `CI` set (GitHub sets it in every job) they fail instead. Set `PIMONITOR_CHROME` for a browser that is not on `PATH` under one of the searched names.
+- The browser tests (`TestBrowser_` in `internal/web`) skip with `browser tests skipped: no Chrome or Chromium found (set PIMONITOR_CHROME)` when no browser is found, so a green local run without a browser has not run them; with `CI` set (GitHub sets it in every job) they fail instead. Set `PIMONITOR_CHROME` for a browser that is not on `PATH` under one of the searched names. With `CI` set the browser also starts with `--no-sandbox` (the GitHub-hosted runner cannot provide Chrome's sandbox); locally the sandbox stays on unless the tests run as root.
 - `make test` runs `go test ./...` without `-race`; the squad's *Test* and *Test with coverage* add it, and CI runs
   with it.
 - `golangci-lint` must be on the PATH; the version in CI (`.github/workflows/ci.yml`) is the reference.

@@ -32,7 +32,7 @@ selector lists on every comma (`:79`).
 | 13 | 0049 is unreleased (no tag contains it), 0031 is released (v1.4.0) | `git tag --contains` | confirmed |
 | 14 | `Emulation.setEmulatedMedia` with `prefers-color-scheme` fires the page's `matchMedia(…).addEventListener('change')` listener | to verify: Tester, step 5, first case of the live-scheme subtest; if it does not fire, the Tester reports before writing more (Lead decides) | unverified |
 | 15 | `document.getAnimations()` returns the running CSS transitions and `finish()` jumps each to its end, so a measured fill extent is final | to verify: Tester, step 5, in the fill-extent subtest (a measurement right after a value change equals the final one) | unverified |
-| 16 | The GitHub-hosted `ubuntu-latest` runner has Chrome on `PATH` and starts it as its non-root user with the sandbox, and GitHub sets `CI` in every job | to verify: the early draft PR's CI run and the AC4 dry run (orchestrator); fallback below (*Approach*, Browser) | unverified |
+| 16 | The GitHub-hosted `ubuntu-latest` runner has Chrome on `PATH` but cannot start its sandbox as its non-root user (AppArmor forbids the unprivileged user namespaces); GitHub sets `CI` in every job | measured: the first CI run of draft PR #320 (Chrome died with "No usable sandbox … AppArmor"); the decided fallback is applied (*Approach*, Browser); `CI` in every job: the AC4 dry run (orchestrator) | refuted (sandbox), fallback applied |
 
 ## Acceptance criteria
 
@@ -60,7 +60,7 @@ selector lists on every comma (`:79`).
 | AC1 | check: the Reviewer reads the *Test (browser)* row of `.squad/stack.md` and the browser section of `docs/UNIT_TESTS.md` against the harness; the tests of AC2 are the tier | — |
 | AC2 | `TestBrowser_ThemeInit_AC2`, `TestBrowser_ThemeChoice_AC2`, `TestBrowser_StorageThrows_AC2` (theme_test.go), `TestBrowser_PerCoreMeters_AC2`, `TestBrowser_PerCoreLayout_AC2` (percore_test.go); check: the Tester's step-5 report names, per mutant of *Mutations* (run in a scratch worktree), the failing test and the passing run on the unchanged head, and the Reviewer confirms every mutant is listed and caught | `internal/web/theme_test.go`, `internal/web/percore_test.go` |
 | AC3 | `TestBrowser_OnlyLoopbackRequests_AC3`; check: the Reviewer finds no sleep, no wall-clock read and no duration assertion in the browser tests | `internal/web/testhelpers_test.go` |
-| AC4 | `TestMissingBrowser_SkipOrFail_AC4`; CI: dry run on the early draft PR — the Tester's patch makes `findBrowser` report no browser, CI's test jobs must turn red, then the revert (*Dry-run artifacts*) | `internal/web/testhelpers_test.go` |
+| AC4 | `TestMissingBrowser_SkipOrFail_AC4`, `TestWithoutSandbox_OnlyInCI_AC4`; CI: dry run on the early draft PR — the Tester's patch makes `findBrowser` report no browser, CI's test jobs must turn red, then the revert (*Dry-run artifacts*) | `internal/web/testhelpers_test.go` |
 | AC5 | check: the Reviewer compares the diff of the test files with *Removals* | — |
 | AC6 | `TestParseCSSRules_TopLevelCommas_AC6` | `internal/web/palette_test.go` |
 | AC7 | check: the Dev runs `go list -deps ./cmd/pimonitor` (no `chromedp`, `cdproto`, `go-json-experiment`) and `go tool govulncheck -test ./...` (clean) in step 6 and reports both; CI: the `govulncheck` job; the gates of step 7 | — |
@@ -82,8 +82,9 @@ found and CI is set: <error>` when `CI` is non-empty — the decision is the pur
 top-level test (chromedp's default options, `ExecPath`, `no-proxy-server`, `host-resolver-rules` = `MAP * ~NOTFOUND, EXCLUDE 127.0.0.1` — measured by Security: without the `EXCLUDE` the
 loopback test server is not reachable), a tab per page, both cancelled in `t.Cleanup`; each page or subtest gets its
 own context timeout of 60 s, derived from the tab's context after its first run (never on the browser's first run,
-chromedp's rule), which guards against a hang and is asserted on by nothing. If the first CI run shows that Chrome cannot start its sandbox, the Tester adds chromedp's `NoSandbox`
-option for the CI case only (the browser loads nothing but the loopback test server); no other fallback.
+chromedp's rule), which guards against a hang and is asserted on by nothing. With `CI` set, `withoutSandbox(getenv)` is true and `newBrowser` appends chromedp's `NoSandbox` option,
+because the GitHub runner cannot start Chrome's sandbox (fact 16); elsewhere the sandbox stays (chromedp drops it only
+as root). The browser loads nothing but the loopback test server.
 
 **Server.** `httptest.NewServer` over `httpapi.New(provider, cfg, h, discard logger).Handler()`, `h` from `Handler()`:
 the real routes, JSON encoding, headers and CSP. `cfg.Client` holds `poll_interval_seconds: 5`, the thresholds of
@@ -249,7 +250,8 @@ runtime dependency, checked by AC7's `go list -deps ./cmd/pimonitor`.
 
 - [x] No limits: no parsed input is added.
 - [x] None: no message reaches a user.
-- The browser starts with its sandbox except as root (chromedp's rule) and, only if CI requires it, `NoSandbox` in CI;
+- The browser starts with its sandbox, except as root (chromedp's rule) and with `CI` set, where it starts with
+  `--no-sandbox` because the GitHub runner forbids the user namespaces the sandbox needs (fact 16);
   it loads only the loopback `httptest` server, resolves no host name other than `127.0.0.1`
   (`host-resolver-rules` = `MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`) and uses no proxy. Requests of the browser process
   itself, which the tab's network events do not show, are kept off the network by chromedp's default
