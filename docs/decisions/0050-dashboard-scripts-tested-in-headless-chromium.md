@@ -1,6 +1,6 @@
 # 0050: The dashboard scripts are tested in headless Chromium driven by chromedp
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-04
 - **Area:** —
 - **Source:** Issue #313
