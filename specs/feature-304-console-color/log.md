@@ -27,3 +27,4 @@ are quoted in full.
 | 2026-12-04 09:13 | 8 Review delta | Reviewer | VERDICT: APPROVE on b509544a0b7fb124a8ef4cf1ce2052236ff03f95 — both fixes hold; note: sample data shows count 3 with 'Show 1 update' (not a code issue) (opus/medium · 7,246 tokens · 4 tool uses · 14 s · 8 in · 1,629 out · 350,811 cache read · 8,815 cache write · 73,425 weighted · continued) |
 | 2026-12-04 09:14 | 9 PR approval | Lead | RESULT: APPROVED — records 0048/0049 set to Accepted; sample-data nit accepted unfixed (opus/medium · 32,771 tokens · 7 tool uses · 34 s · 14 in · 3,060 out · 173,601 cache read · 19,028 cache write · 95,558 weighted) |
 | 2026-12-04 09:14 | 7 Gate stamp | Orchestrator | PASS on e41a707526bd20c670bc7d8ecfea856e65ff726a (tier standard, verbatim): Format check pass; decision-check.py pass; scope-check.py pass |
+| 2026-12-04 09:14 | 10 Triage skipped | Orchestrator | no follow-up issues created by this run |
