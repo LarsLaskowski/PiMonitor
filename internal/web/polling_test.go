@@ -156,8 +156,8 @@ func checkFirstShow(body string) string {
 // TestAppJS_InitialLoadWaitsForVisibility guards issue #203: a page loaded
 // in a background tab must not poll the Pi. main starts the initial load
 // only while the page is visible; the first show runs it instead of the
-// refresh of a later show. A source scan, since the repository has no
-// JavaScript test runner.
+// refresh of a later show. A source scan; the follow-up of issue #313 moves
+// it onto the browser tier.
 func TestAppJS_InitialLoadWaitsForVisibility(t *testing.T) {
 	data, err := assetsFS.ReadFile("assets/app.js")
 	if err != nil {

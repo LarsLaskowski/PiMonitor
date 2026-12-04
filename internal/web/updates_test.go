@@ -32,8 +32,8 @@ func requireAll(t *testing.T, where, body string, wants ...string) {
 }
 
 // TestAppJS_UpdatesCardFollowsCheckStatus guards the dashboard's Updates card
-// per updates.check_status. There is no JS runner, so it scans the source of
-// renderUpdates and aptCheckedLine.
+// per updates.check_status. It scans the source of renderUpdates and
+// aptCheckedLine.
 func TestAppJS_UpdatesCardFollowsCheckStatus(t *testing.T) {
 	t.Run("AC4 count only when ok", func(t *testing.T) {
 		body := appFunction(t, "renderUpdates")

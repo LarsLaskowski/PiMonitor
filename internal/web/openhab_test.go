@@ -6,9 +6,8 @@ import (
 	"testing"
 )
 
-// The openHAB card (issue #181) has no JS test runner (docs/UNIT_TESTS.md),
-// so these guards scan the committed assets for the polling, visibility and
-// warning wiring the plan fixes.
+// The guards of the openHAB card (issue #181) scan the committed assets for
+// the polling, visibility and warning wiring the plan fixes.
 
 // enclosingFunctionBody returns the body of the innermost `function`
 // declaration of src that contains needle, or "" when there is none.
