@@ -42,7 +42,7 @@ sizes and contrast. The user viewing the Pi in a browser relies on it. What the 
   `--shadow` and `--dialog-shadow` are `0 0 0 transparent` instead of `none`, which would make the
   `box-shadow` list of `.theme-toggle:hover` invalid. Its look beyond tokens is rules in `style.css` whose every
   selector starts with `:root[data-style|="console"]`, the prefix match that applies to the id `console` and to every id
-  starting with `console-` (a new theme id must not start with `console-` unless it is a Console variant); the palette blocks stay
+  starting with `console-` (a new theme id must not start with `console-` unless it is a Console variant); a test (`theme_test.go`) guards this against its list of Console variants and rejects the prefix match on `data-style` for any other value; the palette blocks stay
   exact (`="console"`). Only the unit gap `.metric-unit::before` is an unscoped rule.
 - Berry (soft, rounded, one accent) has the same three blocks, with a raspberry `--accent` and every `--accent-<card>`
   equal to it, and its look beyond tokens is rules whose every selector starts with `:root[data-style="berry"]`,
