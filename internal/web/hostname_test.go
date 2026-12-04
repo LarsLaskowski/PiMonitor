@@ -7,9 +7,8 @@ import (
 )
 
 // The host name (issue #179) is shown in the header, the tab title and the
-// System card. There is no JS test runner (docs/UNIT_TESTS.md), so these
-// guards scan the committed assets for the markup, script and styles the
-// plan fixes literally.
+// System card. These guards scan the committed assets for the markup,
+// script and styles the plan fixes literally.
 
 const hostnameHeaderH1 = `<h1>PiMonitor<span class="header-hostname hidden" id="header-hostname">` +
 	`(<span class="header-hostname-name" id="header-hostname-name"></span>)</span></h1>`

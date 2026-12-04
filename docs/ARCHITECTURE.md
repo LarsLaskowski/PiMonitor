@@ -556,7 +556,10 @@ next to its packaging files, so installing from a release never needs anything e
 are the binary and the packaging files it ships next to.
 
 **CI** (`.github/workflows/ci.yml`) runs `go build ./...`, `go vet ./...`,
-`go test ./... -race -cover`, and `golangci-lint run` on every push/PR to `main`, plus a
+`go test ./... -race -cover`, and `golangci-lint run` on every push/PR to `main`. The test jobs
+include the browser tests of `internal/web`, which run the dashboard scripts and stylesheet in the runner's
+Chrome and fail when it is missing (`CI` is set; locally they skip,
+[decision 0050](decisions/0050-dashboard-scripts-tested-in-headless-chromium.md)). Beside them runs a
 separate cross-compile job (build-only, `arm`/`arm64`) so a target-platform build break is
 caught even though the runner itself is `amd64` and cannot execute Pi-only code paths. A
 `sonarqube` job (skipped for Dependabot PRs, which don't receive repository secrets)

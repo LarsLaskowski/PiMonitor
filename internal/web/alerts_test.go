@@ -202,8 +202,8 @@ func TestStyleCSS_AlertStylesReuseWarnCritVariables(t *testing.T) {
 	}
 }
 
-// The openHAB alert badge and highlight (issue #184, AC10) have no JS test
-// runner (docs/UNIT_TESTS.md), so these guards scan the committed assets.
+// The guards of the openHAB alert badge and highlight (issue #184, AC10)
+// scan the committed assets.
 
 func TestIndexHTML_OpenHABAlertBadge_AC10(t *testing.T) {
 	html := readAsset(t, "index.html")

@@ -43,14 +43,35 @@ not be merged; see the checklist in [`.github/pull_request_template.md`](../.git
    before the initial load and before the timers start, so a tab that opens hidden makes no
    request until it is shown (issue #203); `internal/web/thresholds_test.go` likewise
    compares the values of the dashboard's fallback thresholds with `config.Default()`, not
-   only their key set. A JS test framework is
-   deliberately not part of this repository (see below), and these scans are the only way to
-   guard client-side behavior that unit tests can't reach.
+   only their key set. Such a scan guards a static property of the source; behavior of the
+   scripts (what they do when the page loads, is clicked or polls) is tested in the browser
+   tier (item 4).
    `internal/web/palette_test.go` pins the dashboard's colour tokens and the contrast ratio of each text and
    background pair, and `internal/web/icons_test.go` scans the assets for emoji, so no symbol stands in for an
    inline SVG icon.
 
-4. **Integration / hardware tests**
+4. **Browser tests**
+
+   The `TestBrowser_` tests of `internal/web` run `index.html` with `theme-init.js`, `app.js`, `chart.js`,
+   `gauge.js` and `style.css` in headless Chrome or Chromium, driven by chromedp
+   ([decision 0050](decisions/0050-dashboard-scripts-tested-in-headless-chromium.md)). Use them instead of a
+   text check whenever the criterion is behavior or rendering: what an attribute, stored value, element or
+   computed style becomes after a load, a click, a poll or a theme change, or how the layout fits. The page is
+   served by the real `httpapi` server (routes, JSON encoding, headers, Content-Security-Policy) over the fake
+   metrics of `fakeProvider`, on a loopback `httptest` server; the browser resolves no other host and uses no
+   proxy. An init script added before the page's own scripts records `setInterval`/`setTimeout` instead of
+   running them (the test fires a poll with `__pm.fire(delay)` and awaits it), seeds or blocks `localStorage`,
+   and counts the draws of each canvas; nothing waits on the clock, and transitions are finished before a
+   measurement. Without a browser the tests skip with `browser tests skipped: no Chrome or Chromium found (set
+   PIMONITOR_CHROME)`; when the `CI` environment variable is set they fail instead, so CI runs the whole tier.
+   The browser keeps its sandbox unless the tests run as root (chromedp's rule) or `CI` is set: the GitHub-hosted
+   runner forbids the user namespaces the sandbox needs, so CI starts it with `--no-sandbox`, which is safe only
+   because it loads nothing but the loopback test server.
+   `PIMONITOR_CHROME` names the browser executable, else the first of `chromium`, `chromium-browser`,
+   `google-chrome`, `google-chrome-stable`, `headless_shell`, `chrome` on `PATH` is used. Run them alone with
+   `go test ./internal/web -race -run '^TestBrowser'`.
+
+5. **Integration / hardware tests**
 
    PiMonitor does not have tests that touch real `/proc`/`/sys`/`vcgencmd` on a live
    system, and does not have a build tag or CI job for running on actual Raspberry Pi
@@ -60,7 +81,7 @@ not be merged; see the checklist in [`.github/pull_request_template.md`](../.git
    claiming coverage that doesn't exist; in a squad run, a check on real Pi hardware is a manual test the plan
    names with the build it runs on (`.squad/routing.md`, *Criteria verified only in CI*).
 
-5. **Load tests**
+6. **Load tests**
 
    PiMonitor does not currently have load tests.
 
@@ -88,13 +109,16 @@ not be merged; see the checklist in [`.github/pull_request_template.md`](../.git
 | Assertions | Plain `if got != want { t.Fatalf(...) }` / `t.Errorf(...)` — no assertion or matcher library |
 | Mocking | No mocking framework. Fixtures (temp files via `t.TempDir()`, in-memory fixture strings) and small hand-written fakes (e.g. `fakeMetrics` in `httpapi`), listed under *Test doubles*, instead |
 | HTTP testing | `net/http/httptest` (`httptest.NewRecorder`, `httptest.NewRequest`) |
+| Browser tests | `github.com/chromedp/chromedp` driving headless Chrome or Chromium (`internal/web`, `TestBrowser_` tests only; test-only dependency) |
 | Race/coverage | `go test ./... -race -cover` (CI); `-race` is not run by `make test` locally, run it explicitly when touching concurrent code (`collector`, `alert`) |
 | Lint | `golangci-lint run` (`make lint`): golangci-lint's default linters plus `gocognit`, configured in `.golangci.yml`; use the version CI pins. The squad runs it through the *Analyzer gate* (`.squad/stack.md`) |
 
 Do not introduce a third-party test framework, assertion library (e.g. `testify`), or
 mocking library — the project standardizes on the standard library `testing` package and
 hand-written fakes, consistent with its overall "prefer the standard library" dependency
-policy (see [`CONTRIBUTING.md`](CONTRIBUTING.md)).
+policy (see [`CONTRIBUTING.md`](CONTRIBUTING.md)). The one exception is chromedp, the single
+browser driver of the browser tests, imported only by test files
+([decision 0050](decisions/0050-dashboard-scripts-tested-in-headless-chromium.md)).
 
 ## Test doubles
 
@@ -114,6 +138,9 @@ each: the double, where it lives and what it stands in for; how it behaves is re
   Authorization headers, a fake root with install paths and `/proc/<pid>` JVMs, and the collector built against
   them; `peerOwnerRecorder` and `writeProcNet` (`openhab_linux_test.go`) — a recording `PeerOwnerFunc` and fake
   `/proc/net/tcp*`
+- `fakeProvider` and `openDashboard` with `dashboardInitScript` (`internal/web/testhelpers_test.go`) — the
+  `MetricsProvider` behind a real `httpapi` server for the browser tests, and the dashboard loaded in a headless
+  browser tab with recorded timers, seeded or blocked storage and counted canvas draws
 - `newScriptEnv`, `writeStubCurl`, `writeReleaseArchive` (`internal/packaging/download_latest_test.go`) — a scratch
   PATH of real tools for `download-latest.sh`, a `curl` stub serving files and logging URLs, and a generated
   release archive with its SHA-256
@@ -367,7 +394,8 @@ excluded from its coverage measure.
 - [ ] New `internal/collector` parsers accept their source path/input as a field or
       parameter so tests can substitute a `t.TempDir()` fixture instead of a real
       `/proc`/`/sys` path.
-- [ ] No third-party test/assertion/mocking library introduced.
+- [ ] No third-party test/assertion/mocking library introduced (chromedp, the browser tests' driver, is the
+      one exception).
 - [ ] Passes with `-race`; no real network or clock (a time bound only as a ratio of two durations).
 - [ ] *Format*, the *Analyzer gate* and the *Coverage gate* (at least 80 % on new/changed production code and
       overall) from `.squad/stack.md` pass.

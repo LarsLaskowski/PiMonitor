@@ -39,6 +39,12 @@ than the one `go.mod` asks for, so if that default is older than the `go` line i
 `GOTOOLCHAIN=go1.27.4 go install …`). `govulncheck` needs no install: it is a `tool`
 dependency in `go.mod` and runs as `go tool govulncheck ./...`.
 
+Chrome or Chromium is optional: only the browser tests of `internal/web` (`TestBrowser_*`) need it, and without
+one they skip. Put it on `PATH` (`chromium`, `chromium-browser`, `google-chrome`, `google-chrome-stable`,
+`headless_shell` or `chrome`) or point `PIMONITOR_CHROME` at the executable. With `CI` set (as GitHub does in
+every job) a missing browser fails them instead, and the browser starts without its sandbox, which the
+GitHub-hosted runner cannot provide; locally it keeps the sandbox unless the tests run as root.
+
 > [!IMPORTANT]
 > The above steps are a one-time setup for your machine and do not need to be repeated
 > after the initial configuration.
@@ -72,6 +78,7 @@ gracefully instead of failing.
 
 ```sh
 go test ./... -race  # Test (make test runs go test ./... without -race)
+go test ./internal/web -race -run '^TestBrowser'  # Test (browser): needs Chrome or Chromium, skips without
 make lint            # golangci-lint run
 ```
 
@@ -173,6 +180,9 @@ and described in [`ARCHITECTURE.md`](ARCHITECTURE.md) unless a change explicitly
   for config parsing; `/proc`- and `/sys`-parsing is hand-rolled rather than pulled in via a
   library such as `gopsutil`, to keep the binary size and dependency surface small on
   constrained hardware. Adding a new dependency needs a clear justification, not just convenience.
+  `github.com/chromedp/chromedp` (with its `cdproto` and `go-json-experiment` requirements) is the one
+  test-only dependency: it drives the browser tests and is imported by `_test.go` files only, so it never
+  reaches the binary ([decision 0050](decisions/0050-dashboard-scripts-tested-in-headless-chromium.md)).
 - `internal/web/assets/app.js` must never assign non-empty content to `.innerHTML`; build DOM
   nodes with `document.createElement` + `textContent` instead. This is enforced by
   `internal/web/xss_test.go` — see [`ARCHITECTURE.md`](ARCHITECTURE.md#web-dashboard-internalweb).

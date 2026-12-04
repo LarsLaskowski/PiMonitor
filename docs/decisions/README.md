@@ -116,4 +116,5 @@ once in the [area document](../areas/README.md) of the record's area, and the re
 | [0047](0047-per-core-list-keeps-explicit-list-role.md) | The per-core list keeps its explicit list role despite SonarQube's redundancy rule | Accepted | 2026-12-02 |
 | [0048](0048-console-color-ok-in-per-card-accent.md) | Console Color draws the `ok` level in a per-card accent from a cool palette | Accepted | 2026-12-04 |
 | [0049](0049-console-rules-shared-by-id-prefix.md) | Console's rules apply to every theme whose id is `console` or starts with `console-` | Accepted | 2026-12-04 |
+| [0050](0050-dashboard-scripts-tested-in-headless-chromium.md) | The dashboard scripts are tested in headless Chromium driven by chromedp | Accepted | 2026-12-04 |
 <!-- project:end index -->

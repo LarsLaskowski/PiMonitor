@@ -6,9 +6,8 @@ import (
 )
 
 // appJS returns the embedded dashboard script for the source-scanning
-// guards below. A JS test framework is deliberately not part of this
-// repository (see docs/UNIT_TESTS.md), so scanning the committed source is the
-// only way to guard client-side behavior that Go tests can't execute.
+// guards below; script behavior belongs in the browser tier
+// (testhelpers_test.go, docs/UNIT_TESTS.md).
 func appJS(t *testing.T) string {
 	t.Helper()
 	data, err := assetsFS.ReadFile("assets/app.js")

@@ -1,7 +1,9 @@
 package web
 
 import (
+	"context"
 	"fmt"
+	"math"
 	"regexp"
 	"slices"
 	"sort"
@@ -13,8 +15,9 @@ import (
 // This file guards the theme selection of issue #218: the registry in
 // theme-init.js, the stored choice, the picker of the layout dialog, the
 // per-theme token blocks of style.css and the readers of the canvas
-// renderers. Like the other tests of this package it reads the embedded assets
-// as text; the runtime behaviour is covered by the manual check of the plan.
+// renderers. The TestBrowser_ tests run the assets in headless Chrome
+// (testhelpers_test.go) for the stored choice, the picker, the mode button and
+// the redraws; the other tests read the embedded assets as text.
 
 type themeEntry struct{ id, name string }
 
@@ -210,34 +213,6 @@ func themeFixtureCSS(skip string, tokens, extra []string) string {
 	return b.String()
 }
 
-func TestThemeInit_DefaultLeavesNoAttribute_AC1(t *testing.T) {
-	src := readAsset(t, "theme-init.js")
-	html := readAsset(t, "index.html")
-
-	t.Run("AC1 dataset.style is set only for a registered id other than the first", func(t *testing.T) {
-		iife := themeInitIIFE(src)
-		requireContains(t, "theme-init.js IIFE", iife, "'pimonitor-style'", "PIMONITOR_THEMES[0].id", "dataset.style = ")
-		if strings.Count(iife, "dataset.style") != 1 {
-			t.Errorf("theme-init.js IIFE: want exactly one write of dataset.style, got %d mentions", strings.Count(iife, "dataset.style"))
-		}
-	})
-
-	t.Run("AC1 theme-init.js never writes or removes storage", func(t *testing.T) {
-		for _, bad := range []string{"setItem", "removeItem", "localStorage.clear"} {
-			if strings.Contains(src, bad) {
-				t.Errorf("theme-init.js: expected no %s, the stored choice is only read", bad)
-			}
-		}
-	})
-
-	t.Run("AC1 the html element carries no data-style", func(t *testing.T) {
-		m := regexp.MustCompile(`<html\b[^>]*>`).FindString(html)
-		if m == "" || strings.Contains(m, "data-style") {
-			t.Errorf("index.html: <html> tag = %q, want one without data-style", m)
-		}
-	})
-}
-
 // checkThemeInitSync checks that theme-init.js loads synchronously after style.css and before <body.
 func checkThemeInitSync(t *testing.T, html string) {
 	t.Helper()
@@ -257,20 +232,7 @@ func checkThemeInitSync(t *testing.T, html string) {
 }
 
 func TestThemeInit_AppliesStoredThemeBeforePaint_AC2(t *testing.T) {
-	src := readAsset(t, "theme-init.js")
 	html := readAsset(t, "index.html")
-
-	t.Run("AC2 the stored theme is read in its own try after the mode", func(t *testing.T) {
-		iife := themeInitIIFE(src)
-		if n := strings.Count(iife, "try {"); n != 2 {
-			t.Errorf("theme-init.js IIFE: %d try blocks, want 2 (mode, then theme)", n)
-		}
-		mode, style := strings.Index(iife, "'pimonitor-theme'"), strings.Index(iife, "'pimonitor-style'")
-		if mode < 0 || style < mode {
-			t.Errorf("theme-init.js IIFE: pimonitor-style read at %d, want it after the mode read at %d", style, mode)
-		}
-		requireContains(t, "theme-init.js IIFE", iife, "localStorage.getItem('pimonitor-style')")
-	})
 
 	t.Run("AC2 theme-init.js is a synchronous script in head before body", func(t *testing.T) {
 		checkThemeInitSync(t, html)
@@ -283,29 +245,6 @@ func TestThemeInit_AppliesStoredThemeBeforePaint_AC2(t *testing.T) {
 		want := []themeEntry{{"clear", "Clear"}, {"probe", "Probe"}}
 		if got := parseThemeRegistry(fixture); !slices.Equal(got, want) {
 			t.Errorf("parseThemeRegistry(fixture) = %v, want %v", got, want)
-		}
-	})
-}
-
-func TestThemeInit_UnknownValueIsKept_AC3(t *testing.T) {
-	src := readAsset(t, "theme-init.js")
-	iife := themeInitIIFE(src)
-
-	t.Run("AC3 the stored value is compared exactly against the registry", func(t *testing.T) {
-		requireContains(t, "theme-init.js IIFE", iife, "=== ", "PIMONITOR_THEMES")
-		for _, bad := range []string{"toLowerCase", "toUpperCase", ".trim(", "startsWith", "indexOf", "removeItem"} {
-			if strings.Contains(iife, bad) {
-				t.Errorf("theme-init.js IIFE: unexpected %s, a stored value is matched exactly and never rewritten", bad)
-			}
-		}
-	})
-
-	t.Run("AC3 nothing removes the stored theme", func(t *testing.T) {
-		for _, name := range []string{"theme-init.js", "app.js", "chart.js", "gauge.js"} {
-			src := readAsset(t, name)
-			if strings.Contains(src, "removeItem(STYLE_KEY") || strings.Contains(src, "removeItem('pimonitor-style'") {
-				t.Errorf("%s: expected no removal of the stored theme", name)
-			}
 		}
 	})
 }
@@ -335,38 +274,6 @@ func TestAppJS_StylePickerFromRegistry_AC4(t *testing.T) {
 	})
 }
 
-func TestAppJS_SelectStyleAppliesAndStores_AC5(t *testing.T) {
-	js := readAsset(t, "app.js")
-
-	t.Run("AC5 selectStyle stores the id and then applies it", func(t *testing.T) {
-		body := jsFunctionBody(js, "function selectStyle(")
-		requireContains(t, "selectStyle", body, "setItem(STYLE_KEY,", "applyStyle(")
-		if store, apply := strings.Index(body, "setItem(STYLE_KEY,"), strings.Index(body, "applyStyle("); store < 0 || apply < store {
-			t.Errorf("selectStyle: setItem at %d, applyStyle at %d, want storing first", store, apply)
-		}
-	})
-
-	t.Run("AC5 applyStyle repaints the canvases", func(t *testing.T) {
-		requireContains(t, "applyStyle", jsFunctionBody(js, "function applyStyle("), "repaintCanvases()")
-	})
-
-	t.Run("AC5 the dialog stays open while a theme is chosen", func(t *testing.T) {
-		for _, fn := range []string{"function selectStyle(", "function applyStyle(", "function buildStylePicker("} {
-			body := jsFunctionBody(js, fn)
-			if strings.TrimSpace(body) == "" {
-				t.Errorf("app.js: expected a non-empty %s", fn)
-			}
-			if strings.Contains(body, ".close()") {
-				t.Errorf("%s: expected no .close(), the dialog stays open", fn)
-			}
-		}
-	})
-
-	t.Run("AC5 applyTheme redraws through repaintCanvases", func(t *testing.T) {
-		checkApplyThemeRedraws(t, js)
-	})
-}
-
 func TestStylePicker_HiddenWithOneTheme_AC6(t *testing.T) {
 	html := readAsset(t, "index.html")
 	js := readAsset(t, "app.js")
@@ -378,50 +285,6 @@ func TestStylePicker_HiddenWithOneTheme_AC6(t *testing.T) {
 	t.Run("AC6 buildStylePicker toggles the class from the registry size", func(t *testing.T) {
 		requireContains(t, "buildStylePicker", jsFunctionBody(js, "function buildStylePicker("),
 			"classList.toggle('hidden', PIMONITOR_THEMES.length < 2)")
-	})
-}
-
-func TestAppJS_ModeAndThemeIndependent_AC7(t *testing.T) {
-	js := readAsset(t, "app.js")
-
-	t.Run("AC7 applyStyle never writes the mode", func(t *testing.T) {
-		body := jsFunctionBody(js, "function applyStyle(")
-		requireContains(t, "applyStyle", body, "dataset.style")
-		if strings.Contains(body, "dataset.theme") {
-			t.Error("applyStyle: expected no dataset.theme write")
-		}
-	})
-
-	t.Run("AC7 the mode functions never write the theme", func(t *testing.T) {
-		for _, fn := range []string{"function applyTheme(", "function toggleTheme("} {
-			body := jsFunctionBody(js, fn)
-			if strings.TrimSpace(body) == "" {
-				t.Errorf("app.js: expected a non-empty %s", fn)
-			}
-			if strings.Contains(body, "dataset.style") || strings.Contains(body, "STYLE_KEY") {
-				t.Errorf("%s: expected no access to the theme", fn)
-			}
-		}
-	})
-}
-
-func TestAppJS_StyleStorageFailureIsCaught_AC8(t *testing.T) {
-	js := readAsset(t, "app.js")
-
-	t.Run("AC8 selectStyle writes storage inside try/catch", func(t *testing.T) {
-		body := jsFunctionBody(js, "function selectStyle(")
-		try, set, catch := strings.Index(body, "try {"), strings.Index(body, "setItem(STYLE_KEY,"), strings.Index(body, "catch (")
-		if try < 0 || set < try || catch < set {
-			t.Errorf("selectStyle: try at %d, setItem at %d, catch at %d, want that order", try, set, catch)
-		}
-	})
-
-	t.Run("AC8 activeStyle reads the attribute, not storage", func(t *testing.T) {
-		body := jsFunctionBody(js, "function activeStyle(")
-		requireContains(t, "activeStyle", body, "dataset.style")
-		if strings.Contains(body, "localStorage") {
-			t.Error("activeStyle: expected no storage read")
-		}
 	})
 }
 
@@ -615,22 +478,6 @@ func checkStyleKeyAgreement(t *testing.T) {
 	fixture := jsCommentRE.ReplaceAllString("// 'pimonitor-x'\nconst k = `pimonitor-y`;", "")
 	if got := storageKeyRE.FindAllStringSubmatch(fixture, -1); len(got) != 1 || got[0][1] != "pimonitor-y" {
 		t.Errorf("storage key extractor on fixture = %v, want only pimonitor-y (comments skipped, backticks read)", got)
-	}
-}
-
-func TestAppJS_ResetLayoutKeepsTheme_AC13(t *testing.T) {
-	body := jsFunctionBody(readAsset(t, "app.js"), "function resetLayout(")
-	if strings.TrimSpace(body) == "" {
-		t.Fatal("app.js: expected a function resetLayout()")
-	}
-	app := readAsset(t, "app.js")
-	for _, fn := range []string{"function resetLayout(", "function persistLayout(", "function normalizeLayout("} {
-		body := jsFunctionBody(app, fn)
-		for _, bad := range []string{"STYLE_KEY", "pimonitor-style", "applyStyle", "selectStyle", "dataset", "localStorage.clear", "removeItem", "storage.clear"} {
-			if strings.Contains(body, bad) {
-				t.Errorf("%s: unexpected %s, resetting the layout leaves the theme alone", fn, bad)
-			}
-		}
 	}
 }
 
@@ -1054,48 +901,6 @@ func checkExactIDMatch(t *testing.T, themes []themeEntry, initJS string) {
 	}
 }
 
-// TestAppJS_ThemeSwitchRedraws_AC10 guards that switching the theme or the
-// mode restyles the page through the attributes and redraws every canvas
-// widget without a reload: both switches end in repaintCanvases, which
-// renders the metrics (the gauges) and the history (the sparklines, the
-// detail chart and the openHAB chart) again from the cached data.
-func TestAppJS_ThemeSwitchRedraws_AC10(t *testing.T) {
-	js := readAsset(t, "app.js")
-
-	t.Run("AC10 applyStyle and applyTheme repaint the canvases", func(t *testing.T) {
-		for _, fn := range []string{"function applyStyle(", "function applyTheme("} {
-			requireContains(t, fn, jsFunctionBody(js, fn), "repaintCanvases();")
-		}
-	})
-
-	t.Run("AC10 repaintCanvases renders the cached metrics and history again", func(t *testing.T) {
-		requireContains(t, "repaintCanvases", jsFunctionBody(js, "function repaintCanvases()"),
-			"if (latestSnapshot) renderMetrics(latestSnapshot);", "if (latestHistory) renderHistory(latestHistory);")
-	})
-
-	t.Run("AC10 the history render redraws the sparklines, the openHAB chart and the detail chart", func(t *testing.T) {
-		requireContains(t, "renderHistory", jsFunctionBody(js, "function renderHistory("),
-			"redrawSparklines(hist);", "renderDetailChart(")
-		requireContains(t, "redrawSparklines", jsFunctionBody(js, "function redrawSparklines("),
-			"drawSparkline(", "drawOpenHABChart(hist)")
-	})
-
-	t.Run("AC10 the metrics render draws the load gauges", func(t *testing.T) {
-		requireContains(t, "renderMetrics", jsFunctionBody(js, "function renderMetrics("), "redrawGauges(snap);")
-		requireContains(t, "redrawGauges", jsFunctionBody(js, "function redrawGauges("), "renderGauge('gauge-load1'")
-		requireContains(t, "renderGauge", jsFunctionBody(js, "function renderGauge("), "drawGauge(canvas,")
-	})
-
-	t.Run("AC10 neither switch reloads the page", func(t *testing.T) {
-		for _, fn := range []string{"function applyStyle(", "function applyTheme(", "function selectStyle(", "function toggleTheme("} {
-			body := jsFunctionBody(js, fn)
-			if strings.Contains(body, "location.reload") || strings.Contains(body, "location.href") {
-				t.Errorf("%s: expected no page reload", fn)
-			}
-		}
-	})
-}
-
 // themeColorCallRE matches a themeColor call with its argument text; a
 // parenthesised argument (gaugeColorVar(colorClass)) holds no nested call.
 var themeColorCallRE = regexp.MustCompile(`themeColor\(((?:[^()]|\([^()]*\))*)\)`)
@@ -1230,4 +1035,312 @@ func TestThemeInit_ColorFromElement_AC7(t *testing.T) {
 			t.Errorf("accentOverrideProblems(fixture) = %v, want one problem", got)
 		}
 	})
+}
+
+// absent stands for an attribute or a stored value that is not there.
+const absent = "(absent)"
+
+// themeState is the theme and mode as the page shows and stores them.
+type themeState struct {
+	Style       string `json:"style"`
+	Theme       string `json:"theme"`
+	StoredStyle string `json:"storedStyle"`
+	StoredTheme string `json:"storedTheme"`
+	Checked     string `json:"checked"`
+	Open        bool   `json:"open"`
+	Marker      bool   `json:"marker"`
+	Pressed     string `json:"pressed"`
+	Label       string `json:"label"`
+}
+
+// themeStateJS reads a themeState from the page.
+const themeStateJS = `({
+  style: document.documentElement.dataset.style ?? '` + absent + `',
+  theme: document.documentElement.dataset.theme ?? '` + absent + `',
+  storedStyle: __pm.stored('pimonitor-style') ?? '` + absent + `',
+  storedTheme: __pm.stored('pimonitor-theme') ?? '` + absent + `',
+  checked: document.querySelector('#style-options input:checked')?.value ?? '` + absent + `',
+  open: document.getElementById('layout-modal').open,
+  marker: window.__pmMarker === true,
+  pressed: document.getElementById('theme-toggle').getAttribute('aria-pressed') ?? '` + absent + `',
+  label: document.getElementById('theme-toggle').getAttribute('aria-label') ?? '` + absent + `',
+})`
+
+// readThemeState returns the page's themeState.
+func readThemeState(t *testing.T, p *dashPage) themeState {
+	t.Helper()
+	return evalJS[themeState](t, p, themeStateJS)
+}
+
+// themeInitCase is one stored value of TestBrowser_ThemeInit_AC2 and the
+// attribute it must give.
+type themeInitCase struct {
+	name    string
+	key     string
+	stored  string
+	attr    func(themeState) string
+	wantSet bool
+}
+
+func styleAttr(s themeState) string { return s.Style }
+func themeAttr(s themeState) string { return s.Theme }
+
+// themeInitCases returns the stored themes and modes of TestBrowser_ThemeInit_AC2:
+// every registered id (only those after the first apply), near misses and
+// unknown values, and both modes.
+func themeInitCases(ids []string) []themeInitCase {
+	cases := []themeInitCase{{"AC2 no stored theme leaves data-style unset", "pimonitor-style", absent, styleAttr, false}}
+	for i, id := range ids {
+		cases = append(cases, themeInitCase{"AC1 AC3 stored theme " + id, "pimonitor-style", id, styleAttr, i > 0})
+	}
+	for _, v := range []string{"Berry", " berry", "bogus"} {
+		cases = append(cases, themeInitCase{"AC3 stored value " + strconv.Quote(v) + " is ignored and kept", "pimonitor-style", v, styleAttr, false})
+	}
+	return append(cases,
+		themeInitCase{"AC2 stored mode light", "pimonitor-theme", "light", themeAttr, true},
+		themeInitCase{"AC2 stored mode dark", "pimonitor-theme", "dark", themeAttr, true},
+		themeInitCase{"AC2 no stored mode leaves data-theme unset", "pimonitor-theme", absent, themeAttr, false},
+	)
+}
+
+// storedEntries returns the storage entries of one stored value; absent stores nothing.
+func storedEntries(key, value string) map[string]string {
+	if value == absent {
+		return nil
+	}
+	return map[string]string{key: value}
+}
+
+// TestBrowser_ThemeInit_AC2 loads the page with each stored theme and mode and
+// checks what theme-init.js applies before the page's own script runs (#218
+// AC1-AC3, AC8 on load).
+func TestBrowser_ThemeInit_AC2(t *testing.T) {
+	browser := newBrowser(t)
+	ids := openDashboard(t, browser, newFakeProvider(), dashSetup{}).themeIDs(t)
+
+	for _, tc := range themeInitCases(ids) {
+		t.Run(tc.name, func(t *testing.T) {
+			p := openDashboard(t, browser, newFakeProvider(), dashSetup{Entries: storedEntries(tc.key, tc.stored)})
+
+			got := readThemeState(t, p)
+
+			want := absent
+			if tc.wantSet {
+				want = tc.stored
+			}
+			if attr := tc.attr(got); attr != want {
+				t.Errorf("stored %s = %q: attribute = %q, want %q", tc.key, tc.stored, attr, want)
+			}
+			if stored := evalJS[string](t, p, fmt.Sprintf("__pm.stored(%q) ?? %q", tc.key, absent)); stored != tc.stored {
+				t.Errorf("stored %s = %q after load, want it kept as %q", tc.key, stored, tc.stored)
+			}
+		})
+	}
+
+	t.Run("AC8 blocked storage throws nothing and sets neither attribute", func(t *testing.T) {
+		p := openDashboard(t, browser, newFakeProvider(), dashSetup{
+			Entries: map[string]string{"pimonitor-style": ids[1], "pimonitor-theme": "dark"},
+			Storage: storageBlocked,
+		})
+
+		got := readThemeState(t, p)
+
+		if got.Style != absent || got.Theme != absent {
+			t.Errorf("blocked storage: data-style = %q, data-theme = %q, want both %q", got.Style, got.Theme, absent)
+		}
+	})
+}
+
+// openLayoutDialog opens the layout dialog by its button and marks the window,
+// so a reload of the page shows as a lost marker.
+func openLayoutDialog(t *testing.T, p *dashPage) {
+	t.Helper()
+	p.do(t, "window.__pmMarker = true; document.getElementById('layout-toggle').click()")
+}
+
+// chooseTheme clicks the radio of the theme id in the layout dialog.
+func chooseTheme(t *testing.T, p *dashPage, id string) {
+	t.Helper()
+	p.do(t, fmt.Sprintf(`document.querySelector('#style-options input[value=%q]').click()`, id))
+}
+
+// clickModeButton clicks the mode button of the header.
+func clickModeButton(t *testing.T, p *dashPage) {
+	t.Helper()
+	p.do(t, "document.getElementById('theme-toggle').click()")
+}
+
+// wantStyle is the data-style a chosen theme gives: none for the first.
+func wantStyle(ids []string, id string) string {
+	if id == ids[0] {
+		return absent
+	}
+	return id
+}
+
+// rotated returns ids from the second on, then the first, so every choice
+// changes the checked radio.
+func rotated(ids []string) []string {
+	return append(append([]string(nil), ids[1:]...), ids[0])
+}
+
+// checkChosenTheme checks the state after choosing the theme id with the mode
+// dark stored.
+func checkChosenTheme(t *testing.T, ids []string, id string, got themeState) {
+	t.Helper()
+	want := themeState{Style: wantStyle(ids, id), Theme: "dark", StoredStyle: id, StoredTheme: "dark", Checked: id, Open: true, Marker: true}
+	got.Pressed, got.Label = "", ""
+	if got != want {
+		t.Errorf("after choosing %s: state = %+v, want %+v", id, got, want)
+	}
+}
+
+// TestBrowser_ThemeChoice_AC2 drives the theme picker, the mode button and the
+// OS colour scheme (#218 AC5, AC7, AC13; #219/#220/#304 AC10).
+func TestBrowser_ThemeChoice_AC2(t *testing.T) {
+	browser := newBrowser(t)
+	ids := openDashboard(t, browser, newFakeProvider(), dashSetup{}).themeIDs(t)
+
+	t.Run("AC5 AC7 AC10 choosing a theme applies, stores and checks it and redraws the canvases", func(t *testing.T) { themeChoicePicker(t, browser, ids) })
+	t.Run("AC7 AC10 the mode button flips and stores the mode, keeps the theme and redraws", func(t *testing.T) { themeChoiceModeButton(t, browser, ids) })
+	t.Run("AC10 an OS scheme change redraws without a stored mode and changes nothing with one", func(t *testing.T) { themeChoiceOSScheme(t, browser, ids) })
+	t.Run("AC10 with the detail dialog open an OS scheme change and a theme radio change redraw the detail chart", func(t *testing.T) { themeChoiceDetailChart(t, browser, ids) })
+	t.Run("AC10 the gauges draw a full ring only in a theme whose --gauge-shape is ring", func(t *testing.T) { themeChoiceGaugeShape(t, browser, ids) })
+	t.Run("AC13 resetting the layout keeps the theme", func(t *testing.T) { themeChoiceReset(t, browser, ids) })
+}
+
+// themeChoicePicker checks choosing each theme in the layout dialog with the mode dark stored.
+func themeChoicePicker(t *testing.T, browser context.Context, ids []string) {
+	p := openDashboard(t, browser, newFakeProvider(), dashSetup{Entries: map[string]string{"pimonitor-theme": "dark"}})
+	openLayoutDialog(t, p)
+
+	for _, id := range rotated(ids) {
+		before := p.drawCounts(t)
+		chooseTheme(t, p, id)
+
+		checkChosenTheme(t, ids, id, readThemeState(t, p))
+		requireRedrawn(t, "choosing "+id, before, p.drawCounts(t))
+	}
+}
+
+// themeChoiceModeButton checks the mode button with a theme stored.
+func themeChoiceModeButton(t *testing.T, browser context.Context, ids []string) {
+	other := ids[1]
+	p := openDashboard(t, browser, newFakeProvider(), dashSetup{Entries: map[string]string{"pimonitor-style": other}})
+	p.do(t, "window.__pmMarker = true")
+
+	for _, want := range []themeState{
+		{Style: other, Theme: "dark", StoredStyle: other, StoredTheme: "dark", Checked: absent, Marker: true, Pressed: "true", Label: "Switch to light mode"},
+		{Style: other, Theme: "light", StoredStyle: other, StoredTheme: "light", Checked: absent, Marker: true, Pressed: "false", Label: "Switch to dark mode"},
+	} {
+		before := p.drawCounts(t)
+		clickModeButton(t, p)
+
+		if got := readThemeState(t, p); got != want {
+			t.Errorf("after the mode button: state = %+v, want %+v", got, want)
+		}
+		requireRedrawn(t, "mode "+want.Theme, before, p.drawCounts(t))
+	}
+}
+
+// themeChoiceOSScheme checks an OS scheme change without and with a stored mode.
+func themeChoiceOSScheme(t *testing.T, browser context.Context, ids []string) {
+	free := openDashboard(t, browser, newFakeProvider(), dashSetup{})
+	free.do(t, "window.__pmMarker = true")
+	before := free.drawCounts(t)
+	free.setScheme(t, "dark")
+	requireRedrawn(t, "OS scheme dark without a stored mode", before, free.drawCounts(t))
+	if got := readThemeState(t, free); got.Theme != absent || !got.Marker {
+		t.Errorf("OS scheme dark without a stored mode: data-theme = %q, marker %v, want %q and the marker kept", got.Theme, got.Marker, absent)
+	}
+
+	fixed := openDashboard(t, browser, newFakeProvider(), dashSetup{Entries: map[string]string{"pimonitor-theme": "light"}})
+	before = fixed.drawCounts(t)
+	fixed.setScheme(t, "dark")
+	requireNotRedrawn(t, "OS scheme dark with the stored mode light", before, fixed.drawCounts(t))
+	if got := readThemeState(t, fixed); got.Theme != "light" {
+		t.Errorf("OS scheme dark with the stored mode light: data-theme = %q, want light", got.Theme)
+	}
+}
+
+// themeChoiceDetailChart checks the detail chart redraws while the detail dialog is open.
+func themeChoiceDetailChart(t *testing.T, browser context.Context, ids []string) {
+	p := openDashboard(t, browser, newFakeProvider(), dashSetup{})
+	openLayoutDialog(t, p)
+	p.do(t, "document.getElementById('layout-modal-close').click(); document.getElementById('card-cpu').click()")
+	opened := p.draws(t, "#detail-chart").Draws
+
+	p.setScheme(t, "dark")
+	afterScheme := p.draws(t, "#detail-chart").Draws
+	p.do(t, fmt.Sprintf(`const radio = document.querySelector('#style-options input[value=%q]');
+		radio.checked = true; radio.dispatchEvent(new Event('change'));`, ids[1]))
+	afterRadio := p.draws(t, "#detail-chart").Draws
+
+	if opened == 0 || afterScheme <= opened || afterRadio <= afterScheme {
+		t.Errorf("detail chart draws: %d when opened, %d after the OS scheme change, %d after the radio change, want each larger", opened, afterScheme, afterRadio)
+	}
+}
+
+// themeChoiceGaugeShape checks the gauge shape after each theme choice.
+func themeChoiceGaugeShape(t *testing.T, browser context.Context, ids []string) {
+	p := openDashboard(t, browser, newFakeProvider(), dashSetup{})
+	openLayoutDialog(t, p)
+	shapes := map[string]bool{}
+
+	for _, id := range rotated(ids) {
+		chooseTheme(t, p, id)
+		shape := evalJS[string](t, p, "getComputedStyle(document.documentElement).getPropertyValue('--gauge-shape').trim()")
+		shapes[shape] = true
+		checkGaugeShape(t, p, id, shape)
+	}
+
+	if !shapes["ring"] || !shapes["half"] {
+		t.Errorf("--gauge-shape over the themes = %v, want ring and half among them", shapes)
+	}
+}
+
+// themeChoiceReset checks that resetting the layout keeps the theme.
+func themeChoiceReset(t *testing.T, browser context.Context, ids []string) {
+	other := ids[1]
+	p := openDashboard(t, browser, newFakeProvider(), dashSetup{Entries: map[string]string{"pimonitor-style": other}})
+	openLayoutDialog(t, p)
+
+	p.do(t, "document.getElementById('layout-reset').click()")
+
+	if got := readThemeState(t, p); got.Style != other || got.StoredStyle != other || !got.Marker {
+		t.Errorf("after reset: data-style = %q, stored %q, marker %v, want %q stored and applied and the marker kept", got.Style, got.StoredStyle, got.Marker, other)
+	}
+}
+
+// checkGaugeShape checks the arcs of each load gauge's latest draw: a full
+// turn exactly when the theme's shape is ring.
+func checkGaugeShape(t *testing.T, p *dashPage, id, shape string) {
+	t.Helper()
+	for _, sel := range []string{"#gauge-load1", "#gauge-load5", "#gauge-load15"} {
+		full := slices.ContainsFunc(p.draws(t, sel).Arcs, func(span float64) bool { return math.Abs(span-2*math.Pi) < 1e-9 })
+		if full != (shape == "ring") {
+			t.Errorf("theme %s (--gauge-shape %q): %s draws a full ring = %v, want %v", id, shape, sel, full, shape == "ring")
+		}
+	}
+}
+
+// TestBrowser_StorageThrows_AC2 chooses a theme and flips the mode with
+// storage that cannot be written (#218 AC8).
+func TestBrowser_StorageThrows_AC2(t *testing.T) {
+	browser := newBrowser(t)
+
+	for _, mode := range []string{storageBlocked, storageThrowingSet} {
+		t.Run("AC8 "+mode+" storage", func(t *testing.T) {
+			p := openDashboard(t, browser, newFakeProvider(), dashSetup{Storage: mode})
+			ids := p.themeIDs(t)
+			openLayoutDialog(t, p)
+
+			chooseTheme(t, p, ids[1])
+			clickModeButton(t, p)
+
+			if got := readThemeState(t, p); got.Style != ids[1] || got.Theme != "dark" {
+				t.Errorf("%s storage: data-style = %q, data-theme = %q, want %q and dark", mode, got.Style, got.Theme, ids[1])
+			}
+		})
+	}
 }

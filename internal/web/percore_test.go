@@ -1,16 +1,21 @@
 package web
 
 import (
+	"context"
+	"fmt"
+	"math"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
 
 // This file guards the per-core CPU meters of the dashboard (issue #221): the
 // markup of the list, the page-script functions levelName, perCoreMeter and
-// renderPerCore, and the three theme renderings in the stylesheet. The stack
-// has no JavaScript runner, so the tests scan the embedded assets as text; the
-// rendering itself is checked in the running dashboard (plan, AC7 run).
+// renderPerCore, and the three theme renderings in the stylesheet. The
+// TestBrowser_ tests run the assets in headless Chrome (testhelpers_test.go) for
+// the meters' content, levels, colours, reuse and layout; the other tests guard
+// the markup and the stylesheet's static rules as text.
 
 // requireJSBody returns the body of the function starting with signature,
 // failing the test when app.js does not define it.
@@ -61,29 +66,7 @@ func segmented(colour string) string {
 	return "repeating-linear-gradient(90deg, " + colour + " 0 4px, transparent 4px 6px)"
 }
 
-const (
-	warnFill = `.core-meter[data-level="warn"] .core-fill`
-	critFill = `.core-meter[data-level="crit"] .core-fill`
-	warnVal  = `.core-meter[data-level="warn"] .core-value`
-	critVal  = `.core-meter[data-level="crit"] .core-value`
-)
-
 func TestAppJS_PerCoreMeters_AC1(t *testing.T) {
-	js := readAsset(t, "app.js")
-
-	t.Run("AC1 perCoreMeter builds the meter by createElement with label, value and bar", func(t *testing.T) {
-		body := requireJSBody(t, js, "function perCoreMeter(")
-		requireContains(t, "perCoreMeter", body,
-			"createElement('li')", "core-meter", "core-label", "'C' + index",
-			"core-value", "core-number", "core-unit", "'%'", "core-bar", "core-fill", "textContent")
-	})
-
-	t.Run("AC1 renderPerCore writes the whole-number value and the clamped fill", func(t *testing.T) {
-		body := requireJSBody(t, js, "function renderPerCore(")
-		requireContains(t, "renderPerCore", body, ".toFixed(0)", "'--meter-fill'", "textContent")
-		requireMatch(t, "renderPerCore", body, `Math\.min\(Math\.max\(\w+, 0\), 100\)`)
-	})
-
 	t.Run("AC1 the list sits between the cores line and the sparkline", func(t *testing.T) {
 		html := readAsset(t, "index.html")
 		info := strings.Index(html, `id="cpu-info"`)
@@ -101,35 +84,7 @@ func TestAppJS_PerCoreMeters_AC1(t *testing.T) {
 	})
 }
 
-func TestStyleCSS_PerCoreFill_AC1(t *testing.T) {
-	rules := parseCSSRules(readAsset(t, "style.css"))
-	fill := `re:var\(--meter-fill`
-
-	t.Run("AC1 Clear and Console fills take their width from --meter-fill", func(t *testing.T) {
-		checkWants(t, rules, consoleScope, []cssWant{{[]string{".core-fill"}, "width", fill}}, false)
-		checkWants(t, rules, "", []cssWant{{[]string{".core-fill"}, "width", fill}}, false)
-	})
-	t.Run("AC1 Berry's fill takes its height from --meter-fill", func(t *testing.T) {
-		checkWants(t, rules, berryScope, []cssWant{{[]string{".core-fill"}, "height", fill}}, true)
-	})
-}
-
 func TestAppJS_PerCoreEmpty_AC2(t *testing.T) {
-	js := readAsset(t, "app.js")
-
-	t.Run("AC2 renderMetrics calls renderPerCore outside any per_core_percent condition", func(t *testing.T) {
-		body := requireJSBody(t, js, "function renderMetrics(")
-		requireMatch(t, "renderMetrics", body, `renderPerCore\(\s*snap\.cpu\.per_core_percent\b`)
-		requireAbsent(t, "renderMetrics", body, "setText('cpu-per-core'")
-		if regexp.MustCompile(`if\s*\([^\n]*per_core_percent`).MatchString(body) {
-			t.Errorf("renderMetrics guards per_core_percent with a condition")
-		}
-	})
-	t.Run("AC2 fewer than two values empty and hide the list", func(t *testing.T) {
-		body := requireJSBody(t, js, "function renderPerCore(")
-		requireMatch(t, "renderPerCore", body, `length\s*<\s*2`)
-		requireContains(t, "renderPerCore", body, "replaceChildren()", "classList.add('hidden')", "classList.remove('hidden')")
-	})
 	t.Run("AC2 the container starts hidden and is a list", func(t *testing.T) {
 		tag := cpuListTag(t)
 		requireMatch(t, "the list tag", tag, `class="[^"]*\bhidden\b[^"]*"`)
@@ -148,79 +103,9 @@ func cpuListTag(t *testing.T) string {
 	return m
 }
 
-func TestAppJS_PerCoreReuse_AC3(t *testing.T) {
-	js := readAsset(t, "app.js")
-	body := requireJSBody(t, js, "function renderPerCore(")
-
-	cond := regexp.MustCompile(`if\s*\(\s*[\w.]*children\.length\s*!==\s*values\.length\s*\)`).FindString(body)
-	if cond == "" {
-		t.Fatalf("renderPerCore does not rebuild under children.length !== values.length")
-	}
-	rebuild := jsFunctionBody(body, cond)
-	rest := body[strings.Index(body, cond)+len(cond):]
-
-	t.Run("AC3 the meters are created only inside the count condition", func(t *testing.T) {
-		requireContains(t, "the rebuild block", rebuild, "perCoreMeter(")
-		requireAbsent(t, "the rebuild block", rebuild, "dataset.level", "setProperty(", "toFixed")
-		if n := strings.Count(body, "perCoreMeter("); n != 1 {
-			t.Errorf("renderPerCore calls perCoreMeter %d times, want 1", n)
-		}
-	})
-	t.Run("AC3 the update loop runs on every poll after the condition", func(t *testing.T) {
-		after := rest[len(rebuild):]
-		requireContains(t, "the update code", after, "dataset.level", "setProperty(", "toFixed(0)")
-	})
-}
-
-func TestAppJS_LevelName_AC4(t *testing.T) {
-	js := readAsset(t, "app.js")
-
-	t.Run("AC4 levelName checks crit before warn with greater than or equal", func(t *testing.T) {
-		body := requireJSBody(t, js, "function levelName(")
-		crit := regexp.MustCompile(`value\s*>=\s*crit`).FindStringIndex(body)
-		warn := regexp.MustCompile(`value\s*>=\s*warn`).FindStringIndex(body)
-		if crit == nil || warn == nil || crit[0] > warn[0] {
-			t.Errorf("levelName compares crit at %v, warn at %v, want both with >= and crit first", crit, warn)
-		}
-		requireContains(t, "levelName", body, "'crit'", "'warn'", "'ok'")
-	})
-	t.Run("AC4 levelClass is built on levelName", func(t *testing.T) {
-		body := requireJSBody(t, js, "function levelClass(")
-		requireMatch(t, "levelClass", body, `return\s+'metric-'\s*\+\s*levelName\(\s*value,\s*warn,\s*crit\s*\)`)
-	})
-	t.Run("AC4 each meter's level comes from its unrounded value", func(t *testing.T) {
-		body := requireJSBody(t, js, "function renderPerCore(")
-		line := regexp.MustCompile(`dataset\.level\s*=[^\n]*`).FindString(body)
-		if !strings.Contains(line, "levelName(") {
-			t.Fatalf("renderPerCore sets dataset.level = %q, want a levelName call", line)
-		}
-		requireAbsent(t, "the dataset.level line", line, "toFixed", "Math.round", "parseInt", "Math.floor")
-	})
-	t.Run("AC4 the CPU thresholds are passed to renderPerCore", func(t *testing.T) {
-		body := requireJSBody(t, js, "function renderMetrics(")
-		requireMatch(t, "renderMetrics", body, `renderPerCore\([^)]*cpu_warn_percent[^)]*cpu_crit_percent`)
-	})
-}
-
 func TestStyleCSS_PerCoreLevels_AC4(t *testing.T) {
 	rules := parseCSSRules(readAsset(t, "style.css"))
 
-	t.Run("AC4 Clear and Berry fills use the ok-fill, warn and crit tokens", func(t *testing.T) {
-		for _, scope := range []string{"", berryScope} {
-			checkWants(t, rules, scope, []cssWant{
-				{[]string{".core-fill"}, "background", "var(--ok-fill)"},
-				{[]string{warnFill}, "background", "var(--warn)"},
-				{[]string{critFill}, "background", "var(--crit)"},
-			}, false)
-		}
-	})
-	t.Run("AC4 Console's segmented fill uses the same tokens", func(t *testing.T) {
-		checkWants(t, rules, consoleScope, []cssWant{
-			{[]string{".core-fill"}, "background", segmented("var(--ok-fill)")},
-			{[]string{warnFill}, "background", segmented("var(--warn)")},
-			{[]string{critFill}, "background", segmented("var(--crit)")},
-		}, true)
-	})
 	t.Run("AC4 no meter rule reads --ok or --accent", func(t *testing.T) {
 		found := meterRules(rules)
 		if len(found) == 0 {
@@ -234,46 +119,6 @@ func TestStyleCSS_PerCoreLevels_AC4(t *testing.T) {
 			}
 		}
 	})
-}
-
-func TestStyleCSS_PerCoreValueColour_AC5(t *testing.T) {
-	rules := parseCSSRules(readAsset(t, "style.css"))
-
-	t.Run("AC5 the value is in the text colour, warn and crit in the ink colours", func(t *testing.T) {
-		checkWants(t, rules, "", []cssWant{
-			{[]string{".core-value"}, "color", "var(--text)"},
-			{[]string{warnVal}, "color", "var(--warn-ink)"},
-			{[]string{critVal}, "color", "var(--crit-ink)"},
-		}, false)
-	})
-	t.Run("AC5 no theme rule colours a value otherwise", func(t *testing.T) {
-		for _, r := range meterRules(rules) {
-			for _, s := range r.selectors {
-				checkValueColour(t, r, s)
-			}
-		}
-	})
-}
-
-// checkValueColour fails when rule r, through selector s, gives a core value or
-// number a colour other than the one its level allows.
-func checkValueColour(t *testing.T, r cssRule, s string) {
-	t.Helper()
-	if !strings.Contains(s, ".core-value") && !strings.Contains(s, ".core-number") {
-		return
-	}
-	want := "var(--text)"
-	switch {
-	case strings.Contains(s, `data-level="warn"`):
-		want = "var(--warn-ink)"
-	case strings.Contains(s, `data-level="crit"`):
-		want = "var(--crit-ink)"
-	}
-	for _, d := range r.decls {
-		if d.prop == "color" && d.value != want {
-			t.Errorf("style.css: %s { color: %s }, want %s", s, d.value, want)
-		}
-	}
 }
 
 func TestStyleCSS_PerCoreClear_AC6(t *testing.T) {
@@ -461,4 +306,290 @@ func TestAppJS_PerCoreNoInnerHTML_AC10(t *testing.T) {
 		_ = cpuListTag(t)
 		requireContains(t, "app.js", js, "'cpu-per-core'")
 	})
+}
+
+// perCoreValues are the per-core values of TestBrowser_PerCoreMeters_AC2:
+// both thresholds (warn 80, crit 95) and the values around them, a value
+// above 100 and one below 0.
+var perCoreValues = []float64{0, 37.4, 79.6, 80, 94.9, 95, 120, -5}
+
+// meterState is what one meter shows.
+type meterState struct {
+	Label  string `json:"label"`
+	Number string `json:"number"`
+	Fill   string `json:"fill"`
+	Level  string `json:"level"`
+}
+
+// meterStatesJS reads the meters of the per-core list.
+const meterStatesJS = `[...document.querySelectorAll('#cpu-per-core .core-meter')].map(m => ({
+  label: m.querySelector('.core-label').textContent,
+  number: m.querySelector('.core-number').textContent,
+  fill: m.querySelector('.core-fill').style.getPropertyValue('--meter-fill'),
+  level: m.dataset.level,
+}))`
+
+// meterLook is the geometry and the colours of one meter in a theme and mode:
+// the bar's inner size, the fill's rendered size, the value's colour, the
+// fill's paint and the computed colours of the tokens a meter may use.
+type meterLook struct {
+	BarW    float64 `json:"barW"`
+	BarH    float64 `json:"barH"`
+	FillW   float64 `json:"fillW"`
+	FillH   float64 `json:"fillH"`
+	Value   string  `json:"value"`
+	Paint   string  `json:"paint"`
+	Text    string  `json:"text"`
+	WarnInk string  `json:"warnInk"`
+	CritInk string  `json:"critInk"`
+	OkFill  string  `json:"okFill"`
+	Warn    string  `json:"warn"`
+	Crit    string  `json:"crit"`
+}
+
+// meterLooksJS finishes the running transitions and reads a meterLook per
+// meter; the token colours come from a probe element inside the meter.
+const meterLooksJS = `(() => {
+  __pm.finish();
+  const px = (cs, a, b) => parseFloat(cs[a]) + parseFloat(cs[b]);
+  return [...document.querySelectorAll('#cpu-per-core .core-meter')].map(m => {
+    const bar = m.querySelector('.core-bar');
+    const fill = m.querySelector('.core-fill');
+    const b = bar.getBoundingClientRect();
+    const f = fill.getBoundingClientRect();
+    const bs = getComputedStyle(bar);
+    const fs = getComputedStyle(fill);
+    const probe = token => {
+      const s = document.createElement('span');
+      s.style.color = 'var(' + token + ')';
+      m.appendChild(s);
+      const c = getComputedStyle(s).color;
+      s.remove();
+      return c;
+    };
+    return {
+      barW: b.width - px(bs, 'borderLeftWidth', 'borderRightWidth') - px(bs, 'paddingLeft', 'paddingRight'),
+      barH: b.height - px(bs, 'borderTopWidth', 'borderBottomWidth') - px(bs, 'paddingTop', 'paddingBottom'),
+      fillW: f.width,
+      fillH: f.height,
+      value: getComputedStyle(m.querySelector('.core-value')).color,
+      paint: fs.backgroundColor + ' ' + fs.backgroundImage,
+      text: probe('--text'), warnInk: probe('--warn-ink'), critInk: probe('--crit-ink'),
+      okFill: probe('--ok-fill'), warn: probe('--warn'), crit: probe('--crit'),
+    };
+  });
+})()`
+
+// setLook sets the theme id (none for the first registered one) and the mode
+// on the root element.
+func setLook(t *testing.T, p *dashPage, first, id, mode string) {
+	t.Helper()
+	style := fmt.Sprintf("document.documentElement.dataset.style = %q;", id)
+	if id == first {
+		style = "delete document.documentElement.dataset.style;"
+	}
+	p.do(t, fmt.Sprintf("%s document.documentElement.dataset.theme = %q;", style, mode))
+}
+
+// checkMeterLook checks a meter's fill extent along the bar's long side and
+// its colours against the tokens of its level.
+func checkMeterLook(t *testing.T, where string, value float64, level string, l meterLook) {
+	t.Helper()
+	bar, fill := l.BarW, l.FillW
+	if l.BarH > l.BarW {
+		bar, fill = l.BarH, l.FillH
+	}
+	if want := bar * math.Min(math.Max(value, 0), 100) / 100; bar <= 0 || math.Abs(fill-want) > 1 {
+		t.Errorf("%s value %v: fill extent %.2f px of a %.2f px bar, want %.2f px within 1 px", where, value, fill, bar, want)
+	}
+	ink := map[string]string{"ok": l.Text, "warn": l.WarnInk, "crit": l.CritInk}[level]
+	paint := map[string]string{"ok": l.OkFill, "warn": l.Warn, "crit": l.Crit}[level]
+	if l.Value != ink {
+		t.Errorf("%s value %v (%s): value colour %s, want %s", where, value, level, l.Value, ink)
+	}
+	if !strings.Contains(l.Paint, paint) {
+		t.Errorf("%s value %v (%s): fill paint %q, want it to contain %s", where, value, level, l.Paint, paint)
+	}
+}
+
+// listShown is the per-core list's child count and whether it is rendered.
+type listShown struct {
+	Children int  `json:"children"`
+	Rendered bool `json:"rendered"`
+}
+
+const listShownJS = `(() => {
+  const list = document.getElementById('cpu-per-core');
+  return { children: list.children.length, rendered: list.getClientRects().length > 0 };
+})()`
+
+// pollPerCore makes the next metrics poll return values and fires it.
+func pollPerCore(t *testing.T, p *dashPage, provider *fakeProvider, values []float64) {
+	t.Helper()
+	provider.setPerCore(values)
+	p.fire(t, 5000)
+}
+
+// TestBrowser_PerCoreMeters_AC2 runs the per-core meters of the CPU card
+// (#221 AC1-AC5).
+func TestBrowser_PerCoreMeters_AC2(t *testing.T) {
+	browser := newBrowser(t)
+	provider := newFakeProvider()
+	provider.setPerCore(perCoreValues)
+	p := openDashboard(t, browser, provider, dashSetup{})
+	levels := []string{"ok", "ok", "ok", "warn", "warn", "crit", "crit", "ok"}
+
+	t.Run("AC1 AC4 one meter per value with its label, whole number, clamped fill and level", func(t *testing.T) { perCoreContent(t, p, levels) })
+	t.Run("AC1 AC4 AC5 in every theme and mode the fill spans its share and the colours follow the level", func(t *testing.T) { perCoreLooks(t, p, levels) })
+	t.Run("AC3 a poll with the same count keeps the meters, one with another count replaces them", func(t *testing.T) { perCoreReuse(t, p, provider) })
+	t.Run("AC2 no values and a single value leave the list empty and not rendered", func(t *testing.T) {
+		checkPerCoreEmpty(t, browser)
+	})
+}
+
+// perCoreContent checks the label, number, fill value and level of each meter.
+func perCoreContent(t *testing.T, p *dashPage, levels []string) {
+	p.renew(t)
+	numbers := []string{"0", "37", "80", "80", "95", "95", "120", "-5"}
+	fills := []string{"0.0", "37.4", "79.6", "80.0", "94.9", "95.0", "100.0", "0.0"}
+
+	got := evalJS[[]meterState](t, p, meterStatesJS)
+
+	want := make([]meterState, len(perCoreValues))
+	for i := range want {
+		want[i] = meterState{Label: fmt.Sprintf("C%d", i), Number: numbers[i], Fill: fills[i], Level: levels[i]}
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("meters = %+v, want %+v", got, want)
+	}
+}
+
+// perCoreLooks checks the fill extent and the colours of each meter in every theme and mode.
+func perCoreLooks(t *testing.T, p *dashPage, levels []string) {
+	p.renew(t)
+	ids := p.themeIDs(t)
+	for _, id := range ids {
+		for _, mode := range []string{"light", "dark"} {
+			setLook(t, p, ids[0], id, mode)
+			looks := evalJS[[]meterLook](t, p, meterLooksJS)
+			if len(looks) != len(perCoreValues) {
+				t.Fatalf("%s %s: %d meters, want %d", id, mode, len(looks), len(perCoreValues))
+			}
+			for i, l := range looks {
+				checkMeterLook(t, id+" "+mode, perCoreValues[i], levels[i], l)
+			}
+		}
+	}
+	setLook(t, p, ids[0], ids[0], "light")
+}
+
+// perCoreReuse checks that a poll keeps or replaces the meters by their count.
+func perCoreReuse(t *testing.T, p *dashPage, provider *fakeProvider) {
+	p.renew(t)
+	p.do(t, "window.__pmKept = [...document.getElementById('cpu-per-core').children]")
+
+	pollPerCore(t, p, provider, []float64{1, 2, 3, 4, 5, 6, 7, 8})
+	same := evalJS[[]string](t, p, `[...document.getElementById('cpu-per-core').children].map((m, i) =>
+		(m === __pmKept[i] ? 'kept ' : 'new ') + m.querySelector('.core-number').textContent)`)
+	pollPerCore(t, p, provider, []float64{10, 20, 30, 40})
+	other := evalJS[[]string](t, p, `[...document.getElementById('cpu-per-core').children].map(m =>
+		__pmKept.includes(m) ? 'kept' : 'new')`)
+
+	if want := []string{"kept 1", "kept 2", "kept 3", "kept 4", "kept 5", "kept 6", "kept 7", "kept 8"}; !slices.Equal(same, want) {
+		t.Errorf("after a poll with 8 values: meters %v, want %v", same, want)
+	}
+	if want := []string{"new", "new", "new", "new"}; !slices.Equal(other, want) {
+		t.Errorf("after a poll with 4 values: meters %v, want %v", other, want)
+	}
+}
+
+// checkPerCoreEmpty checks that no values or one value show no list, also
+// after a poll with four.
+func checkPerCoreEmpty(t *testing.T, browser context.Context) {
+	t.Helper()
+	provider := newFakeProvider()
+	provider.setPerCore(nil)
+	p := openDashboard(t, browser, provider, dashSetup{})
+	hidden := listShown{Children: 0, Rendered: false}
+	steps := []struct {
+		name   string
+		values []float64
+		want   listShown
+	}{
+		{"a single value", []float64{50}, hidden},
+		{"four values", []float64{10, 20, 30, 40}, listShown{Children: 4, Rendered: true}},
+		{"a single value after four", []float64{50}, hidden},
+		{"no values after one", nil, hidden},
+	}
+
+	if got := evalJS[listShown](t, p, listShownJS); got != hidden {
+		t.Errorf("no per-core values on load: list = %+v, want %+v", got, hidden)
+	}
+	for _, step := range steps {
+		pollPerCore(t, p, provider, step.values)
+		if got := evalJS[listShown](t, p, listShownJS); got != step.want {
+			t.Errorf("poll with %s: list = %+v, want %+v", step.name, got, step.want)
+		}
+	}
+}
+
+// layoutProblemsJS reports a visible card wider than its box and a core label
+// or value wider than its box or outside its card.
+const layoutProblemsJS = `(() => {
+  __pm.finish();
+  const out = [];
+  for (const card of document.querySelectorAll('.card')) {
+    if (card.getClientRects().length && card.scrollWidth > card.clientWidth) {
+      out.push(card.id + ': scrollWidth ' + card.scrollWidth + ' > clientWidth ' + card.clientWidth);
+    }
+  }
+  for (const el of document.querySelectorAll('#cpu-per-core .core-label, #cpu-per-core .core-value')) {
+    const name = el.className + ' of ' + el.closest('.core-meter').querySelector('.core-label').textContent;
+    const r = el.getBoundingClientRect();
+    const c = el.closest('.card').getBoundingClientRect();
+    if (el.scrollWidth > el.clientWidth) out.push(name + ': scrollWidth ' + el.scrollWidth + ' > clientWidth ' + el.clientWidth);
+    if (r.left < c.left - 0.5 || r.right > c.right + 0.5 || r.top < c.top - 0.5 || r.bottom > c.bottom + 0.5) {
+      out.push(name + ': box ' + [r.left, r.top, r.right, r.bottom].join(',') + ' outside the card ' + [c.left, c.top, c.right, c.bottom].join(','));
+    }
+  }
+  return out;
+})()`
+
+// TestBrowser_PerCoreLayout_AC2 lays the CPU card out for 2 to 16 cores at
+// three widths in every theme and mode (#221 AC7).
+func TestBrowser_PerCoreLayout_AC2(t *testing.T) {
+	browser := newBrowser(t)
+	widths := []struct {
+		width   int64
+		columns string
+	}{{1280, "3"}, {900, "2"}, {390, "1"}}
+
+	for _, cores := range []int{2, 4, 8, 16} {
+		t.Run(fmt.Sprintf("AC7 %d cores", cores), func(t *testing.T) {
+			provider := newFakeProvider()
+			provider.setPerCore(slices.Repeat([]float64{100}, cores))
+			p := openDashboard(t, browser, provider, dashSetup{})
+			ids := p.themeIDs(t)
+			for _, w := range widths {
+				p.setWidth(t, w.width)
+				if got := evalJS[string](t, p, "getComputedStyle(document.querySelector('main')).columnCount"); got != w.columns {
+					t.Fatalf("%d px: main column-count = %s, want %s", w.width, got, w.columns)
+				}
+				checkLayoutLooks(t, p, ids, fmt.Sprintf("%d cores at %d px", cores, w.width))
+			}
+		})
+	}
+}
+
+// checkLayoutLooks checks the layout in every theme and mode.
+func checkLayoutLooks(t *testing.T, p *dashPage, ids []string, where string) {
+	t.Helper()
+	for _, id := range ids {
+		for _, mode := range []string{"light", "dark"} {
+			setLook(t, p, ids[0], id, mode)
+			for _, problem := range evalJS[[]string](t, p, layoutProblemsJS) {
+				t.Errorf("%s, %s %s: %s", where, id, mode, problem)
+			}
+		}
+	}
 }
