@@ -1,7 +1,7 @@
 # Spec: Theme "Console Color" (light and dark)
 
 Source: Issue #304
-Status: Draft
+Status: Approved by Lead
 
 ## Problem
 
@@ -104,7 +104,8 @@ The ids follow issue #304.
   under `internal/web` pass unchanged, except those that pin what this feature deliberately changes, which the
   Tester updates to the new state without weakening what they guard: the exact registry list (`theme_test.go`), the
   Console-scoping test and its documented rule (`palette_test.go`, `look_test.go`, `dashboard-look.md`: Console's
-  rules may also be shared with Console Color, every selector of them still scoped to one of the two themes), and the
+  rules may also be shared with Console Color, every selector of them still scoped to Console and its variants,
+  [0049](../../docs/decisions/0049-console-rules-shared-by-id-prefix.md)), and the
   source-text checks of the colour lookup in `chart.js` and `gauge.js` (`chart_test.go`, `gauge_test.go`).
 
 ## Out of scope

@@ -114,4 +114,6 @@ once in the [area document](../areas/README.md) of the record's area, and the re
 | [0045](0045-berry-light-ok-ink-darker-for-pill-contrast.md) | Berry's light `ok` ink is one step darker than the issue's palette | Accepted | 2026-11-30 |
 | [0046](0046-meter-fill-as-custom-property.md) | A per-core meter's fill is one custom property that each theme maps to its geometry | Accepted | 2026-12-02 |
 | [0047](0047-per-core-list-keeps-explicit-list-role.md) | The per-core list keeps its explicit list role despite SonarQube's redundancy rule | Accepted | 2026-12-02 |
+| [0048](0048-console-color-ok-in-per-card-accent.md) | Console Color draws the `ok` level in a per-card accent from a cool palette | Proposed | 2026-12-04 |
+| [0049](0049-console-rules-shared-by-id-prefix.md) | Console's rules apply to every theme whose id is `console` or starts with `console-` | Proposed | 2026-12-04 |
 <!-- project:end index -->
