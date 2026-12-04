@@ -18,3 +18,4 @@ are quoted in full.
 | 2026-12-04 12:17 | 6 Documentation | Orchestrator | written in 6 Implement |
 | 2026-12-04 12:17 | 7 Gate stamp | Orchestrator | PASS on 1315d255970ebb4e0aa673c09f7a28eb5b4fca9a (tier security): Format check pass; Analyzer gate pass; Test with coverage pass; Coverage gate pass; decision-check.py pass; scope-check.py pass · figure-check.py 0 hit(s) |
 | 2026-12-04 12:17 | 7 Early draft PR | Orchestrator | https://github.com/LarsLaskowski/PiMonitor/pull/320 |
+| 2026-12-04 12:21 | 7 CI fix | Orchestrator | First CI run of PR #320 failed: Chrome has no usable sandbox on the runner (AppArmor). Tester added withoutSandbox/NoSandbox for CI (plan fallback), Dev and Lead updated CONTRIBUTING, UNIT_TESTS, plan fact 16/17 and decision 0050, stack.md pitfall extended. |

@@ -32,7 +32,8 @@ selector lists on every comma (`:79`).
 | 13 | 0049 is unreleased (no tag contains it), 0031 is released (v1.4.0) | `git tag --contains` | confirmed |
 | 14 | `Emulation.setEmulatedMedia` with `prefers-color-scheme` fires the page's `matchMedia(…).addEventListener('change')` listener | to verify: Tester, step 5, first case of the live-scheme subtest; if it does not fire, the Tester reports before writing more (Lead decides) | unverified |
 | 15 | `document.getAnimations()` returns the running CSS transitions and `finish()` jumps each to its end, so a measured fill extent is final | to verify: Tester, step 5, in the fill-extent subtest (a measurement right after a value change equals the final one) | unverified |
-| 16 | The GitHub-hosted `ubuntu-latest` runner has Chrome on `PATH` but cannot start its sandbox as its non-root user (AppArmor forbids the unprivileged user namespaces); GitHub sets `CI` in every job | measured: the first CI run of draft PR #320 (Chrome died with "No usable sandbox … AppArmor"); the decided fallback is applied (*Approach*, Browser); `CI` in every job: the AC4 dry run (orchestrator) | refuted (sandbox), fallback applied |
+| 16 | The GitHub-hosted `ubuntu-latest` runner has Chrome on `PATH` but cannot start its sandbox as its non-root user (AppArmor forbids the unprivileged user namespaces), so the decided fallback is applied (*Approach*, Browser) | measured: the first CI run of draft PR #320 (Chrome died with "No usable sandbox … AppArmor") | confirmed |
+| 17 | GitHub sets `CI` in every job, so a missing browser fails and the sandbox is dropped only there | to verify: the AC4 dry run on the draft PR (orchestrator) | unverified |
 
 ## Acceptance criteria
 
