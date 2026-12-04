@@ -240,21 +240,26 @@ func TestGaugeJS_OkFill_AC3(t *testing.T) {
 	})
 
 	t.Run("AC3 --ok-fill is --text in Console and --ok in Clear and Berry, in every block", func(t *testing.T) {
-		rules := parseCSSRules(readAsset(t, "style.css"))
-		for _, id := range []string{"clear", "console", "berry", "console-color"} {
-			light, dark, media := themeSelectors(id, id == "clear")
-			for _, sel := range []string{light, dark, media} {
-				block, _ := blockTokens(rules, sel)
-				want := block["--ok"]
-				if id == "console" || id == "console-color" {
-					want = block["--text"]
-				}
-				if block["--ok-fill"] != want {
-					t.Errorf("%s: --ok-fill = %q, want %q", sel, block["--ok-fill"], want)
-				}
+		checkOkFillBlocks(t, parseCSSRules(readAsset(t, "style.css")))
+	})
+}
+
+// checkOkFillBlocks checks --ok-fill in the light, dark and media block of each theme.
+func checkOkFillBlocks(t *testing.T, rules []cssRule) {
+	t.Helper()
+	for _, id := range []string{"clear", "console", "berry", "console-color"} {
+		light, dark, media := themeSelectors(id, id == "clear")
+		for _, sel := range []string{light, dark, media} {
+			block, _ := blockTokens(rules, sel)
+			want := block["--ok"]
+			if id == "console" || id == "console-color" {
+				want = block["--text"]
+			}
+			if block["--ok-fill"] != want {
+				t.Errorf("%s: --ok-fill = %q, want %q", sel, block["--ok-fill"], want)
 			}
 		}
-	})
+	}
 }
 
 // consoleGaugeBoxFindings returns a finding for every rule scoped to Console

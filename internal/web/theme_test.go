@@ -1145,6 +1145,41 @@ func detailModalHTML(html string) string {
 	return html[start : start+end]
 }
 
+// checkThemeReadersKeepRoot checks that themeNumber and themeKeyword read the root's style.
+func checkThemeReadersKeepRoot(t *testing.T, initJS string) {
+	t.Helper()
+	for _, fn := range []string{"function themeNumber(", "function themeKeyword("} {
+		body := jsFunctionBody(initJS, fn)
+		if !strings.Contains(body, "themeValue(name)") || strings.Contains(body, "themeValue(name,") {
+			t.Errorf("%s: expected a read of the root, themeValue(name)", fn)
+		}
+	}
+}
+
+// checkCanvasThemeColorCalls checks the three themeColor calls that take the canvas.
+func checkCanvasThemeColorCalls(t *testing.T) {
+	t.Helper()
+	for _, c := range []struct{ file, call string }{
+		{"chart.js", "themeColor('--accent', canvas)"},
+		{"gauge.js", "themeColor(gaugeColorVar(colorClass), canvas)"},
+		{"app.js", "themeColor(colors[line.key], canvas)"},
+	} {
+		requireContains(t, c.file, readAsset(t, c.file), c.call)
+	}
+	n := 0
+	for _, file := range []string{"chart.js", "gauge.js", "app.js"} {
+		for _, el := range canvasColorReads(readAsset(t, file)) {
+			n++
+			if el != "canvas" {
+				t.Errorf("%s: a themeColor call passes %q, want canvas", file, el)
+			}
+		}
+	}
+	if n != 3 {
+		t.Errorf("chart.js, gauge.js, app.js: %d themeColor calls with an element, want 3", n)
+	}
+}
+
 // TestThemeInit_ColorFromElement_AC7 guards the per-card drawing colour of
 // feature 304 (issue 304, AC7, section 8): the colour lookup reads the
 // computed style of the element it is given (the root by default), only the
@@ -1165,33 +1200,10 @@ func TestThemeInit_ColorFromElement_AC7(t *testing.T) {
 	t.Run("AC7 themeColor passes the element on and themeNumber and themeKeyword keep the root", func(t *testing.T) {
 		requireContains(t, "theme-init.js", initJS, "function themeColor(name, el)")
 		requireContains(t, "themeColor", jsFunctionBody(initJS, "function themeColor("), "themeValue(name, el)")
-		for _, fn := range []string{"function themeNumber(", "function themeKeyword("} {
-			body := jsFunctionBody(initJS, fn)
-			if !strings.Contains(body, "themeValue(name)") || strings.Contains(body, "themeValue(name,") {
-				t.Errorf("%s: expected a read of the root, themeValue(name)", fn)
-			}
-		}
+		checkThemeReadersKeepRoot(t, initJS)
 	})
 	t.Run("AC7 exactly three themeColor calls take the canvas: the sparkline, the gauge arc and the openHAB lines", func(t *testing.T) {
-		for _, c := range []struct{ file, call string }{
-			{"chart.js", "themeColor('--accent', canvas)"},
-			{"gauge.js", "themeColor(gaugeColorVar(colorClass), canvas)"},
-			{"app.js", "themeColor(colors[line.key], canvas)"},
-		} {
-			requireContains(t, c.file, readAsset(t, c.file), c.call)
-		}
-		n := 0
-		for _, file := range []string{"chart.js", "gauge.js", "app.js"} {
-			for _, el := range canvasColorReads(readAsset(t, file)) {
-				n++
-				if el != "canvas" {
-					t.Errorf("%s: a themeColor call passes %q, want canvas", file, el)
-				}
-			}
-		}
-		if n != 3 {
-			t.Errorf("chart.js, gauge.js, app.js: %d themeColor calls with an element, want 3", n)
-		}
+		checkCanvasThemeColorCalls(t)
 	})
 	t.Run("AC7 the canvas-argument reader finds the element of a call and ignores a one-argument call", func(t *testing.T) {
 		got := canvasColorReads("themeColor('--a'); themeColor(gaugeColorVar(c), canvas); themeColor(x[k], el)")
@@ -1208,12 +1220,8 @@ func TestThemeInit_ColorFromElement_AC7(t *testing.T) {
 	})
 	t.Run("AC7 no Console Color rule sets --accent or --ok-fill outside .card", func(t *testing.T) {
 		rules := parseCSSRules(readAsset(t, "style.css"))
-		if len(scopedRules(rules, consoleColorScope)) == 0 {
-			t.Fatal("style.css: no Console Color rule")
-		}
-		for _, p := range accentOverrideProblems(rules) {
-			t.Error(p)
-		}
+		requireConsoleColorRules(t, rules)
+		reportAll(t, accentOverrideProblems(rules))
 	})
 	t.Run("AC7 the override check reports a rule for the detail dialog", func(t *testing.T) {
 		fixture := parseCSSRules(consoleColorScope + " .card { --accent: var(--card-accent); }\n" +

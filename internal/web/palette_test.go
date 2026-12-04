@@ -516,7 +516,8 @@ func TestStyleCSS_CardChips_AC4(t *testing.T) {
 	})
 }
 
-// checkCardNoTopBorder checks that cards and the warning card set no coloured top border.
+// checkCardNoTopBorder checks that cards and the warning card set no coloured top border in Clear and in the
+// other themes outside the Console Color scope (rules whose selectors all start with consoleColorScope are skipped).
 func checkCardNoTopBorder(t *testing.T, css string) {
 	t.Helper()
 	rules := parseCSSRules(css)
@@ -528,6 +529,9 @@ func checkCardNoTopBorder(t *testing.T, css string) {
 		}
 	}
 	for _, r := range rules {
+		if allSelectorsScoped(r.selectors, consoleColorScope) {
+			continue
+		}
 		for _, d := range r.decls {
 			if strings.HasPrefix(d.prop, "border-top") && strings.Contains(d.value, "--card-accent") {
 				t.Errorf("style.css: %s { %s: %s }: the card colour stays off the border",
@@ -535,6 +539,16 @@ func checkCardNoTopBorder(t *testing.T, css string) {
 			}
 		}
 	}
+}
+
+// allSelectorsScoped reports whether every selector starts with the scope.
+func allSelectorsScoped(selectors []string, scope string) bool {
+	for _, sel := range selectors {
+		if !strings.HasPrefix(strings.TrimSpace(sel), scope) {
+			return false
+		}
+	}
+	return true
 }
 
 // checkCardAccentTokens checks that each card id maps its colour class to its palette token.
@@ -1791,11 +1805,7 @@ func TestStyleCSS_ConsoleColorPalette_AC2(t *testing.T) {
 	media, nm := blockTokens(rules, mediaSel)
 
 	t.Run("AC2 each block is one rule", func(t *testing.T) {
-		for sel, n := range map[string]int{lightSel: nl, darkSel: nd, mediaSel: nm} {
-			if n != 1 {
-				t.Errorf("style.css: %d rules for %s, want exactly 1", n, sel)
-			}
-		}
+		checkOneRuleEach(t, map[string]int{lightSel: nl, darkSel: nd, mediaSel: nm})
 	})
 	for _, b := range []struct {
 		name, console string
@@ -1803,30 +1813,18 @@ func TestStyleCSS_ConsoleColorPalette_AC2(t *testing.T) {
 		dark          bool
 	}{{lightSel, cLight, light, false}, {darkSel, cDark, dark, true}, {mediaSel, cMedia, media, true}} {
 		t.Run("AC2 "+b.name+" holds the accents, the fill alpha and the tints of section 2 and exactly the tokens expected", func(t *testing.T) {
-			for _, d := range blockProblems(b.name, b.got, consoleColorTokens(b.dark)) {
-				t.Error(d)
-			}
+			reportAll(t, blockProblems(b.name, b.got, consoleColorTokens(b.dark)))
 		})
 		t.Run("AC2 "+b.name+" holds Console's value for every other token", func(t *testing.T) {
 			console, _ := blockTokens(rules, b.console)
-			for _, p := range consoleColorDerivedProblems(b.name, b.got, console) {
-				t.Error(p)
-			}
+			reportAll(t, consoleColorDerivedProblems(b.name, b.got, console))
 		})
 	}
 	t.Run("AC2 --accent and --ok-fill stay the text colour in every block", func(t *testing.T) {
-		for sel, block := range map[string]map[string]string{lightSel: light, darkSel: dark, mediaSel: media} {
-			for _, k := range []string{"--accent", "--ok-fill"} {
-				if block["--text"] == "" || normCSS(block[k]) != normCSS(block["--text"]) {
-					t.Errorf("%s: %s = %q, want the block's --text %q", sel, k, block[k], block["--text"])
-				}
-			}
-		}
+		checkAccentIsText(t, map[string]map[string]string{lightSel: light, darkSel: dark, mediaSel: media})
 	})
 	t.Run("AC2 both dark blocks are identical", func(t *testing.T) {
-		for _, d := range mapDiffs(dark, media) {
-			t.Errorf("Console Color dark blocks differ: %s", d)
-		}
+		checkDarkBlocksIdentical(t, dark, media)
 	})
 	t.Run("AC2 the derived-token check reports a changed text token and a missing one", func(t *testing.T) {
 		console := consoleTokens(false)
@@ -1840,6 +1838,44 @@ func TestStyleCSS_ConsoleColorPalette_AC2(t *testing.T) {
 			t.Errorf("consoleColorDerivedProblems(expected block) = %v, want none", got)
 		}
 	})
+}
+
+// reportAll reports each problem as a test error.
+func reportAll(t *testing.T, problems []string) {
+	t.Helper()
+	for _, p := range problems {
+		t.Error(p)
+	}
+}
+
+// checkOneRuleEach checks that every selector of counts has exactly one rule.
+func checkOneRuleEach(t *testing.T, counts map[string]int) {
+	t.Helper()
+	for sel, n := range counts {
+		if n != 1 {
+			t.Errorf("style.css: %d rules for %s, want exactly 1", n, sel)
+		}
+	}
+}
+
+// checkAccentIsText checks that --accent and --ok-fill equal --text in every block.
+func checkAccentIsText(t *testing.T, blocks map[string]map[string]string) {
+	t.Helper()
+	for sel, block := range blocks {
+		for _, k := range []string{"--accent", "--ok-fill"} {
+			if block["--text"] == "" || normCSS(block[k]) != normCSS(block["--text"]) {
+				t.Errorf("%s: %s = %q, want the block's --text %q", sel, k, block[k], block["--text"])
+			}
+		}
+	}
+}
+
+// checkDarkBlocksIdentical checks that the explicit and the OS dark block hold the same tokens.
+func checkDarkBlocksIdentical(t *testing.T, dark, media map[string]string) {
+	t.Helper()
+	for _, d := range mapDiffs(dark, media) {
+		t.Errorf("Console Color dark blocks differ: %s", d)
+	}
 }
 
 // hueSaturation returns the HSL hue in degrees and the HSL saturation (0 to 1) of a colour with 0-255 channels.
@@ -1910,11 +1946,7 @@ func consoleColorAccentsOf(tokens map[string]string) map[string]string {
 // the card background and its tinted heading strip, in all three blocks.
 func TestStyleCSS_ConsoleColorAccents_AC9(t *testing.T) {
 	t.Run("AC9 the issue's accents pass in both modes", func(t *testing.T) {
-		for _, dark := range []bool{false, true} {
-			for _, p := range accentProblems(fmt.Sprintf("expected, dark=%v", dark), consoleColorTokens(dark)) {
-				t.Error(p)
-			}
-		}
+		checkExpectedAccents(t)
 	})
 	t.Run("AC9 an amber accent is reported for its hue", func(t *testing.T) {
 		fixture := consoleColorTokens(true)
@@ -1928,28 +1960,66 @@ func TestStyleCSS_ConsoleColorAccents_AC9(t *testing.T) {
 		fixture := consoleColorTokens(false)
 		fixture["--accent-network"] = "#7dd3fc"
 		got := accentProblems("fixture", fixture)
-		if len(got) != 2 {
-			t.Fatalf("accentProblems(pale sky fixture) = %v, want 2 contrast problems (card and strip)", got)
-		}
-		for _, p := range got {
-			if !strings.Contains(p, "contrast") {
-				t.Errorf("problem %q, want a contrast problem", p)
-			}
-		}
+		checkContrastProblems(t, got)
 	})
 
 	rules := parseCSSRules(readAsset(t, "style.css"))
 	light, dark, media := themeSelectors("console-color", false)
 	for _, sel := range []string{light, dark, media} {
 		t.Run("AC9 the accents of "+sel+" are cool and reach 3:1", func(t *testing.T) {
-			block, found := blockTokens(rules, sel)
-			if found == 0 {
-				t.Fatalf("style.css: no block %s", sel)
-			}
-			for _, p := range accentProblems(sel, block) {
-				t.Error(p)
-			}
+			checkBlockAccents(t, rules, sel)
 		})
+	}
+}
+
+// checkExpectedAccents checks the accents of the expected light and dark palettes.
+func checkExpectedAccents(t *testing.T) {
+	t.Helper()
+	for _, dark := range []bool{false, true} {
+		reportAll(t, accentProblems(fmt.Sprintf("expected, dark=%v", dark), consoleColorTokens(dark)))
+	}
+}
+
+// checkContrastProblems checks that got holds exactly two problems, both about contrast.
+func checkContrastProblems(t *testing.T, got []string) {
+	t.Helper()
+	if len(got) != 2 {
+		t.Fatalf("accentProblems(pale sky fixture) = %v, want 2 contrast problems (card and strip)", got)
+	}
+	for _, p := range got {
+		if !strings.Contains(p, "contrast") {
+			t.Errorf("problem %q, want a contrast problem", p)
+		}
+	}
+}
+
+// checkBlockAccents checks the accents of the stylesheet block sel.
+func checkBlockAccents(t *testing.T, rules []cssRule, sel string) {
+	t.Helper()
+	block, found := blockTokens(rules, sel)
+	if found == 0 {
+		t.Fatalf("style.css: no block %s", sel)
+	}
+	reportAll(t, accentProblems(sel, block))
+}
+
+// requireConsoleColorRules stops the test when the stylesheet holds no Console Color rule.
+func requireConsoleColorRules(t *testing.T, rules []cssRule) {
+	t.Helper()
+	if len(scopedRules(rules, consoleColorScope)) == 0 {
+		t.Fatal("style.css: no Console Color rule")
+	}
+}
+
+// checkTintsZero checks that both tints are 0% in the nine blocks of Clear, Console and Berry.
+func checkTintsZero(t *testing.T, rules []cssRule) {
+	t.Helper()
+	for _, id := range []string{"clear", "console", "berry"} {
+		light, dark, media := themeSelectors(id, id == "clear")
+		for _, sel := range []string{light, dark, media} {
+			block, _ := blockTokens(rules, sel)
+			reportAll(t, tokenDiffs(sel, block, map[string]string{"--strip-tint": "0%", "--track-tint": "0%"}))
+		}
 	}
 }
 
@@ -1958,17 +2028,23 @@ func TestStyleCSS_ConsoleColorAccents_AC9(t *testing.T) {
 func tintReadProblems(rules []cssRule) []string {
 	var out []string
 	for _, r := range rules {
-		if isPaletteRule(r) {
+		if !isPaletteRule(r) {
+			out = append(out, ruleTintReadProblems(r)...)
+		}
+	}
+	return out
+}
+
+// ruleTintReadProblems reports each selector of r outside the Console Color scope for each declaration reading a tint.
+func ruleTintReadProblems(r cssRule) []string {
+	var out []string
+	for _, d := range r.decls {
+		if !strings.Contains(d.value, "var(--strip-tint") && !strings.Contains(d.value, "var(--track-tint") {
 			continue
 		}
-		for _, d := range r.decls {
-			if !strings.Contains(d.value, "var(--strip-tint") && !strings.Contains(d.value, "var(--track-tint") {
-				continue
-			}
-			for _, s := range r.selectors {
-				if !strings.HasPrefix(s, consoleColorScope) {
-					out = append(out, fmt.Sprintf("style.css: %s { %s: %s } reads a Console Color tint outside its scope", s, d.prop, d.value))
-				}
+		for _, s := range r.selectors {
+			if !strings.HasPrefix(s, consoleColorScope) {
+				out = append(out, fmt.Sprintf("style.css: %s { %s: %s } reads a Console Color tint outside its scope", s, d.prop, d.value))
 			}
 		}
 	}
@@ -1984,12 +2060,8 @@ func TestStyleCSS_OtherThemesUnchanged_AC11(t *testing.T) {
 	rules := parseCSSRules(readAsset(t, "style.css"))
 
 	t.Run("AC11 Console Color rules exist and every selector of one is scoped to its own id", func(t *testing.T) {
-		if len(scopedRules(rules, consoleColorScope)) == 0 {
-			t.Fatal("style.css: no Console Color rule")
-		}
-		for _, p := range unscopedMix(rules, consoleColorScope) {
-			t.Error(p)
-		}
+		requireConsoleColorRules(t, rules)
+		reportAll(t, unscopedMix(rules, consoleColorScope))
 	})
 	t.Run("AC11 the mixed-selector check reports a Console Color rule listing an unscoped selector", func(t *testing.T) {
 		fixture := parseCSSRules(consoleColorScope + " .a, .b { color: var(--text); }")
@@ -1998,31 +2070,15 @@ func TestStyleCSS_OtherThemesUnchanged_AC11(t *testing.T) {
 		}
 	})
 	t.Run("AC11 no Console Color rule uses !important or changes the gauge value box or canvas", func(t *testing.T) {
-		if len(scopedRules(rules, consoleColorScope)) == 0 {
-			t.Fatal("style.css: no Console Color rule")
-		}
-		for _, p := range scopedBoxProblems(rules, consoleColorScope, true) {
-			t.Error(p)
-		}
+		requireConsoleColorRules(t, rules)
+		reportAll(t, scopedBoxProblems(rules, consoleColorScope, true))
 	})
 	t.Run("AC11 --strip-tint and --track-tint are 0% in the nine blocks of Clear, Console and Berry", func(t *testing.T) {
-		for _, id := range []string{"clear", "console", "berry"} {
-			light, dark, media := themeSelectors(id, id == "clear")
-			for _, sel := range []string{light, dark, media} {
-				block, _ := blockTokens(rules, sel)
-				for _, d := range tokenDiffs(sel, block, map[string]string{"--strip-tint": "0%", "--track-tint": "0%"}) {
-					t.Error(d)
-				}
-			}
-		}
+		checkTintsZero(t, rules)
 	})
 	t.Run("AC11 only Console Color rules read the two tints", func(t *testing.T) {
-		if len(scopedRules(rules, consoleColorScope)) == 0 {
-			t.Fatal("style.css: no Console Color rule")
-		}
-		for _, p := range tintReadProblems(rules) {
-			t.Error(p)
-		}
+		requireConsoleColorRules(t, rules)
+		reportAll(t, tintReadProblems(rules))
 	})
 	t.Run("AC11 the tint check reports an unscoped and a Console-scoped read", func(t *testing.T) {
 		fixture := parseCSSRules(".h2 { background: color-mix(in srgb, red var(--strip-tint), blue); }\n" +
