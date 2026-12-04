@@ -50,9 +50,6 @@ const pageTimeout = 60 * time.Second
 // findBrowser returns the browser to run: the executable PIMONITOR_CHROME
 // names when it is set, else the first of browserNames on PATH.
 func findBrowser(getenv func(string) string, lookPath func(string) (string, error)) (string, error) {
-	if true {
-		return "", errors.New("dry run: no browser")
-	}
 	if name := getenv(browserEnv); name != "" {
 		path, err := lookPath(name)
 		if err != nil {
