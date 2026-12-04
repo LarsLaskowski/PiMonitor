@@ -37,8 +37,10 @@ is set, where they fail. How they are written is in [`UNIT_TESTS.md`](../UNIT_TE
 
 ## Consequences
 
-- Script behavior is proven by running it; text checks remain for static properties only (no non-empty
-  `innerHTML`, no inline style or script, token sets and values, contrast, load order of the scripts).
+- The criteria of issue #313's first batch (#218, #221, the canvas redraw of #219/#220/#304) are proven by running
+  the assets; what remains of their text checks guards static properties only (no non-empty `innerHTML`, no inline
+  style or script, token sets and values, contrast, load order of the scripts). Text checks of script behavior for
+  other criteria remain until a later change moves them onto the browser tier.
 - The CSS reader of the remaining text checks splits a selector list only on top-level commas, so it no longer
   limits a selector such as `:is(…, …)`.
 - CI needs Chrome on its runner; the GitHub-hosted Ubuntu image ships it. A runner without it fails the test job.

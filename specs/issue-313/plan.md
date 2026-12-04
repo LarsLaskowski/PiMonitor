@@ -45,8 +45,9 @@ selector lists on every comma (`:79`).
 - AC4: `go test ./...` passes on a machine without a browser (the browser tests skip with the message
   `browser tests skipped: no Chrome or Chromium found (set PIMONITOR_CHROME)`); with `CI` set, a missing browser fails
   them, so CI runs the whole tier or fails.
-- AC5: The text tests listed under *Approach*, Removals, are removed or reduced as listed; what remains in
-  `internal/web` guards only static properties (issue section 3).
+- AC5: The text tests of the criteria in the issue's section 2 are removed or reduced as *Approach*, Removals, lists;
+  what remains of them guards only static properties (issue section 3). Behavioral text tests of other criteria stay
+  and are listed in a follow-up issue (*Out of scope / follow-ups*).
 - AC6: `parseCSSRules` splits a selector list only on commas outside parentheses; `:is(a, b) c, d` gives the two
   selectors `:is(a, b) c` and `d`.
 - AC7: The new modules are required only by test files (`go list -deps ./cmd/pimonitor` names none of them),
@@ -62,7 +63,7 @@ selector lists on every comma (`:79`).
 | AC4 | `TestMissingBrowser_SkipOrFail_AC4`; CI: dry run on the early draft PR — the Tester's patch makes `findBrowser` report no browser, CI's test jobs must turn red, then the revert (*Dry-run artifacts*) | `internal/web/testhelpers_test.go` |
 | AC5 | check: the Reviewer compares the diff of the test files with *Removals* | — |
 | AC6 | `TestParseCSSRules_TopLevelCommas_AC6` | `internal/web/palette_test.go` |
-| AC7 | check: the Dev runs `go list -deps ./cmd/pimonitor` (no `chromedp`, `cdproto`, `go-json-experiment`) in step 6; CI: the `govulncheck` job; the gates of step 7 | — |
+| AC7 | check: the Dev runs `go list -deps ./cmd/pimonitor` (no `chromedp`, `cdproto`, `go-json-experiment`) and `go tool govulncheck -test ./...` (clean) in step 6 and reports both; CI: the `govulncheck` job; the gates of step 7 | — |
 
 ## Approach
 
@@ -71,16 +72,17 @@ Early draft PR: yes
 **Pipeline.** Step 4 runs for the dependency alone (*Signatures*). Step 5: the browser tests pass on the unchanged
 assets, which already behave; their failing run is on the mutants, so the Tester writes the harness, the tests of
 AC2–AC4 and AC6 and the removals of AC5, and reports the mutant runs. Step 6: the Dev runs `go mod tidy`, the
-reproduction of *Image build check* (`.squad/stack.md`) and the AC7 check, then the documentation; the Tester's
+reproduction of *Image build check* (`.squad/stack.md`) and the AC7 checks (`go list -deps`, `go tool govulncheck -test ./...`), then the documentation; the Tester's
 coverage pass writes `docs/UNIT_TESTS.md` and reports the `.squad/stack.md` text.
 
 **Browser** (`testhelpers_test.go`). `findBrowser` takes `PIMONITOR_CHROME` when set (it must name an executable),
 otherwise the first of `chromium`, `chromium-browser`, `google-chrome`, `google-chrome-stable`, `headless_shell`,
 `chrome` on `PATH`. `requireBrowser` skips with the AC4 message, or fails with `browser tests: no Chrome or Chromium
 found and CI is set: <error>` when `CI` is non-empty — the decision is the pure `missingBrowser`. One browser per
-top-level test (chromedp's default options, `ExecPath`, `no-proxy-server`, `host-resolver-rules` = `MAP * ~NOTFOUND`),
-a tab per page, both cancelled in `t.Cleanup`; a context timeout of 60 s guards against a hang and is asserted on by
-nothing. If the first CI run shows that Chrome cannot start its sandbox, the Tester adds chromedp's `NoSandbox`
+top-level test (chromedp's default options, `ExecPath`, `no-proxy-server`, `host-resolver-rules` = `MAP * ~NOTFOUND, EXCLUDE 127.0.0.1` — measured by Security: without the `EXCLUDE` the
+loopback test server is not reachable), a tab per page, both cancelled in `t.Cleanup`; each page or subtest gets its
+own context timeout of 60 s, derived from the tab's context after its first run (never on the browser's first run,
+chromedp's rule), which guards against a hang and is asserted on by nothing. If the first CI run shows that Chrome cannot start its sandbox, the Tester adds chromedp's `NoSandbox`
 option for the CI case only (the browser loads nothing but the loopback test server); no other fallback.
 
 **Server.** `httptest.NewServer` over `httpapi.New(provider, cfg, h, discard logger).Handler()`, `h` from `Handler()`:
@@ -119,7 +121,8 @@ and token values are read from the page, never typed into the test.
   mode, a change of the OS scheme redraws them and leaves `data-theme` unset, with a stored mode it changes nothing;
   with the detail dialog open, the OS-scheme change and a `change` event on a theme's radio redraw the detail chart;
   after a theme whose computed `--gauge-shape` is `ring`, the gauges' latest draw has an arc of 2π, after one with
-  `half` none; reset of the layout keeps `data-style` and the stored id.
+  `half` none; reset of the layout keeps `data-style` and the stored id; a window marker set by `Runtime.evaluate`
+  after the load is still present after every theme choice, mode toggle and OS-scheme change (no reload).
 - `TestBrowser_StorageThrows_AC2` (#218 AC8): with blocked storage and with a throwing `setItem`, choosing a theme
   still sets `data-style`, the mode button still flips `data-theme`, and no exception is recorded.
 - `TestBrowser_PerCoreMeters_AC2` (#221 AC1–AC5), per-core values `0, 37.4, 79.6, 80, 94.9, 95, 120, -5`: one
@@ -127,7 +130,9 @@ and token values are read from the page, never typed into the test.
   clamped to 0–100 with one decimal; in every theme and mode the fill's rendered extent along its axis (width, Berry
   height) is that share of the bar within 1 px; levels `ok ok ok warn warn crit crit ok`; the value's computed colour
   equals that of a probe element in the same meter coloured `var(--text)`, `var(--warn-ink)`, `var(--crit-ink)` by
-  level, and the computed fill paint of a warn/crit meter contains the computed colour of `var(--warn)`/`var(--crit)`;
+  level, and the computed fill paint of an ok/warn/crit meter contains the computed colour of
+  `var(--ok-fill)`/`var(--warn)`/`var(--crit)` — where two of these tokens resolve to the same colour in a theme and
+  mode, only the levels whose colours differ are asserted;
   absent values and a single value (also after a poll with four) leave the list without children and not rendered;
   a poll with the same count keeps the same element objects with new numbers, a poll with another count replaces
   every element.
@@ -159,7 +164,9 @@ the warn value `var(--text)`; `.core-meters` with `grid-template-columns: repeat
 `TestAppJS_PerCoreReuse_AC3`, `TestAppJS_LevelName_AC4`, `TestStyleCSS_PerCoreValueColour_AC5` removed;
 `TestAppJS_PerCoreMeters_AC1` and `TestAppJS_PerCoreEmpty_AC2` keep only their `index.html` subtests;
 `TestStyleCSS_PerCoreLevels_AC4` keeps only "no meter rule reads --ok or --accent"; the file's header comment no longer
-says the stack has no JavaScript runner. Helpers left unused go with them. Every other test stays.
+says the stack has no JavaScript runner. `icons_test.go`: the subtest "AC10 applyTheme still redraws charts and gauges"
+of `TestModeToggle_IconByCSS_AC10` and the helper `checkApplyThemeRedraws` (its last caller) removed. Helpers left
+unused go with them. Every other test stays.
 
 **CSS reader** (AC6): `parseCSSRules` splits the selector text on commas at parenthesis depth 0, in one helper
 `splitTopLevel` in `palette_test.go`.
@@ -181,7 +188,7 @@ fire one poll, not advance every clock.
 | ------- | ----------- | ------ |
 | module | `go.mod`, `go.sum` | chromedp v0.24.3 (direct, test-only), cdproto, go-json-experiment |
 | `internal/web` | `testhelpers_test.go` (new) | browser harness, `fakeProvider`, tests of AC3/AC4 |
-| `internal/web` | `theme_test.go`, `percore_test.go`, `gauge_test.go`, `palette_test.go` | browser tests, removals, CSS reader |
+| `internal/web` | `theme_test.go`, `percore_test.go`, `gauge_test.go`, `palette_test.go`, `icons_test.go` | browser tests, removals, CSS reader |
 
 ## Signatures (for the Dev's skeleton)
 
@@ -199,7 +206,7 @@ parameters.
 ## Test files
 
 `internal/web/testhelpers_test.go` (new), `internal/web/theme_test.go`, `internal/web/percore_test.go`,
-`internal/web/gauge_test.go`, `internal/web/palette_test.go`.
+`internal/web/gauge_test.go`, `internal/web/palette_test.go`, `internal/web/icons_test.go` (removal only).
 
 Existing test code that calls a changed signature: none (`parseCSSRules` keeps its signature).
 
@@ -216,7 +223,8 @@ none — no behavior changes.
   skip/fail rule) and item 3 drops "A JS test framework is deliberately not part of this repository … only way";
   *Test stack* gets a row for browser tests (chromedp, Chrome/Chromium); the sentence against third-party test
   libraries names chromedp as the one browser driver ([0050](decisions/0050-dashboard-scripts-tested-in-headless-chromium.md));
-  *Test doubles* gets one line for `fakeProvider` and `openDashboard` with its init script.
+  *Test doubles* gets one line for `fakeProvider` and `openDashboard` with its init script; the checklist line "No
+  third-party test/assertion/mocking library introduced" names the chromedp exception.
 - `.squad/stack.md` (Tester reports the text, the orchestrator writes it): *Toolchain* — Chrome or Chromium for the
   browser tests, `PIMONITOR_CHROME`; *Layout* — "no JS test framework" becomes the browser tests; *Commands* — row
   *Test (browser)*: `go test ./internal/web -race -run '^TestBrowser'`; *Known pitfalls* — the tests skip without a
@@ -242,7 +250,10 @@ runtime dependency, checked by AC7's `go list -deps ./cmd/pimonitor`.
 - [x] No limits: no parsed input is added.
 - [x] None: no message reaches a user.
 - The browser starts with its sandbox except as root (chromedp's rule) and, only if CI requires it, `NoSandbox` in CI;
-  it loads only the loopback `httptest` server, resolves no host name (`host-resolver-rules`) and uses no proxy.
+  it loads only the loopback `httptest` server, resolves no host name other than `127.0.0.1`
+  (`host-resolver-rules` = `MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`) and uses no proxy. Requests of the browser process
+  itself, which the tab's network events do not show, are kept off the network by chromedp's default
+  `--disable-background-networking` and the resolver rule; the AC3 test covers the page's requests.
 - The modules are pinned in `go.sum`, updated by Dependabot's `gomod` entry, and absent from the binary (AC7).
 
 ## Decision records
@@ -256,4 +267,31 @@ runtime dependency, checked by AC7's `go list -deps ./cmd/pimonitor`.
 - Proposed issue: "[Tests] Run the hidden-tab polling checks of #203 in the browser tier" — body: 0031 and
   `polling_test.go` guard the hidden-load sequence by source scans and a manual run; the browser tier of #313 can
   run them (load hidden, show, count requests).
+- Proposed issue: "[Tests] Move the remaining behavioral text tests of internal/web onto the browser tier" — body:
+  after #313 these text tests still check script behavior by matching source text: `theme_test.go`
+  `TestAppJS_StylePickerFromRegistry_AC4` and the `buildStylePicker` subtest of `TestStylePicker_HiddenWithOneTheme_AC6`;
+  `percore_test.go` `TestAppJS_PerCoreNoAlerts_AC9` and the script subtests of `TestAppJS_PerCoreNoInnerHTML_AC10`;
+  `gauge_test.go` `TestAppJS_LoadGaugeUsesCPUThresholds`; the source scans of `polling_test.go`. Each is replaced by a
+  browser test of its behavior or reduced to the static property it guards, with a mutant that the new test catches.
 - Screenshot comparison, other criteria not in the issue's section 2, any production change.
+
+## Challenge
+
+- M1 (major, AC5 and 0050 claim only static text tests remain): accepted. AC5 is narrowed to the text tests of the
+  section-2 criteria; 0050's consequence says the same; the remaining behavioral text tests are listed in a proposed
+  follow-up issue (*Out of scope / follow-ups*).
+- m1 (resolver rule): accepted, `MAP * ~NOTFOUND, EXCLUDE 127.0.0.1` in *Approach* and *Security considerations*.
+- m2 (`icons_test.go` subtest and `checkApplyThemeRedraws`): accepted, added to *Removals*.
+- m3 (no-reload check): accepted, a window marker asserted after every switch in `TestBrowser_ThemeChoice_AC2`.
+- m4 (ok fill colour): accepted, with only differing levels asserted where tokens resolve equal.
+- m5 (`UNIT_TESTS.md` checklist line): accepted, in *Documentation updates*.
+- m6 (`go tool govulncheck -test ./...`): accepted, the Dev runs and reports it in step 6 (AC7 row).
+- m7 (hang guard): accepted, 60 s per page or subtest.
+
+## Security review
+
+- BLOCKING (resolver rule cuts off the loopback server): resolved — `host-resolver-rules` = `MAP * ~NOTFOUND, EXCLUDE
+  127.0.0.1` with Security's measurement in *Approach*, Browser, and in *Security considerations*.
+- Non-blocking, fix now (govulncheck with tests): resolved — AC7 row and step 6 name `go tool govulncheck -test ./...`.
+- Non-blocking, fix now (browser-process requests): resolved — the sentence is appended to the browser bullet of
+  *Security considerations*.
