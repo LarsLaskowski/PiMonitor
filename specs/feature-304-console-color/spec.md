@@ -23,10 +23,13 @@ The binding look (tokens, rules per element) is the *Specification* of issue #30
   bars, gauge arcs, per-core meters and sparklines filled in the accent; values and percentages stay in the text
   colour. The accents are those of issue #304 §2 (blue, sky, cyan, teal only).
 - S3: Given Console Color is active and a value (CPU usage, temperature, RAM, swap, a filesystem, a load gauge, a
-  per-core meter) is `warn` or `crit`, then its text takes the `warn`/`crit` ink colour and its fill the
-  `warn`/`crit` base colour, exactly as in Console; the card's accent shows nowhere on that value.
-- S4: Given Console Color is active, then the empty part of every segmented bar is the track colour tinted with the
-  card accent, and fill and empty segments stay aligned at every fill width.
+  per-core meter) is `warn` or `crit`, then its text takes the `warn`/`crit` ink colour and its bar, meter or gauge
+  arc fill the `warn`/`crit` base colour, exactly as in Console; the card's accent shows nowhere on that value. A
+  sparkline has no level in any theme and stays in the card accent (the Temperature card at `crit`: red value, accent
+  sparkline).
+- S4: Given Console Color is active, then the empty part of every segmented bar (RAM, swap, filesystems) and of
+  every per-core meter is the track colour tinted with the card accent, and fill and empty segments stay aligned at
+  every fill width.
 - S5: Given Console Color is active, when the user opens the detail view of a clickable card, then the detail chart
   is drawn as in Console (line in the text colour); the openHAB memory chart draws its RSS line and its legend
   swatch in the openHAB accent, the heap line muted and restart markers in `warn`.
@@ -43,7 +46,8 @@ The binding look (tokens, rules per element) is the *Specification* of issue #30
 - E1: A stored `pimonitor-style` that is not exactly `console-color` (for example `Console-Color`) means Clear and
   stays in storage unchanged, as for every theme today.
 - E2: The openHAB card in its warning state shows its warning border on all four sides in Console Color too: the
-  `warn` colour overrides the accent of the top border, as it overrides every other accent use (S3).
+  `warn` colour replaces the accent of the 2 px top border. Only the border changes; icon, heading strip, RSS line
+  and legend keep the openHAB accent.
 - E3: With the host name hidden, the header cursor follows "PiMonitor"; with it shown, it follows the closing
   parenthesis of the host name, as in the mockup.
 - E4: With cards hidden or moved in the layout dialog, two cards of the same accent can end up next to each other
@@ -75,16 +79,16 @@ The ids follow issue #304.
   "Customize dashboard" dialog and a stored choice is applied before the first paint (S1, E1).
 - AC2: The theme has a light block and two identical dark blocks declaring every palette token; the tokens of
   #304 §2 have the values given there, every other token has its Console value (S2).
-- AC3: In the `ok` level the fills of bars (RAM, swap, every filesystem), per-core meters, load gauge arcs and the
-  CPU and temperature sparklines are the card's accent and values stay in the text colour; at `warn` and `crit`
-  text takes the ink colour and fills the base colour (S2, S3).
+- AC3: In the `ok` level the fills of bars (RAM, swap, every filesystem), per-core meters and load gauge arcs are
+  the card's accent and values stay in the text colour; at `warn` and `crit` text takes the ink colour and these
+  fills the base colour. The CPU and temperature sparklines are in the card's accent at every level (S2, S3).
 - AC4: Every Console rule of #219 (fonts, heading strips, radius, no shadows, dashed rows, segmented bars, stepped
   sparklines, gauge arc, badges, dialogs, footer) also applies to Console Color (S2, S6).
 - AC5: Each card has a 2 px top border in its accent (the `warn` colour on the openHAB card in its warning state)
   and a heading strip tinted with its accent at `--strip-tint`; card icon and chevron are in the accent, and the
   hover/focus highlight of clickable cards uses it (S2, E2).
-- AC6: Empty bar segments are the track colour mixed with the card accent at `--track-tint`; fill and track
-  segments stay aligned at every fill width (S4).
+- AC6: Empty segments of the bars and of the per-core meters (`.core-bar`) are the track colour mixed with the card
+  accent at `--track-tint`; fill and track segments stay aligned at every fill width (S4).
 - AC7: Charts and gauges inside a card draw in that card's colours, with Clear's value as the fallback; the detail
   chart keeps the Console look and the openHAB chart draws RSS in the openHAB accent, heap muted, restarts in
   `warn` (S5, E5, N2).
@@ -96,8 +100,12 @@ The ids follow issue #304.
   restyles the page and redraws every chart and gauge without a reload; a card shown later takes its accent at once
   (S7, E6).
 - AC11: With Clear, Console or Berry active, the page looks and behaves exactly as before (S8, N5).
-- AC12: No inline style or script is added, `app.js` assigns no non-empty `innerHTML`, and the existing tests under
-  `internal/web` pass (N1).
+- AC12: No inline style or script is added and `app.js` assigns no non-empty `innerHTML` (N1). The existing tests
+  under `internal/web` pass unchanged, except those that pin what this feature deliberately changes, which the
+  Tester updates to the new state without weakening what they guard: the exact registry list (`theme_test.go`), the
+  Console-scoping test and its documented rule (`palette_test.go`, `look_test.go`, `dashboard-look.md`: Console's
+  rules may also be shared with Console Color, every selector of them still scoped to one of the two themes), and the
+  source-text checks of the colour lookup in `chart.js` and `gauge.js` (`chart_test.go`, `gauge_test.go`).
 
 ## Out of scope
 
@@ -136,3 +144,25 @@ The ids follow issue #304.
 - `docs/areas/dashboard.md`, *Value coloring*: the `ok` colour in Console Color (fills in the card accent, text in
   `--text`); levels unchanged.
 - `README.md`: light and dark screenshots of the theme beside the others, and Console Color in the feature list.
+
+## Challenge
+
+- MAJOR 1 (AC12 cannot hold with AC1, AC4, AC7, since tests pin the registry, the Console scoping and the colour
+  lookup): accepted. Checked: `theme_test.go` pins the exact three-theme registry, `TestStyleCSS_ConsoleRulesScoped_AC12`
+  (`palette_test.go`) fails a Console rule with another selector, `look_test.go` looks rules up by the Console scope,
+  `chart_test.go` and `gauge_test.go` pin the current `themeColor` calls, and `dashboard-look.md` states that every
+  Console selector starts with the Console scope. AC12 now names these as the tests the feature updates, and how the
+  scoping rule changes; every other existing test passes unchanged.
+- MINOR 1 (S3 contradicts the sparkline answer): accepted. S3 and AC3 now give `warn`/`crit` fills only to bars,
+  meters and gauge arcs; sparklines stay in the card accent at every level.
+- MINOR 2 (E2: what turns `warn`, and the specificity trap): accepted. E2 states that only the border changes. The
+  plan names the theme-scoped rule that sets the top border of `.card-warn` to `--warn`, and the Tester asserts it,
+  because the unscoped `.card-warn` loses to the scoped top-border rule.
+- MINOR 3 (AC6 silent on `.core-bar`): accepted. The per-core meter track is tinted like the bar tracks (issue §5
+  puts the per-core meters under *Bars*); S4 and AC6 name it.
+- MINOR 4 (the Updates label turns the accent through `color: var(--accent)`): accepted. S6 and AC8 already demand
+  the label in the text colour; the plan names the scoped rule and the AC8 test asserts it.
+- MINOR 5 (a custom-property cycle between `.card`'s `--card-accent: var(--accent)` and a per-card `--accent:
+  var(--card-accent)`): accepted as a plan requirement. The plan derives the per-card `--accent`/`--ok-fill` from the
+  `.accent-*` tokens without a cycle, or adds a test that every `.card` has an `accent-*` class; no scenario changes,
+  since every card has its own accent today.
