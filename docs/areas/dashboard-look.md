@@ -24,7 +24,7 @@ sizes and contrast. The user viewing the Pi in a browser relies on it. What the 
 ### Theme
 
 - A theme is a named set of palette tokens, chosen independently of the mode. The registered themes are listed once,
-  in `PIMONITOR_THEMES` of `theme-init.js`: Clear, the default (the first entry), Console (`console`), second, and Berry (`berry`), third.
+  in `PIMONITOR_THEMES` of `theme-init.js`: Clear, the default (the first entry), Console (`console`), second, Berry (`berry`), third, and Console Color (`console-color`), fourth.
 - The default is the absence of the `data-style` attribute on `<html>`; any other theme sets `data-style` to its id.
 - The choice is stored in `localStorage` under `pimonitor-style` (the theme's id). A stored value that is no
   registered id (unknown, differently cased, unreadable) means Clear; it is kept in storage unchanged, never
@@ -41,25 +41,38 @@ sizes and contrast. The user viewing the Pi in a browser relies on it. What the 
   `--accent` and every `--accent-<card>` are the mode's `--text` hex, `--on-accent` the `--card-bg` hex, and
   `--shadow` and `--dialog-shadow` are `0 0 0 transparent` instead of `none`, which would make the
   `box-shadow` list of `.theme-toggle:hover` invalid. Its look beyond tokens is rules in `style.css` whose every
-  selector starts with `:root[data-style="console"]`; only the unit gap `.metric-unit::before` is an unscoped rule.
+  selector starts with `:root[data-style|="console"]`, the prefix match that applies to the id `console` and to every id
+  starting with `console-` (a new theme id must not start with `console-` unless it is a Console variant); the palette blocks stay
+  exact (`="console"`). Only the unit gap `.metric-unit::before` is an unscoped rule.
 - Berry (soft, rounded, one accent) has the same three blocks, with a raspberry `--accent` and every `--accent-<card>`
   equal to it, and its look beyond tokens is rules whose every selector starts with `:root[data-style="berry"]`,
   without `!important`. Its light `--ok-ink` is `#166534`, darker than Clear's, so the Pi-hole pill reaches 4.5:1
   ([0045](../decisions/0045-berry-light-ok-ink-darker-for-pill-contrast.md)); its dark `--shadow` is
   `0 0 0 transparent`, like Console's.
+- Console Color has the same three blocks, Console's tokens with ten per-card accents from blue, sky, cyan and teal
+  only (light, then dark: system and load and memory `#2563eb`/`#60a5fa`, updates and network `#0284c7`/`#38bdf8`,
+  uptime and temperature and disks `#0d9488`/`#2dd4bf`, CPU and openHAB `#0891b2`/`#22d3ee`), `--spark-fill-alpha` 0.12
+  (light) or 0.14 (dark), `--strip-tint` 5 % (light) or 7 % (dark) and `--track-tint` 14 %; the two dark blocks are
+  identical, and `--accent` and `--ok-fill` stay the mode's `--text` hex on the root. It takes every Console rule
+  through the prefix match; its own rules start with `:root[data-style="console-color"]`, come after every Console
+  rule at the end of `style.css` and repeat the tail of the Console rule they override, so source order decides.
 - Every palette block of every theme also declares `--card-border` (Clear's and Console's equal their `--border`;
   Berry's is transparent in light and `#2c2832` in dark), `--pill-tint` (20 % in Clear and Console), `--gauge-shape`
-  (`half`) and `--spark-dot-size` (8); the unscoped card, header-button and dialog borders and the badge tints read
-  them, so Clear and Console look as before.
+  (`half`) and `--spark-dot-size` (8), and `--strip-tint` and `--track-tint` (`0%` outside Console Color, which alone
+  reads them); the unscoped card, header-button and dialog borders and the badge tints read the others, so Clear and
+  Console look as before.
 - Reasons: [0038](../decisions/0038-dashboard-mode-and-theme-as-token-overrides.md),
   [0041](../decisions/0041-theme-choice-per-browser-as-pimonitor-style.md),
   [0042](../decisions/0042-theme-registry-in-theme-init-js.md),
-  [0044](../decisions/0044-berry-one-accent-status-colours-for-values.md).
+  [0044](../decisions/0044-berry-one-accent-status-colours-for-values.md),
+  [0048](../decisions/0048-console-color-ok-in-per-card-accent.md),
+  [0049](../decisions/0049-console-rules-shared-by-id-prefix.md).
 
 ### Look
 
 - The canvas renderers read exactly these custom properties through `themeColor`, `themeNumber` and `themeKeyword`
-  of `theme-init.js`: the colors `--accent`, `--muted`, `--card-bg`, `--track`, `--border`, `--ok-fill`, `--warn` and
+  of `theme-init.js` (`themeColor` reads the computed style of the element it is given, the canvas a sparkline, gauge
+  or openHAB chart draws on, and the document root when none is given; the numbers and keywords are root reads): the colors `--accent`, `--muted`, `--card-bg`, `--track`, `--border`, `--ok-fill`, `--warn` and
   `--crit`; the numbers `--spark-fill-alpha` (0 to 1), `--spark-line-width` (0.5 to 6), `--gauge-width` (1 to
   12) and `--spark-dot-size` (2 to 16); the keywords `--spark-shape` (`line`, `step`), `--spark-fill` (`fade`, `flat`), `--spark-dot` (`ring`,
   `none`), `--spark-grid` (`none`, `lines`), `--gauge-cap` (`round`, `butt`) and `--gauge-shape` (`half`, `ring`). An empty or unparseable value, a
@@ -70,7 +83,7 @@ sizes and contrast. The user viewing the Pi in a browser relies on it. What the 
   and no rule outside them holds a color literal. Both the text and the fills of the page use
   these tokens, so a mode switch changes tokens only.
 - Status text (values, percentages, badges, the alert banner, the API-key error) uses the `*-ink` variant of
-  `ok`/`warn`/`crit`; bar fills and the card border of an alerting card use the base color (for `ok`: `--ok` on Clear's bars, `--ok-fill` on the gauge arc and on Console's bars). Text on an accent fill
+  `ok`/`warn`/`crit`; bar fills and the card border of an alerting card use the base color (for `ok`: `--ok` on Clear's bars, `--ok-fill` on the gauge arc and on Console's and Console Color's bars). Text on an accent fill
   uses `--on-accent`.
 - Berry colors status as Clear does (`ok` green, `warn` amber, `crit` red) and only the accent is one color: its
   `--ok-fill` equals `--ok`, and no status value, bar or percentage takes `--accent`
@@ -79,6 +92,15 @@ sizes and contrast. The user viewing the Pi in a browser relies on it. What the 
   appears only for `warn` and `crit`, plus the Pi-hole status dot (green when up to date, amber with an update).
   The ok fill of the gauge arc and of Console's bars is `--ok-fill`: Clear's green (equal to its `--ok`, which Clear's bars use), Console's `--text`
   ([0043](../decisions/0043-console-colour-only-for-warn-and-crit.md)).
+- Console Color draws `ok` text in `--text` like Console and the `ok` fill, the sparklines and the openHAB RSS line in
+  the card's accent: inside a card `--accent` and `--ok-fill` are `var(--card-accent)`, so the canvas of that card
+  computes them; the detail chart is in no card and keeps `--text`. `warn` and `crit` text and fills are Console's.
+  Each card has a 2 px top border in its accent, which the openHAB warning state replaces with `--warn` on the top
+  side too, and a heading strip tinted with the accent at `--strip-tint`, its top corners inside the sides and the top
+  border. The card icon, the chevron and the network arrows are in the accent, the Updates button has a `--text`
+  label on an accent border, and the header title ends with a static `_` in the CPU accent, hidden from assistive
+  technology. The accents keep neighbouring cards apart only in the default card order
+  ([0048](../decisions/0048-console-color-ok-in-per-card-accent.md)).
 - A bar label shows the percentage emphasised, colored only at `warn` and `crit`, and the byte sizes muted beside it.
 - The load gauge draws an arc of `--gauge-width` (Clear 9 px with round caps, Console 5 px with butt caps) on the
   `--track` color and shows its value inside the arc; the value's font size scales with the gauge width in Clear
@@ -102,15 +124,16 @@ sizes and contrast. The user viewing the Pi in a browser relies on it. What the 
   `--pill-tint`, and the alert badge capitalizes its first letter. The Updates card is a wrapping row with the
   button beside the count, and the Pi-hole section and the network rows are inset tiles on `--bg`.
 - Console's bars are 12 px high and square, drawn as a repeating gradient of 6 px segments with 2 px gaps on the
-  track and on the fill, both from the track's left edge; its card heading is a 44 px strip with a bottom border
+  track and on the fill, both from the track's left edge (in Console Color the track colour is mixed with the card
+  accent at `--track-tint`, the stops are the same); its card heading is a 44 px strip with a bottom border
   across the card, and in a clickable card the whole strip is the button.
 - The per-core meters take their layout from the stylesheet alone, from one fill value (`--meter-fill`,
   [0046](../decisions/0046-meter-fill-as-custom-property.md)). Clear: an auto-fill grid of label/value rows over a
-  4 px rounded bar. Console: one row per core (label, segmented bar, value), two columns above eight.
+  4 px rounded bar. Console: one row per core (label, segmented bar of 4 px segments with 2 px gaps, value), two columns above eight; Console Color tints the empty segments like the bars.
   Berry: vertical bars beside the CPU value (value above, label below, percent sign visually hidden); above four
   cores, or when the card is too narrow, the block moves below the value.
-- A card's own color appears only on its icon chip (28 px in Clear; Console draws a 14 px icon in `--muted` without a chip and sets every card color to `--text`) and on the hover/focus highlight of a clickable card; cards
-  have no colored top border. Clickable cards end their heading with a chevron.
+- A card's own color appears only on its icon chip (28 px in Clear; Console draws a 14 px icon in `--muted` without a chip and sets every card color to `--text`) and on the hover/focus highlight of a clickable card; in Clear, Console and Berry cards
+  have no colored top border (Console Color has one). Clickable cards end their heading with a chevron.
 - Icons are inline SVG drawn in `currentColor`, hidden from assistive technology; the page uses no emoji. The mode
   button shows the moon in light mode and the sun in dark mode, chosen by CSS. The network card names its rates
   Download and Upload for screen readers next to the arrow icons.
@@ -133,6 +156,8 @@ None of its own; the limits of the page are in [Dashboard](dashboard.md#limits-a
 - [0044](../decisions/0044-berry-one-accent-status-colours-for-values.md): Berry has one accent, status colours stay for values
 - [0045](../decisions/0045-berry-light-ok-ink-darker-for-pill-contrast.md): Berry's light `--ok-ink` is darker for pill contrast
 - [0046](../decisions/0046-meter-fill-as-custom-property.md): a per-core meter's fill is one custom property
+- [0048](../decisions/0048-console-color-ok-in-per-card-accent.md): Console Color draws `ok` in a per-card accent
+- [0049](../decisions/0049-console-rules-shared-by-id-prefix.md): Console's rules apply to every theme id starting with `console-`
 
 ## Not here
 

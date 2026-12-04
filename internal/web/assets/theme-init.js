@@ -4,6 +4,7 @@ const PIMONITOR_THEMES = Object.freeze([
   Object.freeze({ id: 'clear', name: 'Clear' }),
   Object.freeze({ id: 'console', name: 'Console' }),
   Object.freeze({ id: 'berry', name: 'Berry' }),
+  Object.freeze({ id: 'console-color', name: 'Console Color' }),
 ]);
 
 // Clear's light values of the custom properties the canvas renderers read.

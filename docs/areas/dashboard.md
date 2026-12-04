@@ -163,7 +163,7 @@ has no server-side state of its own.
 
 - CPU usage, temperature, memory, swap and each filesystem are colored `crit` when the value is greater than or
   equal to the matching `*_crit` threshold from `/api/v1/config`, otherwise `warn` when greater than or equal to the
-  `*_warn` threshold, otherwise `ok` — the same comparison the alert engine uses. The levels are the same in every theme; only the color of `ok` differs: green in Clear, `--text` in Console, where color marks only `warn` and `crit` ([Look](dashboard-look.md#look), [0043](../decisions/0043-console-colour-only-for-warn-and-crit.md)); Berry is colored as Clear.
+  `*_warn` threshold, otherwise `ok` — the same comparison the alert engine uses. The levels are the same in every theme; only the color of `ok` differs: green in Clear, `--text` in Console, where color marks only `warn` and `crit` ([Look](dashboard-look.md#look), [0043](../decisions/0043-console-colour-only-for-warn-and-crit.md)); Console Color draws `ok` text in `--text` and `ok` fills in the card's accent, and its sparklines take the card accent ([0048](../decisions/0048-console-color-ok-in-per-card-accent.md)); Berry is colored as Clear.
 - The load-average gauges (1, 5 and 15 min) run from 0 to the CPU core count and are colored against the CPU
   thresholds scaled to the core count (`cores × cpu_warn_percent / 100`, `cores × cpu_crit_percent / 100`).
 - Each per-core meter is colored against the CPU thresholds by its unrounded value: the bar `--ok-fill`, `--warn` or

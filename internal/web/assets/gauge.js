@@ -54,7 +54,7 @@ function drawGauge(canvas, value, max, colorClass) {
   const lineCap = themeKeyword('--gauge-cap', ['round', 'butt']);
   const shape = themeKeyword('--gauge-shape', ['half', 'ring']);
   const trackColor = themeColor('--track');
-  const fillColor = themeColor(gaugeColorVar(colorClass));
+  const fillColor = themeColor(gaugeColorVar(colorClass), canvas);
   const clamped = Math.max(0, Math.min(value / max, 1));
   if (shape === 'ring') {
     drawGaugeRing(ctx, { width: cssWidth, height: cssHeight, lineWidth, lineCap, trackColor, fillColor }, clamped);
