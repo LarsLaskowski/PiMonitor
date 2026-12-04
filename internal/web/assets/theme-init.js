@@ -4,6 +4,7 @@ const PIMONITOR_THEMES = Object.freeze([
   Object.freeze({ id: 'clear', name: 'Clear' }),
   Object.freeze({ id: 'console', name: 'Console' }),
   Object.freeze({ id: 'berry', name: 'Berry' }),
+  Object.freeze({ id: 'console-color', name: 'Console Color' }),
 ]);
 
 // Clear's light values of the custom properties the canvas renderers read.
@@ -28,15 +29,17 @@ const DRAWING_FALLBACKS = Object.freeze({
   '--spark-dot-size': '8',
 });
 
-// themeValue returns the trimmed computed value of the custom property `name`.
-function themeValue(name) {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+// themeValue returns the trimmed computed value of the custom property `name`
+// on `el` (the root by default).
+function themeValue(name, el = document.documentElement) {
+  return getComputedStyle(el).getPropertyValue(name).trim();
 }
 
 // themeColor returns the usable color of the custom property `name`: its
-// computed value when that is a color, else Clear's value.
-function themeColor(name) {
-  const v = themeValue(name);
+// computed value on `el` (the root when omitted) when that is a color, else
+// Clear's value.
+function themeColor(name, el) {
+  const v = themeValue(name, el);
   const supported = window.CSS?.supports ? CSS.supports('color', v) : true;
   return v !== '' && supported ? v : DRAWING_FALLBACKS[name];
 }

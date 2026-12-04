@@ -107,7 +107,7 @@ function drawSparkDot(ctx, last, color, style) {
 
 function drawSparkline(canvas, points, opts) {
   opts = opts || {};
-  const color = opts.color || themeColor('--accent');
+  const color = opts.color || themeColor('--accent', canvas);
   const dpr = window.devicePixelRatio || 1;
   const cssWidth = canvas.clientWidth || 260;
   const cssHeight = canvas.clientHeight || 48;

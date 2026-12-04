@@ -48,7 +48,7 @@ func checkSparklineStyle(t *testing.T, js, body string) {
 	checkAssetParts(t, []assetCheck{
 		{"drawSparkline", body, []string{
 			"sparkStyle(", "drawSparkGrid(", "fillSparkline(", "traceSparkline(", "drawSparkDot(",
-			"ctx.lineJoin = 'round'", "ctx.stroke()", "themeColor('--accent')",
+			"ctx.lineJoin = 'round'", "ctx.stroke()", "themeColor('--accent', canvas)",
 		}},
 		{"fillSparkline (fade)", jsFunctionBody(js, "function fillSparkline("), []string{
 			"createLinearGradient(", "destination-out", "source-over", "globalAlpha",

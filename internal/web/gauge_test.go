@@ -240,21 +240,26 @@ func TestGaugeJS_OkFill_AC3(t *testing.T) {
 	})
 
 	t.Run("AC3 --ok-fill is --text in Console and --ok in Clear and Berry, in every block", func(t *testing.T) {
-		rules := parseCSSRules(readAsset(t, "style.css"))
-		for _, id := range []string{"clear", "console", "berry"} {
-			light, dark, media := themeSelectors(id, id == "clear")
-			for _, sel := range []string{light, dark, media} {
-				block, _ := blockTokens(rules, sel)
-				want := block["--ok"]
-				if id == "console" {
-					want = block["--text"]
-				}
-				if block["--ok-fill"] != want {
-					t.Errorf("%s: --ok-fill = %q, want %q", sel, block["--ok-fill"], want)
-				}
+		checkOkFillBlocks(t, parseCSSRules(readAsset(t, "style.css")))
+	})
+}
+
+// checkOkFillBlocks checks --ok-fill in the light, dark and media block of each theme.
+func checkOkFillBlocks(t *testing.T, rules []cssRule) {
+	t.Helper()
+	for _, id := range []string{"clear", "console", "berry", "console-color"} {
+		light, dark, media := themeSelectors(id, id == "clear")
+		for _, sel := range []string{light, dark, media} {
+			block, _ := blockTokens(rules, sel)
+			want := block["--ok"]
+			if id == "console" || id == "console-color" {
+				want = block["--text"]
+			}
+			if block["--ok-fill"] != want {
+				t.Errorf("%s: --ok-fill = %q, want %q", sel, block["--ok-fill"], want)
 			}
 		}
-	})
+	}
 }
 
 // consoleGaugeBoxFindings returns a finding for every rule scoped to Console
@@ -274,10 +279,11 @@ func consoleGaugeBoxFindings(css string) []string {
 	return out
 }
 
-// consoleGaugeBoxSelector reports whether sel is a Console-scoped selector of
-// the gauge value box or a canvas.
+// consoleGaugeBoxSelector reports whether sel is a Console-scoped (prefix
+// match, decision 0049) or Console Color-scoped selector of the gauge value
+// box or a canvas.
 func consoleGaugeBoxSelector(sel string) bool {
-	return strings.HasPrefix(sel, `:root[data-style="console"]`) &&
+	return (strings.HasPrefix(sel, consoleScope) || strings.HasPrefix(sel, consoleColorScope)) &&
 		(strings.Contains(sel, "gauge-value") || strings.Contains(sel, "canvas"))
 }
 
@@ -322,14 +328,15 @@ func TestGaugeJS_ConsoleArc_AC8(t *testing.T) {
 		}
 	})
 
-	t.Run("AC8 the box check reports a scoped rule and ignores the label and the palette blocks", func(t *testing.T) {
-		fixture := `:root[data-style="console"] .gauge .gauge-value { font-size: 18px; bottom: 2px; }
-:root[data-style="console"] .gauge canvas { height: 60px; }
-:root[data-style="console"] .gauge-label { font-size: 11px; }
+	t.Run("AC8 the box check reports a scoped rule of either theme and ignores the label and the palette blocks", func(t *testing.T) {
+		fixture := `:root[data-style|="console"] .gauge .gauge-value { font-size: 18px; bottom: 2px; }
+:root[data-style|="console"] .gauge canvas { height: 60px; }
+:root[data-style|="console"] .gauge-label { font-size: 11px; }
 :root[data-style="console"] { --gauge-width: 5; }
+:root[data-style="console-color"] .gauge canvas { height: 62px; }
 .gauge .gauge-value { font-size: 12px; }`
-		if got := consoleGaugeBoxFindings(fixture); len(got) != 3 {
-			t.Errorf("consoleGaugeBoxFindings(fixture) = %v, want 3 findings (font-size, bottom, height)", got)
+		if got := consoleGaugeBoxFindings(fixture); len(got) != 4 {
+			t.Errorf("consoleGaugeBoxFindings(fixture) = %v, want 4 findings (font-size, bottom, height, and the Console Color height)", got)
 		}
 	})
 }
@@ -576,7 +583,7 @@ func checkShapeReadOrder(t *testing.T, body string) {
 func checkComputedBeforeDraw(t *testing.T, body string) {
 	t.Helper()
 	first := firstDrawIndex(body)
-	for _, decl := range []string{"const trackColor = themeColor('--track');", "const fillColor = themeColor(gaugeColorVar(colorClass));", "const clamped = Math.max(0, Math.min(value / max, 1));"} {
+	for _, decl := range []string{"const trackColor = themeColor('--track');", "const fillColor = themeColor(gaugeColorVar(colorClass), canvas);", "const clamped = Math.max(0, Math.min(value / max, 1));"} {
 		if i := strings.Index(body, decl); i < 0 || i > first {
 			t.Errorf("gauge.js drawGauge: %q at %d, want it before the first draw at %d", decl, i, first)
 		}

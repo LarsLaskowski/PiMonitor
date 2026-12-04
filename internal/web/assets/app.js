@@ -1542,7 +1542,7 @@
     const colors = { 'openhab_rss_bytes': '--accent', 'openhab_heap_used_bytes': '--muted' };
     drawTimeChart(canvas, lines.map(line => ({
       points: line.points,
-      color: themeColor(colors[line.key]),
+      color: themeColor(colors[line.key], canvas),
     })), {
       from, to,
       gapMs: 1.5 * intervalSeconds * 1000,

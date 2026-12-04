@@ -807,10 +807,10 @@ func numberReads(t *testing.T) map[string][2]float64 {
 	return out
 }
 
-// themeBlockSelectors returns the light, explicit dark and OS dark selectors of the themes clear, console and berry.
+// themeBlockSelectors returns the light, explicit dark and OS dark selectors of the themes clear, console, berry and console-color.
 func themeBlockSelectors() map[string][3]string {
 	out := map[string][3]string{}
-	for _, id := range []string{"clear", "console", "berry"} {
+	for _, id := range []string{"clear", "console", "berry", "console-color"} {
 		light, dark, media := themeSelectors(id, id == "clear")
 		out[id] = [3]string{light, dark, media}
 	}
@@ -986,8 +986,8 @@ func TestThemeRegistry_HasBerry_AC1(t *testing.T) {
 	initJS := readAsset(t, "theme-init.js")
 	themes := parseThemeRegistry(initJS)
 
-	t.Run("AC1 the registry is exactly Clear, Console, Berry in that order", func(t *testing.T) {
-		want := []themeEntry{{"clear", "Clear"}, {"console", "Console"}, {"berry", "Berry"}}
+	t.Run("AC1 the registry is exactly Clear, Console, Berry, Console Color in that order", func(t *testing.T) {
+		want := []themeEntry{{"clear", "Clear"}, {"console", "Console"}, {"berry", "Berry"}, {"console-color", "Console Color"}}
 		if !slices.Equal(themes, want) {
 			t.Errorf("theme-init.js registry = %v, want %v", themes, want)
 		}
@@ -1000,6 +1000,37 @@ func TestThemeRegistry_HasBerry_AC1(t *testing.T) {
 	t.Run("AC1 the picker lists every registry entry as a radio option", func(t *testing.T) {
 		requireContains(t, "buildStylePicker", jsFunctionBody(readAsset(t, "app.js"), "function buildStylePicker("),
 			"for (const theme of PIMONITOR_THEMES)", "type = 'radio'", "theme.name")
+	})
+}
+
+// TestThemeRegistry_HasConsoleColor_AC1 guards the registry entry of feature
+// 304 (issue 304, AC1): Console Color is the fourth theme, id `console-color`,
+// name "Console Color". The picker and the stored-choice code run over the
+// registry, so the entry makes it a radio option and lets a stored
+// `console-color` apply before the first paint; a stored value that is not
+// exactly the id keeps meaning Clear (E1).
+func TestThemeRegistry_HasConsoleColor_AC1(t *testing.T) {
+	initJS := readAsset(t, "theme-init.js")
+	themes := parseThemeRegistry(initJS)
+
+	t.Run("AC1 Console Color is the fourth entry, id console-color, name Console Color", func(t *testing.T) {
+		want := themeEntry{"console-color", "Console Color"}
+		if len(themes) != 4 || themes[3] != want {
+			t.Errorf("theme-init.js registry = %v, want four entries ending with %v", themes, want)
+		}
+	})
+
+	t.Run("AC1 a stored console-color passes the pre-paint check and a near miss stays Clear", func(t *testing.T) {
+		for v, want := range map[string]bool{"console-color": true, "Console-Color": false, "console-color ": false, "console_color": false, "consolecolor": false, "console-": false} {
+			if got := registeredID(themes, v); got != want {
+				t.Errorf("registeredID(%q) = %v, want %v", v, got, want)
+			}
+		}
+		iife := themeInitIIFE(initJS)
+		requireContains(t, "theme-init.js IIFE", iife, "PIMONITOR_THEMES", "dataset.style = ")
+		if strings.Contains(iife, "'console-color'") {
+			t.Error("theme-init.js IIFE: unexpected 'console-color' literal, the stored choice is matched against the registry")
+		}
 	})
 }
 
@@ -1061,6 +1092,142 @@ func TestAppJS_ThemeSwitchRedraws_AC10(t *testing.T) {
 			if strings.Contains(body, "location.reload") || strings.Contains(body, "location.href") {
 				t.Errorf("%s: expected no page reload", fn)
 			}
+		}
+	})
+}
+
+// themeColorCallRE matches a themeColor call with its argument text; a
+// parenthesised argument (gaugeColorVar(colorClass)) holds no nested call.
+var themeColorCallRE = regexp.MustCompile(`themeColor\(((?:[^()]|\([^()]*\))*)\)`)
+
+// nestedParensRE matches an innermost parenthesised group.
+var nestedParensRE = regexp.MustCompile(`\([^()]*\)`)
+
+// canvasColorReads returns, per script, the element argument of every
+// themeColor call that has a second argument.
+func canvasColorReads(src string) []string {
+	var out []string
+	for _, m := range themeColorCallRE.FindAllStringSubmatch(src, -1) {
+		if _, el, ok := strings.Cut(nestedParensRE.ReplaceAllString(m[1], "()"), ","); ok {
+			out = append(out, strings.TrimSpace(el))
+		}
+	}
+	return out
+}
+
+// accentOverrideProblems reports each Console Color rule that declares
+// --accent or --ok-fill for a selector other than `.card`: a canvas outside a
+// card (the detail chart) must keep the root's value.
+func accentOverrideProblems(rules []cssRule) []string {
+	var out []string
+	for _, r := range scopedRules(rules, consoleColorScope) {
+		for _, d := range r.decls {
+			if d.prop != "--accent" && d.prop != "--ok-fill" {
+				continue
+			}
+			for _, s := range r.selectors {
+				if s != consoleColorScope+" .card" {
+					out = append(out, fmt.Sprintf("style.css: %s { %s: %s } sets the drawing colour outside .card", s, d.prop, d.value))
+				}
+			}
+		}
+	}
+	return out
+}
+
+// detailModalHTML returns the markup of the detail dialog of index.html.
+func detailModalHTML(html string) string {
+	start := strings.Index(html, `id="detail-modal"`)
+	end := strings.Index(html[max(start, 0):], "</dialog>")
+	if start < 0 || end < 0 {
+		return ""
+	}
+	return html[start : start+end]
+}
+
+// checkThemeReadersKeepRoot checks that themeNumber and themeKeyword read the root's style.
+func checkThemeReadersKeepRoot(t *testing.T, initJS string) {
+	t.Helper()
+	for _, fn := range []string{"function themeNumber(", "function themeKeyword("} {
+		body := jsFunctionBody(initJS, fn)
+		if !strings.Contains(body, "themeValue(name)") || strings.Contains(body, "themeValue(name,") {
+			t.Errorf("%s: expected a read of the root, themeValue(name)", fn)
+		}
+	}
+}
+
+// checkCanvasThemeColorCalls checks the three themeColor calls that take the canvas.
+func checkCanvasThemeColorCalls(t *testing.T) {
+	t.Helper()
+	for _, c := range []struct{ file, call string }{
+		{"chart.js", "themeColor('--accent', canvas)"},
+		{"gauge.js", "themeColor(gaugeColorVar(colorClass), canvas)"},
+		{"app.js", "themeColor(colors[line.key], canvas)"},
+	} {
+		requireContains(t, c.file, readAsset(t, c.file), c.call)
+	}
+	n := 0
+	for _, file := range []string{"chart.js", "gauge.js", "app.js"} {
+		for _, el := range canvasColorReads(readAsset(t, file)) {
+			n++
+			if el != "canvas" {
+				t.Errorf("%s: a themeColor call passes %q, want canvas", file, el)
+			}
+		}
+	}
+	if n != 3 {
+		t.Errorf("chart.js, gauge.js, app.js: %d themeColor calls with an element, want 3", n)
+	}
+}
+
+// TestThemeInit_ColorFromElement_AC7 guards the per-card drawing colour of
+// feature 304 (issue 304, AC7, section 8): the colour lookup reads the
+// computed style of the element it is given (the root by default), only the
+// three callers that draw inside a card pass their canvas, the detail chart
+// sits in no card and no Console Color rule sets --accent or --ok-fill
+// outside `.card`, so it keeps the root's value.
+func TestThemeInit_ColorFromElement_AC7(t *testing.T) {
+	initJS := readAsset(t, "theme-init.js")
+
+	t.Run("AC7 themeValue reads the computed style of its element, the root by default", func(t *testing.T) {
+		requireContains(t, "theme-init.js", initJS, "function themeValue(name, el = document.documentElement)")
+		body := jsFunctionBody(initJS, "function themeValue(")
+		requireContains(t, "themeValue", body, "getComputedStyle(el).getPropertyValue(name).trim()")
+		if strings.Contains(body, "getComputedStyle(document.documentElement)") {
+			t.Error("themeValue: expected the element's style, not the root's")
+		}
+	})
+	t.Run("AC7 themeColor passes the element on and themeNumber and themeKeyword keep the root", func(t *testing.T) {
+		requireContains(t, "theme-init.js", initJS, "function themeColor(name, el)")
+		requireContains(t, "themeColor", jsFunctionBody(initJS, "function themeColor("), "themeValue(name, el)")
+		checkThemeReadersKeepRoot(t, initJS)
+	})
+	t.Run("AC7 exactly three themeColor calls take the canvas: the sparkline, the gauge arc and the openHAB lines", func(t *testing.T) {
+		checkCanvasThemeColorCalls(t)
+	})
+	t.Run("AC7 the canvas-argument reader finds the element of a call and ignores a one-argument call", func(t *testing.T) {
+		got := canvasColorReads("themeColor('--a'); themeColor(gaugeColorVar(c), canvas); themeColor(x[k], el)")
+		if !slices.Equal(got, []string{"canvas", "el"}) {
+			t.Errorf("canvasColorReads(fixture) = %v, want [canvas el]", got)
+		}
+	})
+	t.Run("AC7 the detail chart sits in the detail dialog, outside every card", func(t *testing.T) {
+		modal := detailModalHTML(readAsset(t, "index.html"))
+		requireContains(t, "index.html detail dialog", modal, `id="detail-chart"`)
+		if strings.Contains(modal, `class="card`) {
+			t.Error("index.html: the detail dialog holds a card, want the detail chart outside any card")
+		}
+	})
+	t.Run("AC7 no Console Color rule sets --accent or --ok-fill outside .card", func(t *testing.T) {
+		rules := parseCSSRules(readAsset(t, "style.css"))
+		requireConsoleColorRules(t, rules)
+		reportAll(t, accentOverrideProblems(rules))
+	})
+	t.Run("AC7 the override check reports a rule for the detail dialog", func(t *testing.T) {
+		fixture := parseCSSRules(consoleColorScope + " .card { --accent: var(--card-accent); }\n" +
+			consoleColorScope + " #detail-modal { --accent: var(--card-accent); }")
+		if got := accentOverrideProblems(fixture); len(got) != 1 {
+			t.Errorf("accentOverrideProblems(fixture) = %v, want one problem", got)
 		}
 	})
 }

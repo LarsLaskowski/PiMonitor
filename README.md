@@ -17,6 +17,11 @@ The Berry theme, light and dark:
 ![PiMonitor dashboard, Berry theme, light](docs/dashboard-berry-light.png)
 ![PiMonitor dashboard, Berry theme, dark](docs/dashboard-berry-dark.png)
 
+The Console Color theme, light and dark:
+
+![PiMonitor dashboard, Console Color theme, light](docs/dashboard-console-color-light.png)
+![PiMonitor dashboard, Console Color theme, dark](docs/dashboard-console-color-dark.png)
+
 ## Features
 
 - **CPU usage** - overall usage and per-core meters, with a trend sparkline
@@ -64,7 +69,7 @@ The Berry theme, light and dark:
   metric sampling
 - **Light/dark mode toggle** - follows the OS setting by default, with a
   manual override remembered in the browser
-- **Choosable themes** - Clear, Console (a monospace, outlined look) and Berry (soft, one accent colour), picked
+- **Choosable themes** - Clear, Console (a monospace, outlined look), Berry (soft, one accent colour) and Console Color (Console with a cool accent per card), picked
   in the Customize dialog, remembered in the browser
 - **Configurable dashboard layout** - show/hide and reorder metric cards
   from a settings modal, remembered in the browser

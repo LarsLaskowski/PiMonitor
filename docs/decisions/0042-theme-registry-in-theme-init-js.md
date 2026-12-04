@@ -31,13 +31,17 @@ literal today, one of which turns a valid `0` into `0.28` and one of which has n
    (issue #219) — no third reader. Cost: a `0`/`1` that stands for a shape means nothing between its values, and a
    theme that writes `step` silently gets Clear's drawing; a keyword reader names the shapes and checks them
    against a fixed list.
+6. **Colours read from the document root only** (until issue #304) — one lookup for the page. Cost: a theme cannot
+   give one card a drawing colour of its own; Console Color sets `--accent` and `--ok-fill` per card
+   ([0048](0048-console-color-ok-in-per-card-accent.md)), so `themeColor` reads them from the element it is given.
 
 ## Decision
 
 Option 1. `theme-init.js` declares the registry `PIMONITOR_THEMES` (id and display name, default first), the map
 `DRAWING_FALLBACKS` of every custom property a canvas renderer reads with Clear's light value, and the readers
 `themeColor`, `themeNumber` and `themeKeyword` (a value from a fixed list, issue #219); `app.js`, `chart.js` and
-`gauge.js` use only these. The rules are in
+`gauge.js` use only these. `themeColor` reads the computed style of the element it is given (a canvas), the document
+root when none is given (issue #304). The rules are in
 [Dashboard look](../areas/dashboard-look.md#theme).
 
 ## Consequences
