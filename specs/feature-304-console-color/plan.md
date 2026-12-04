@@ -173,3 +173,27 @@ canvas outside a per-card override computes the root's value.
 
 The sparkline caption, header status dot and OK/scale markers (#222–#224) follow AC3 once they land; nothing to
 split now.
+
+## Challenge notes
+
+Devil's Advocate, plan mode: feature #304 (Console Color), work folder /home/user/PiMonitor/specs/feature-304-console-color/
+
+The plan holds up. I found one gap: an existing test that the Console prefix change will break, which the plan's list of test adaptations leaves out.
+
+What I checked in the code and found correct:
+- **Colour lookup:** `themeValue` and `themeColor` read only the document root today (`internal/web/assets/theme-init.js:32-40`). Only three calls read a card colour: `chart.js:110`, `gauge.js:57` and `app.js:1545`.
+- **Test regexes still match:** `themeReaderRE` (`theme_test.go:25`) matches only `themeColor('--x'`, so it still finds the reads once `, canvas` is added. `TestStyleCSS_ThemeTokenSets_AC10` stays fed.
+- **No custom-property cycle:** every `section.card` in `index.html:35-130` carries an `accent-*` class. Each `.accent-*` rule (`style.css:695-704`) comes after `.card { --card-accent: var(--accent) }` (`style.css:636`) at the same specificity, so it wins.
+- **Detail chart:** it sits in `dialog#detail-modal` (`index.html:184`), outside any card, so it keeps the root `--accent` (the text colour).
+- **`var(--accent)` inside cards:** the only uses are `.updates-button` and its hover (`style.css:955-963`), handled by the plan, and `.legend-rss` (`style.css:742`), which should take the accent.
+- **Specificity:** each override is `:root[data-style="console-color"]` plus the same selector tail as the Console rule it replaces, so source order decides. That covers `.card-icon` (1577), `.card-header-btn .chevron` (1589), `.bar-track` (1694), `.core-bar` (2186) and `.updates-button` (1745). Neither `#card-system h2` nor `#card-uptime h2` (1600) sets a background, so the tinted strip is not overridden there. Console's `--card-padding: 0 14px 14px` puts the strip at the card's top edge.
+- **`.card-warn`:** it sets only `border-color` at (0,1,0) (`style.css:706`), so the plan's later scoped `border-top-color` rule is needed and is enough.
+- **Header cursor:** `header h1` is a flex container holding the host-name span (`style.css:512`, `index.html:16`), so `::after` follows the host name, or "PiMonitor" when it is hidden.
+- **Accent values:** hues computed from the issue's values run from 172.5° to 221.2°, inside the test band of 165°–230°. Light cyan on `#ffffff` comes out at 3.68:1, as stated.
+- **Extra tokens:** `tokenDiffs` (`palette_test.go:262`) tolerates extra tokens, so adding `--strip-tint` and `--track-tint` to Clear's and Berry's blocks breaks none of their exact-value tests.
+- **Decision records:** 0039, 0042 and 0043 are in no tag up to v1.4.1. 0048 and 0049 already exist.
+- **No script branches on the theme id:** none of `app.js`, `chart.js` or `gauge.js` tests for `console`.
+
+Objections:
+
+1. minor: an existing test that the prefix change breaks is missing from *Test files*. `unitRuleProblems` in `internal/web/palette_test.go:1091` treats a `.metric-unit` selector as scoped to a theme only when it starts with `` `:root[data-style=` ``. Console's unit rules at `style.css:1677` and `:1684` become `:root[data-style|="console"] .metric-unit` and `... .metric-unit::before` under step 4. That text does not start with `:root[data-style=`, so the check counts them as unscoped Clear rules. `TestStyleCSS_*` then fails with "Clear's unit takes size, weight and colour from the value". Why minor: the Tester can fix it without a plan change. Instruction for the Tester: in step 5, change that check so a selector starting with `:root[data-style|=` also counts as scoped (for example, compare against the prefix `:root[data-style`). Keep it reporting an unscoped `.metric-unit` rule. Before handing over, grep the tests for any other place that decides "scoped to a theme" by the text `data-style="`.
