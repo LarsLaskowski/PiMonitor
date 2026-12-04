@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io/fs"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -438,10 +439,15 @@ func TestStyleCSS_HeaderButtonFocusRing_AC5(t *testing.T) {
 }
 
 // consoleScope is the prefix of every selector of a Console rule (decision
-// 0038: Console's look is scoped rules plus tokens); berryScope is Berry's.
+// 0038: Console's look is scoped rules plus tokens; decision 0049: the prefix
+// match also reaches the variants whose id starts with `console-`);
+// consoleExactScope is the exact attribute of Console's three palette blocks;
+// berryScope is Berry's; consoleColorScope is Console Color's own.
 const (
-	consoleScope = `:root[data-style="console"]`
-	berryScope   = `:root[data-style="berry"]`
+	consoleScope      = `:root[data-style|="console"]`
+	consoleExactScope = `:root[data-style="console"]`
+	berryScope        = `:root[data-style="berry"]`
+	consoleColorScope = `:root[data-style="console-color"]`
 )
 
 // cssWant is one expectation: the declaration prop (alternatives separated by
@@ -1254,4 +1260,392 @@ func TestStyleCSS_BerryChrome_AC14(t *testing.T) {
 	t.Run("AC14 no font file is added", func(t *testing.T) {
 		checkNoFontFiles(t, css)
 	})
+}
+
+// ruleIndex returns the source position of the last non-palette rule that
+// lists selector, or -1.
+func ruleIndex(rules []cssRule, selector string) int {
+	idx := -1
+	for i, r := range rules {
+		if !isPaletteRule(r) && r.has(selector) {
+			idx = i
+		}
+	}
+	return idx
+}
+
+// scopeIndexes returns the position of the first and of the last non-palette
+// rule with a selector under scope, or -1 and -1.
+func scopeIndexes(rules []cssRule, scope string) (first, last int) {
+	first, last = -1, -1
+	for i, r := range rules {
+		if isPaletteRule(r) {
+			continue
+		}
+		for _, s := range r.selectors {
+			if strings.HasPrefix(s, scope) {
+				if first < 0 {
+					first = i
+				}
+				last = i
+				break
+			}
+		}
+	}
+	return first, last
+}
+
+// exactConsoleSelectors returns the selectors of non-palette rules that start
+// with the exact Console attribute: after decision 0049 only the three
+// palette blocks keep it, every rule uses the prefix match.
+func exactConsoleSelectors(rules []cssRule) []string {
+	var out []string
+	for _, r := range rules {
+		if isPaletteRule(r) {
+			continue
+		}
+		for _, s := range r.selectors {
+			if strings.HasPrefix(s, consoleExactScope) {
+				out = append(out, s)
+			}
+		}
+	}
+	return out
+}
+
+// TestStyleCSS_ConsoleRulesSharedByPrefix_AC4 guards that Console's rules
+// reach Console Color (issue 304, AC4, decision 0049): every non-palette
+// selector of Console starts with the prefix match, so none starts with the
+// exact attribute; the three Console palette blocks stay exact; and every
+// Console Color rule follows the last Console rule, so source order decides
+// where both apply.
+func TestStyleCSS_ConsoleRulesSharedByPrefix_AC4(t *testing.T) {
+	rules := parseCSSRules(readAsset(t, "style.css"))
+
+	t.Run("AC4 Console's rules are scoped with the prefix match", func(t *testing.T) {
+		if len(scopedRules(rules, consoleScope)) == 0 {
+			t.Fatal("style.css: no rule scoped with " + consoleScope)
+		}
+		for _, s := range exactConsoleSelectors(rules) {
+			t.Errorf("style.css: the non-palette selector %q starts with the exact Console attribute, want %s", s, consoleScope)
+		}
+	})
+	t.Run("AC4 the exact-attribute check reports a rule and ignores the palette block and Console Color", func(t *testing.T) {
+		fixture := parseCSSRules(consoleExactScope + " .card h2 { color: red; }\n" +
+			consoleScope + " .card h2 { color: red; }\n" + consoleColorScope + " .card h2 { color: red; }\n" +
+			consoleExactScope + " { --text: #000; }")
+		if got := exactConsoleSelectors(fixture); len(got) != 1 {
+			t.Errorf("exactConsoleSelectors(fixture) = %v, want only the rule with the exact attribute", got)
+		}
+	})
+	t.Run("AC4 Console's three palette blocks keep the exact attribute", func(t *testing.T) {
+		light, dark, media := themeSelectors("console", false)
+		for _, sel := range []string{light, dark, media} {
+			if _, n := blockTokens(rules, sel); n != 1 {
+				t.Errorf("style.css: %d rules for %s, want exactly 1", n, sel)
+			}
+		}
+	})
+	t.Run("AC4 every Console Color rule follows the last Console rule", func(t *testing.T) {
+		_, lastConsole := scopeIndexes(rules, consoleScope)
+		firstColor, _ := scopeIndexes(rules, consoleColorScope)
+		if lastConsole < 0 || firstColor < 0 {
+			t.Fatalf("style.css: Console rules at %d, Console Color rules at %d, want both present", lastConsole, firstColor)
+		}
+		if firstColor <= lastConsole {
+			t.Errorf("style.css: the first Console Color rule is at %d, before the last Console rule at %d", firstColor, lastConsole)
+		}
+	})
+	t.Run("AC4 the order check finds the first and last rule of a scope", func(t *testing.T) {
+		fixture := parseCSSRules(".a { x: y; }\n" + consoleScope + " .b { x: y; }\n" + consoleColorScope + " .b { x: y; }\n" + consoleScope + " .c { x: y; }")
+		first, last := scopeIndexes(fixture, consoleScope)
+		firstColor, lastColor := scopeIndexes(fixture, consoleColorScope)
+		if first != 1 || last != 3 || firstColor != 2 || lastColor != 2 {
+			t.Errorf("scopeIndexes(fixture) = Console %d-%d, Console Color %d-%d, want 1-3 and 2-2", first, last, firstColor, lastColor)
+		}
+	})
+}
+
+var (
+	cardSectionRE = regexp.MustCompile(`<section class="([^"]*)"`)
+)
+
+// cardAccentProblems reports each card section of html with no accent class or
+// more than one, and each accent class without a --card-accent rule in rules.
+func cardAccentProblems(html string, rules []cssRule) []string {
+	var out []string
+	for _, m := range cardSectionRE.FindAllStringSubmatch(html, -1) {
+		classes := strings.Fields(m[1])
+		if !slices.Contains(classes, "card") {
+			continue
+		}
+		var accents []string
+		for _, c := range classes {
+			if strings.HasPrefix(c, "accent-") {
+				accents = append(accents, c)
+			}
+		}
+		if len(accents) != 1 {
+			out = append(out, fmt.Sprintf("index.html: the card %q has %d accent-* classes, want exactly 1", m[1], len(accents)))
+			continue
+		}
+		if _, ok := declValue(rules, "."+accents[0], "--card-accent"); !ok {
+			out = append(out, fmt.Sprintf("style.css: no rule .%s { --card-accent }", accents[0]))
+		}
+	}
+	return out
+}
+
+// fillTouchProblems reports each Console Color selector that styles a fill or a
+// value colour: the bar and meter fills and the metric text keep their level
+// rules (and Console's), so no Console Color rule names them.
+func fillTouchProblems(rules []cssRule) []string {
+	var out []string
+	for _, r := range scopedRules(rules, consoleColorScope) {
+		for _, s := range r.selectors {
+			for _, part := range []string{".bar-fill", ".core-fill", ".metric-"} {
+				if strings.Contains(s, part) {
+					out = append(out, fmt.Sprintf("style.css: the Console Color selector %q names %s", s, part))
+				}
+			}
+		}
+	}
+	return out
+}
+
+// TestStyleCSS_ConsoleColorCardOverrides_AC3 guards the colour rule of
+// Console Color (issue 304, AC3, decision 0048): inside a card --accent and
+// --ok-fill are the card's accent, on the root they stay the text colour, no
+// Console Color rule touches the fills or the level text (so warn and crit
+// keep Console's rules), and every card has exactly one accent class, which
+// the override needs to avoid a custom-property cycle.
+func TestStyleCSS_ConsoleColorCardOverrides_AC3(t *testing.T) {
+	rules := parseCSSRules(readAsset(t, "style.css"))
+
+	t.Run("AC3 inside a card --accent and --ok-fill are the card's accent", func(t *testing.T) {
+		checkWants(t, rules, consoleColorScope, []cssWant{
+			{[]string{".card"}, "--accent", "var(--card-accent)"},
+			{[]string{".card"}, "--ok-fill", "var(--card-accent)"},
+		}, true)
+	})
+	t.Run("AC3 on the root --accent and --ok-fill are the text colour in every block", func(t *testing.T) {
+		light, dark, media := themeSelectors("console-color", false)
+		for _, sel := range []string{light, dark, media} {
+			block, found := blockTokens(rules, sel)
+			if found == 0 {
+				t.Errorf("style.css: no block %s", sel)
+			}
+			for _, k := range []string{"--accent", "--ok-fill"} {
+				if block["--text"] == "" || normCSS(block[k]) != normCSS(block["--text"]) {
+					t.Errorf("%s: %s = %q, want the block's --text %q", sel, k, block[k], block["--text"])
+				}
+			}
+		}
+	})
+	t.Run("AC3 no Console Color rule names a fill or a level text", func(t *testing.T) {
+		if len(scopedRules(rules, consoleColorScope)) == 0 {
+			t.Fatal("style.css: no Console Color rule")
+		}
+		for _, p := range fillTouchProblems(rules) {
+			t.Error(p)
+		}
+	})
+	t.Run("AC3 the fill check reports a bar fill, a meter fill and a metric rule", func(t *testing.T) {
+		fixture := parseCSSRules(consoleColorScope + " .bar-fill { x: y; }\n" + consoleColorScope + " .core-meter .core-fill { x: y; }\n" +
+			consoleColorScope + " .metric-ok { x: y; }\n" + consoleColorScope + " .bar-track { x: y; }")
+		if got := fillTouchProblems(fixture); len(got) != 3 {
+			t.Errorf("fillTouchProblems(fixture) = %v, want 3 problems", got)
+		}
+	})
+	t.Run("AC3 every card has exactly one accent class with a --card-accent rule", func(t *testing.T) {
+		html := readAsset(t, "index.html")
+		if len(cardSectionRE.FindAllStringSubmatch(html, -1)) == 0 {
+			t.Fatal("index.html: no card section found")
+		}
+		for _, p := range cardAccentProblems(html, rules) {
+			t.Error(p)
+		}
+	})
+	t.Run("AC3 the card check reports a card without an accent class, with two, and one without a rule", func(t *testing.T) {
+		fixture := parseCSSRules(".accent-a { --card-accent: var(--accent-a); }")
+		html := `<section class="card" id="x"><section class="card accent-a accent-b"><section class="card accent-c"><section class="other">`
+		if got := cardAccentProblems(html, fixture); len(got) != 3 {
+			t.Errorf("cardAccentProblems(fixture) = %v, want 3 problems", got)
+		}
+	})
+	t.Run("AC3 the base card accent comes before every accent class, which wins at equal specificity", func(t *testing.T) {
+		base, ok := declValue(rules, ".card", "--card-accent")
+		if !ok || normCSS(base) != "var(--accent)" {
+			t.Fatalf("style.css: .card { --card-accent } = %q, want var(--accent)", base)
+		}
+		cardAt := ruleIndex(rules, ".card")
+		for card := range consoleColorAccents {
+			sel := ".accent-" + strings.TrimPrefix(card, "--accent-")
+			if at := ruleIndex(rules, sel); at <= cardAt {
+				t.Errorf("style.css: %s at %d, want it after .card at %d", sel, at, cardAt)
+			}
+		}
+	})
+}
+
+// TestStyleCSS_ConsoleColorCards_AC5 guards the cards of Console Color (issue
+// 304, AC5): a 2 px top border in the card accent that the openHAB warning
+// state replaces with the warn colour (a later, scoped rule, because the
+// unscoped .card-warn loses to the scoped top border), a heading strip tinted
+// with the accent at --strip-tint whose top corners follow the card, and the
+// card icon and chevron in the accent.
+func TestStyleCSS_ConsoleColorCards_AC5(t *testing.T) {
+	rules := parseCSSRules(readAsset(t, "style.css"))
+
+	t.Run("AC5 the card has a 2 px solid top border in the card accent", func(t *testing.T) {
+		checkWants(t, rules, consoleColorScope, []cssWant{
+			{[]string{".card"}, "border-top", "2px solid var(--card-accent)"},
+		}, true)
+	})
+	t.Run("AC5 the warning state sets the top border colour to warn, after the card rule", func(t *testing.T) {
+		checkWants(t, rules, consoleColorScope, []cssWant{
+			{[]string{".card-warn"}, "border-top-color", "var(--warn)"},
+		}, true)
+		warnAt, cardAt := ruleIndex(rules, consoleColorScope+" .card-warn"), ruleIndex(rules, consoleColorScope+" .card")
+		if cardAt < 0 || warnAt <= cardAt {
+			t.Errorf("style.css: the scoped .card-warn rule is at %d, want it after the scoped .card rule at %d", warnAt, cardAt)
+		}
+	})
+	t.Run("AC5 the heading strip is the accent at --strip-tint over the card background", func(t *testing.T) {
+		checkWants(t, rules, consoleColorScope, []cssWant{
+			{[]string{".card h2"}, "background", "color-mix(in srgb, var(--card-accent) var(--strip-tint), var(--card-bg))"},
+		}, true)
+	})
+	t.Run("AC5 the strip's top corners sit inside the 1 px sides and the 2 px top border", func(t *testing.T) {
+		radii := ""
+		for _, prop := range []string{"border-radius", "border-top-left-radius", "border-top-right-radius"} {
+			v, _ := scopedValue(rules, consoleColorScope, prop, []string{".card h2"})
+			radii += v + " "
+		}
+		for _, want := range []string{"calc(var(--radius-card) - 1px)", "calc(var(--radius-card) - 2px)"} {
+			if !strings.Contains(normCSS(radii), normCSS(want)) {
+				t.Errorf("style.css: %s .card h2 radius = %q, want it to hold %s", consoleColorScope, radii, want)
+			}
+		}
+	})
+	t.Run("AC5 the card icon and the chevron are drawn in the card accent", func(t *testing.T) {
+		checkWants(t, rules, consoleColorScope, []cssWant{
+			{[]string{".card-icon"}, "color", "var(--card-accent)"},
+			{[]string{".card-header-btn .chevron"}, "color", "var(--card-accent)"},
+		}, true)
+	})
+}
+
+// trackProblems reports a Console Color track background that is not Console's
+// background with the track colour replaced by the track mixed with the card
+// accent at --track-tint: the stops stay Console's.
+func trackProblems(sel, got, console string) []string {
+	const mix = "color-mix(in srgb, var(--card-accent) var(--track-tint), var(--track))"
+	want := strings.ReplaceAll(console, "var(--track)", mix)
+	if console == "" || !strings.Contains(console, "var(--track)") || normCSS(got) != normCSS(want) {
+		return []string{fmt.Sprintf("style.css: %s { background } = %q, want Console's %q with var(--track) replaced by %s", sel, got, console, mix)}
+	}
+	return nil
+}
+
+// TestStyleCSS_ConsoleColorTrack_AC6 guards the empty segments of Console
+// Color (issue 304, AC6): the bar track and the per-core meter track are
+// Console's segment gradients with the track colour mixed with the card accent
+// at --track-tint, so the stops, and with them the alignment of fill and
+// track, stay Console's.
+func TestStyleCSS_ConsoleColorTrack_AC6(t *testing.T) {
+	rules := parseCSSRules(readAsset(t, "style.css"))
+
+	for _, sel := range []string{".bar-track", ".core-bar"} {
+		t.Run("AC6 "+sel+" is Console's gradient with the tinted track colour", func(t *testing.T) {
+			got, okColor := scopedValue(rules, consoleColorScope, "background", []string{sel})
+			console, okConsole := scopedValue(rules, consoleScope, "background", []string{sel})
+			if !okColor || !okConsole {
+				t.Fatalf("style.css: %s { background } declared for Console Color: %v, for Console: %v, want both", sel, okColor, okConsole)
+			}
+			for _, p := range trackProblems(sel, got, console) {
+				t.Error(p)
+			}
+		})
+	}
+	t.Run("AC6 the track check accepts the tinted gradient and reports changed stops and an untinted track", func(t *testing.T) {
+		const console = "repeating-linear-gradient(90deg, var(--track) 0 6px, transparent 6px 8px)"
+		const tinted = "repeating-linear-gradient(90deg, color-mix(in srgb, var(--card-accent) var(--track-tint), var(--track)) 0 6px, transparent 6px 8px)"
+		if got := trackProblems(".bar-track", tinted, console); len(got) != 0 {
+			t.Errorf("trackProblems(tinted) = %v, want none", got)
+		}
+		moved := strings.Replace(tinted, "0 6px, transparent 6px 8px", "0 5px, transparent 5px 8px", 1)
+		if got := trackProblems(".bar-track", moved, console); len(got) != 1 {
+			t.Errorf("trackProblems(moved stops) = %v, want one problem", got)
+		}
+		if got := trackProblems(".bar-track", console, console); len(got) != 1 {
+			t.Errorf("trackProblems(untinted) = %v, want one problem", got)
+		}
+	})
+}
+
+// TestStyleCSS_ConsoleColorDetails_AC8 guards the smaller details of Console
+// Color (issue 304, AC8): the network arrows in the card accent, the Updates
+// button with its label in the text colour and a border from the accent at
+// Console's 100 %, and the header cursor, a `_` after the title in the CPU
+// accent that is hidden from assistive technology and does not animate.
+func TestStyleCSS_ConsoleColorDetails_AC8(t *testing.T) {
+	rules := parseCSSRules(readAsset(t, "style.css"))
+
+	t.Run("AC8 the network arrows are in the card accent", func(t *testing.T) {
+		checkWants(t, rules, consoleColorScope, []cssWant{{[]string{".net-rate .net-icon"}, "color", "var(--card-accent)"}}, true)
+	})
+	t.Run("AC8 the Updates button label is the text colour", func(t *testing.T) {
+		checkWants(t, rules, consoleColorScope, []cssWant{{[]string{".updates-button"}, "color", "var(--text)"}}, true)
+	})
+	t.Run("AC8 the Updates button border is the accent at 100 % in every block", func(t *testing.T) {
+		light, dark, media := themeSelectors("console-color", false)
+		for _, sel := range []string{light, dark, media} {
+			block, found := blockTokens(rules, sel)
+			if found == 0 {
+				t.Errorf("style.css: no block %s", sel)
+			}
+			for _, d := range tokenDiffs(sel, block, map[string]string{"--btn-border-tint": "100%"}) {
+				t.Error(d)
+			}
+		}
+		if got := declsFor(rules, ".updates-button")["border"]; !strings.Contains(normCSS(got), "var(--accent)var(--btn-border-tint)") {
+			t.Errorf("style.css: .updates-button { border } = %q, want it to mix var(--accent) at var(--btn-border-tint)", got)
+		}
+	})
+	t.Run("AC8 the header cursor is a hidden underscore in the CPU accent without animation", func(t *testing.T) {
+		checkWants(t, rules, consoleColorScope, []cssWant{
+			{[]string{"header h1::after"}, "content", `"_" / ""`},
+			{[]string{"header h1::after"}, "color", "var(--accent-cpu)"},
+		}, true)
+		for _, r := range scopedRules(rules, consoleColorScope) {
+			for _, d := range r.decls {
+				if strings.HasPrefix(d.prop, "animation") && hasHeaderCursor(r) {
+					t.Errorf("style.css: the header cursor sets %s: %s, want a static cursor", d.prop, d.value)
+				}
+			}
+		}
+	})
+	t.Run("AC8 the cursor lookup finds only the header rule", func(t *testing.T) {
+		fixture := parseCSSRules(consoleColorScope + " header h1::after { animation: blink 1s; }\n" + consoleColorScope + " .a { animation: x 1s; }")
+		n := 0
+		for _, r := range scopedRules(fixture, consoleColorScope) {
+			if hasHeaderCursor(r) {
+				n++
+			}
+		}
+		if n != 1 {
+			t.Errorf("hasHeaderCursor matched %d fixture rules, want 1", n)
+		}
+	})
+}
+
+// hasHeaderCursor reports whether a rule styles the header title's ::after.
+func hasHeaderCursor(r cssRule) bool {
+	for _, s := range r.selectors {
+		if strings.HasSuffix(s, "header h1::after") {
+			return true
+		}
+	}
+	return false
 }
