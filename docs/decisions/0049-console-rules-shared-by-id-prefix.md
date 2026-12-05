@@ -12,8 +12,8 @@ Console Color (issue #304, [0048](0048-console-color-ok-in-per-card-accent.md)) 
 and adds a few of its own. Console's look is rules with about 70 selectors, each of which starts with
 `:root[data-style="console"]` ([0038](0038-dashboard-mode-and-theme-as-token-overrides.md)). The issue leaves the
 scoping to the plan and requires that Console looks exactly as before, with no theme-specific branch in a script.
-Console Color's palette differs from Console's in 13 of about 51 tokens (the ten per-card accents,
-`--spark-fill-alpha`, `--strip-tint`, `--track-tint`); issue #316 asks whether its three palette blocks keep
+Console Color's palette differs from Console's in 13 of about 52 tokens (the ten per-card accents,
+`--card-spark-fill-alpha`, `--strip-tint`, `--track-tint`); issue #316 asks whether its three palette blocks keep
 repeating the other tokens, so that a change of a Console token is made in six blocks.
 
 ## Options considered

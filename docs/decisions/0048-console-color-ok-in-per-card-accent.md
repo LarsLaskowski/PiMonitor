@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-04
 - **Area:** Dashboard look
-- **Source:** Issue #304
+- **Source:** Issues #304, #318
 - **Supersedes:** —
 
 ## Context
@@ -28,8 +28,9 @@ with `ok`, `warn` and `crit`; the levels and thresholds are shared by every them
 
 ## Decision
 
-Option 1. Within a card `--accent` and `--ok-fill` are the card's accent, on `:root` they stay `--text`; the accent
-values, the tints and the rules per element are in [Dashboard look](../areas/dashboard-look.md#look).
+Option 1. Within a card `--accent`, `--ok-fill` and the sparkline fill alpha are the card's, on `:root` they stay
+Console's, so the detail chart, which is in no card, keeps the Console look; the accent values, the tints and the
+rules per element are in [Dashboard look](../areas/dashboard-look.md#look).
 
 ## Consequences
 
@@ -38,3 +39,7 @@ values, the tints and the rules per element are in [Dashboard look](../areas/das
 - Neighbouring cards in a column differ in accent only in the default card order; a user-changed layout can put two
   cards of one accent next to each other.
 - The lowest accent contrast is light cyan on its heading strip (3.49:1); a palette edit is held at 3:1 by a test.
+- The card's fill alpha differs per mode, so it is a palette token of its own that every theme declares and only
+  Console Color's card rule reads, and `themeNumber` reads it from the canvas like the colours (issue #318). Keeping
+  Console Color's alpha on the root and documenting the detail chart's heavier fill was rejected: the issue asks
+  for the Console look there, and the fill was the one part of that chart that missed it.
