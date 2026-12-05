@@ -1840,3 +1840,104 @@ func TestBrowser_ThemeNumber_AC5(t *testing.T) {
 		}
 	})
 }
+
+// TestAppJS_StylePickerClear_AC1 checks that buildStylePicker empties the
+// picker without innerHTML (#319 AC1).
+func TestAppJS_StylePickerClear_AC1(t *testing.T) {
+	t.Run("AC1 buildStylePicker clears with replaceChildren, not innerHTML", func(t *testing.T) {
+		body := jsFunctionBody(readAsset(t, "app.js"), "function buildStylePicker(")
+		if body == "" {
+			t.Fatal("app.js defines no function buildStylePicker(")
+		}
+		requireContains(t, "buildStylePicker", body, "options.replaceChildren()")
+		if strings.Contains(body, "innerHTML") {
+			t.Errorf("buildStylePicker contains innerHTML, want the picker emptied with replaceChildren()")
+		}
+	})
+}
+
+// defaultReadProblems reports the reads of the default theme id in src (named
+// where) that are not PIMONITOR_THEMES[0].id: an optional-chaining read.
+func defaultReadProblems(where, src string) []string {
+	var problems []string
+	if strings.Contains(src, "PIMONITOR_THEMES[0]?.") {
+		problems = append(problems, where+" reads PIMONITOR_THEMES[0]?. with optional chaining")
+	}
+	return problems
+}
+
+// TestAssets_DefaultThemeRead_AC2 checks that the default theme id is read in
+// one form in both scripts (#319 AC2).
+func TestAssets_DefaultThemeRead_AC2(t *testing.T) {
+	t.Run("AC2 every default-id read is PIMONITOR_THEMES[0].id", func(t *testing.T) {
+		for _, name := range []string{"app.js", "theme-init.js"} {
+			src := readAsset(t, name)
+			requireContains(t, name, src, "PIMONITOR_THEMES[0].id")
+			for _, p := range defaultReadProblems(name, src) {
+				t.Error(p)
+			}
+		}
+		for _, name := range []string{"index.html", "style.css", "chart.js", "gauge.js"} {
+			for _, p := range defaultReadProblems(name, readAsset(t, name)) {
+				t.Error(p)
+			}
+		}
+	})
+	t.Run("AC2 the check reports an optional-chaining read", func(t *testing.T) {
+		if got := defaultReadProblems("fixture", "const id = PIMONITOR_THEMES[0]?.id;"); len(got) != 1 {
+			t.Errorf("problems for an optional-chaining read = %v, want one", got)
+		}
+		if got := defaultReadProblems("fixture", "const id = PIMONITOR_THEMES[0].id;"); len(got) != 0 {
+			t.Errorf("problems for a plain read = %v, want none", got)
+		}
+	})
+}
+
+// pickerState reads the values of the style picker's radios in document order
+// and the value of the checked one ("" when none is checked).
+type pickerState struct {
+	Values  []string
+	Checked string
+}
+
+// readPicker reads the style picker of the open layout dialog.
+func readPicker(t *testing.T, p *dashPage) pickerState {
+	t.Helper()
+	return evalJS[pickerState](t, p, `(() => {
+		const radios = [...document.querySelectorAll('#style-options input[type=radio]')];
+		const on = radios.filter(r => r.checked).map(r => r.value);
+		return {Values: radios.map(r => r.value), Checked: on.join(',')};
+	})()`)
+}
+
+// TestBrowser_StylePickerRebuilt_AC1 opens the layout dialog twice and checks
+// that the picker lists each registered theme once, in registry order, with
+// the active one checked (#319 AC1).
+func TestBrowser_StylePickerRebuilt_AC1(t *testing.T) {
+	browser := newBrowser(t)
+	ids := openDashboard(t, browser, newFakeProvider(), dashSetup{}).themeIDs(t)
+
+	t.Run("AC1 opening the layout dialog twice lists each theme once in registry order with the active one checked", func(t *testing.T) {
+		stored := ids[min(2, len(ids)-1)]
+		p := openDashboard(t, browser, newFakeProvider(), dashSetup{Entries: map[string]string{"pimonitor-style": stored}})
+		for _, open := range []string{"first", "second"} {
+			openLayoutDialog(t, p)
+			got := readPicker(t, p)
+			if !slices.Equal(got.Values, ids) || got.Checked != stored {
+				t.Errorf("%s open: radios = %v, checked %q, want %v, checked %q", open, got.Values, got.Checked, ids, stored)
+			}
+			p.do(t, "document.getElementById('layout-modal-close').click()")
+		}
+	})
+	t.Run("AC1 without a stored style the default theme is checked after two openings", func(t *testing.T) {
+		p := openDashboard(t, browser, newFakeProvider(), dashSetup{})
+		for _, open := range []string{"first", "second"} {
+			openLayoutDialog(t, p)
+			got := readPicker(t, p)
+			if !slices.Equal(got.Values, ids) || got.Checked != ids[0] {
+				t.Errorf("%s open: radios = %v, checked %q, want %v, checked %q", open, got.Values, got.Checked, ids, ids[0])
+			}
+			p.do(t, "document.getElementById('layout-modal-close').click()")
+		}
+	})
+}

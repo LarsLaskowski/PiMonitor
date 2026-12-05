@@ -167,7 +167,7 @@ has no server-side state of its own.
 - The load-average gauges (1, 5 and 15 min) run from 0 to the CPU core count and are colored against the CPU
   thresholds scaled to the core count (`cores × cpu_warn_percent / 100`, `cores × cpu_crit_percent / 100`).
 - Each per-core meter is colored against the CPU thresholds by its unrounded value: the bar `--ok-fill`, `--warn` or
-  `--crit`, the value text in the primary color at `ok` and the `*-ink` color otherwise; no alert is affected.
+  `--crit`, the value text in the primary color at `ok` and the `*-ink` color otherwise; no alert is affected. A per-core value that is not a finite number (`null`, a string, even a numeric one) shows `–` with an empty bar at level `ok`, and the rest of the poll still renders.
 - Coloring follows the raw value of every poll and is independent of alert state: a value can be colored `crit`
   before its alert fires, because alerts are debounced ([Alerts](alerts.md)).
 

@@ -593,3 +593,86 @@ func checkLayoutLooks(t *testing.T, p *dashPage, ids []string, where string) {
 		}
 	}
 }
+
+// pollPatchedMetricsJS installs (or replaces) the patch of the metrics
+// response: one wrapper of fetch reads the current patch from a page global, so
+// a second call replaces the first patch instead of stacking on it.
+const pollPatchedMetricsJS = `(() => {
+  window.__pmPatch = %s;
+  if (!window.__pmRealFetch) {
+    window.__pmRealFetch = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const res = await window.__pmRealFetch(input, init);
+      const url = typeof input === 'string' ? input : input.url;
+      if (!url.split('?')[0].endsWith('/api/v1/metrics')) return res;
+      const j = await res.json();
+      window.__pmPatch(j);
+      return new Response(JSON.stringify(j), { status: res.status, headers: res.headers });
+    };
+  }
+})()`
+
+// pollPatchedMetrics fires the metrics poll with patch (a JavaScript statement
+// list editing the parsed response as j) applied to the response; the
+// subtitle holds a marker before, so the poll must write it.
+func pollPatchedMetrics(t *testing.T, p *dashPage, patch string) {
+	t.Helper()
+	p.do(t, fmt.Sprintf(pollPatchedMetricsJS, "j => { "+patch+" }"))
+	p.do(t, "document.getElementById('header-subtitle').textContent = 'marker-319'")
+	p.fire(t, 5000)
+}
+
+// pageText returns the text of the element with the id.
+func pageText(t *testing.T, p *dashPage, id string) string {
+	t.Helper()
+	return evalJS[string](t, p, fmt.Sprintf("document.getElementById(%q).textContent", id))
+}
+
+// checkNonNumberMeters checks the meter states and the rest of the poll.
+func checkNonNumberMeters(t *testing.T, p *dashPage, kernel string, want []meterState) {
+	t.Helper()
+	if got := evalJS[[]meterState](t, p, meterStatesJS); !slices.Equal(got, want) {
+		t.Errorf("meters = %+v, want %+v", got, want)
+	}
+	if got := pageText(t, p, "sys-kernel"); !strings.Contains(got, kernel) {
+		t.Errorf("#sys-kernel = %q, want it to show %q (the rest of the poll rendered)", got, kernel)
+	}
+	if got := pageText(t, p, "header-subtitle"); !strings.HasPrefix(got, "Last updated ") {
+		t.Errorf("#header-subtitle = %q, want it to start with %q", got, "Last updated ")
+	}
+}
+
+// TestBrowser_PerCoreNonNumber_AC3 polls values that are not finite numbers
+// (#319 AC3): each shows a dash and an empty bar at level ok, the other meters
+// keep their values, and the rest of the poll renders.
+func TestBrowser_PerCoreNonNumber_AC3(t *testing.T) {
+	browser := newBrowser(t)
+	provider := newFakeProvider()
+	provider.setPerCore([]float64{1, 2, 3, 4})
+	p := openDashboard(t, browser, provider, dashSetup{})
+	const dash = "–"
+
+	t.Run("AC3 null and a string show a dash, an empty bar and level ok, and the poll renders on", func(t *testing.T) {
+		pollPatchedMetrics(t, p, `j.cpu.per_core_percent = [12.4, null, "x", 55]; j.system.kernel_version = "probe-319";`)
+		checkNonNumberMeters(t, p, "probe-319", []meterState{
+			{Label: "C0", Number: "12", Fill: "12.4", Level: "ok"},
+			{Label: "C1", Number: dash, Fill: "0.0", Level: "ok"},
+			{Label: "C2", Number: dash, Fill: "0.0", Level: "ok"},
+			{Label: "C3", Number: "55", Fill: "55.0", Level: "ok"},
+		})
+		looks := evalJS[[]meterLook](t, p, meterLooksJS)
+		if len(looks) != 4 {
+			t.Fatalf("%d meters, want 4", len(looks))
+		}
+		checkMeterLook(t, "default theme", 0, "ok", looks[1])
+	})
+	t.Run("AC3 a numeric string is not a number: a dash at level ok, a number still follows its level", func(t *testing.T) {
+		pollPatchedMetrics(t, p, `j.cpu.per_core_percent = ["97", 96, 1, 2]; j.system.kernel_version = "probe-319b";`)
+		checkNonNumberMeters(t, p, "probe-319b", []meterState{
+			{Label: "C0", Number: dash, Fill: "0.0", Level: "ok"},
+			{Label: "C1", Number: "96", Fill: "96.0", Level: "crit"},
+			{Label: "C2", Number: "1", Fill: "1.0", Level: "ok"},
+			{Label: "C3", Number: "2", Fill: "2.0", Level: "ok"},
+		})
+	})
+}
