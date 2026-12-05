@@ -7,3 +7,5 @@ are quoted in full.
 | ---- | ---- | ------ | ------ |
 | 2026-12-05 14:49 | 1 Intake | Orchestrator | Bug issue 318 (Console Color detail chart fill alpha), open, label bug; branch ccr-40dd5e09-rsbjtj off main 8a3efef |
 | 2026-12-05 14:53 | 2 Plan | Lead | RESULT: DONE, tier standard, security areas none; plan.md, decisions 0048/0049 edited (opus/medium · 129,326 tokens · 36 tool uses · 278 s · 68 in · 29,010 out · 2,783,804 cache read · 121,651 cache write · 872,744 weighted) |
+| 2026-12-05 14:54 | 2 Plan challenge | Devil's Advocate | VERDICT: OBJECTIONS 0 major, 2 minor. (1) themeNumberReadRE must accept an optional 4th argument and a test asserts numberReads bounds [0 1] for --spark-fill-alpha; (2) AC5 empty case must use cssText '--spark-fill-alpha: ;' and assert the probe's computed value is empty (opus/medium · 46,929 tokens · 15 tool uses · 57 s · 28 in · 5,744 out · 444,276 cache read · 45,370 cache write · 215,349 weighted) |
+| 2026-12-05 14:55 | 2 Challenge notes | Orchestrator | minor objections appended verbatim to plan.md |
