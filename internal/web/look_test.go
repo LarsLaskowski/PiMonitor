@@ -564,7 +564,7 @@ func TestStyleCSS_ConsoleMonospace_AC4(t *testing.T) {
 	css := readAsset(t, "style.css")
 	rules := parseCSSRules(css)
 
-	t.Run("AC4 the stack is declared once, in one Console rule", func(t *testing.T) {
+	t.Run("AC1 AC2 AC4 the full stack is declared once, in order, in one Console rule", func(t *testing.T) {
 		checkMonoStack(t, rules)
 	})
 	t.Run("AC4 that rule covers the elements of section 2", func(t *testing.T) {
@@ -576,7 +576,7 @@ func TestStyleCSS_ConsoleMonospace_AC4(t *testing.T) {
 			t.Errorf("style.css: body { font-family } = %q, want Clear's sans stack", got)
 		}
 	})
-	t.Run("AC4 no font file, @font-face or font url", func(t *testing.T) {
+	t.Run("AC3 AC4 no font file, @font-face or font url", func(t *testing.T) {
 		checkNoFontFiles(t, css)
 	})
 }
@@ -594,7 +594,11 @@ func monoRules(rules []cssRule) []cssRule {
 	return out
 }
 
-// checkMonoStack checks the form of the stack and that it is declared once.
+// consoleMonoStack is the one system monospace stack of Console and Console
+// Color: macOS, Windows, Linux desktops and Raspberry Pi OS, in that order.
+const consoleMonoStack = `ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, "Liberation Mono", "DejaVu Sans Mono", monospace`
+
+// checkMonoStack checks the whole stack, in order, and that it is declared once.
 func checkMonoStack(t *testing.T, rules []cssRule) {
 	t.Helper()
 	mono := monoRules(rules)
@@ -605,8 +609,8 @@ func checkMonoStack(t *testing.T, rules []cssRule) {
 		if d.prop != "font-family" {
 			continue
 		}
-		if !strings.Contains(d.value, "ui-monospace") || !strings.HasSuffix(d.value, "monospace") || strings.Contains(d.value, "system-ui") {
-			t.Errorf("style.css: Console font-family = %q, want a system monospace stack (ui-monospace first, generic monospace last)", d.value)
+		if d.value != consoleMonoStack {
+			t.Errorf("style.css: Console font-family = %q, want %q", d.value, consoleMonoStack)
 		}
 	}
 }
