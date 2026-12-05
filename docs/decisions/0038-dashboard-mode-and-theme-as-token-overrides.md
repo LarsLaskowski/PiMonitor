@@ -54,7 +54,8 @@ value (option 6, issue #220).
   scoped rules after those; `style.css` holds no colour literal outside the palette blocks, and no unscoped rule
   changes for a theme other than Clear, so a mode switch still changes tokens only. The page has one DOM for every theme: no per-theme markup and
   no per-theme HTML rendering in `app.js`.
-- Canvas widgets take a theme's differences only from custom properties; every one they read is a palette token in
-  every block of every theme, so all blocks share one token key set (issue #218,
-  [0042](0042-theme-registry-in-theme-init-js.md)).
+- Canvas widgets take a theme's differences only from custom properties; every one they read is a palette token of
+  every theme in every mode, so every theme's effective palette holds one shared token key set — for a Console variant,
+  Console's block of the mode overlaid by the variant's own, which holds only the tokens that differ (issue #218,
+  [0042](0042-theme-registry-in-theme-init-js.md), [0049](0049-console-rules-shared-by-id-prefix.md)).
 - The stored key keeps the old word: code and documentation say "mode" and name the key as it is.

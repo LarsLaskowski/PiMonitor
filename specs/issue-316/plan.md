@@ -141,7 +141,7 @@ Files of the change no unit test can cover: none (`style.css` is run by the brow
 
 ## Areas
 
-`docs/areas/dashboard-look.md (+40 words)` — *Theme*: palette blocks of a Console variant.
+`docs/areas/dashboard-look.md (+55 words)` — *Theme*: palette blocks of a Console variant.
 
 ## Documentation updates
 
@@ -150,11 +150,13 @@ Files of the change no unit test can cover: none (`style.css` is run by the brow
   blocks hold only the tokens that differ, after Console's, so its effective set is Clear's; drop "the palette blocks
   stay exact (`="console"`)" (`:45–46`); the Console Color bullet (`:56–62`) says its three blocks hold only the ten
   accents, the fill alpha and the two tints, the rest coming from Console's blocks; "Every palette block of every theme
-  also declares" (`:63`) becomes every theme's palette.
+  also declares" (`:63`) becomes every theme's palette; "every palette block of every theme, Clear's three included,
+  declares the same token keys" (`:86`) becomes "every theme's effective palette (for a Console variant, Console's
+  blocks overlaid by its own) has the same token keys".
 - Swept without a hit needing change: `docs/ARCHITECTURE.md` (index line only), `README.md` (theme list, no structure),
   `docs/UNIT_TESTS.md` (`palette_test.go` described generically), `docs/API.md`.
 - No changelog file exists; the release-notes label is the orchestrator's (no user-visible change).
-- `docs/decisions/0049-console-rules-shared-by-id-prefix.md` — done by the Lead in this step.
+- `docs/decisions/0049-…`, `0038-…`, `0042-…` — done by the Lead in step 2.
 - *Image build check* (`.squad/stack.md`, an embedded file changes): run by the Dev before the review.
 
 ## Architecture check
@@ -172,8 +174,19 @@ No guarantee of `.squad/project.md` is touched: no script, CSP, inline style or 
 - `docs/decisions/0049-console-rules-shared-by-id-prefix.md` (Accepted, unreleased) — edited in place: context of
   #316, option 6 (copies), decision extended to the palette blocks, consequences (cascade requirement, effective-set
   tests, browser check).
+- `docs/decisions/0038-dashboard-mode-and-theme-as-token-overrides.md` (Accepted, unreleased) — edited in place: the
+  shared key set holds for every theme's effective palette (a Console variant: Console's block overlaid by its own).
+- `docs/decisions/0042-theme-registry-in-theme-init-js.md` (Accepted, unreleased) — edited in place: a new token goes
+  into every theme's blocks, a Console variant's only where its value differs.
 
 ## Out of scope / follow-ups
 
 - Issue AC4 (option 2) — not taken.
 - Berry and Clear keep full blocks; no shared base beyond Console's variants.
+
+## Challenge
+
+- **1 (major) — 0038 and 0042 state a key set in every block, false after the change.** Accepted: both are unreleased
+  (d05bb19, b4a3c35 in no tag) and edited in place to the effective-palette wording; both listed under *Decision records*.
+- **2 (minor) — `dashboard-look.md:86` states the same key set per block.** Accepted: added to *Documentation updates*;
+  *Areas* estimate raised to +55 words.

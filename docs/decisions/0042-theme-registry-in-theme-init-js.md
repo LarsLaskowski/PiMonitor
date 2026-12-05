@@ -47,6 +47,8 @@ root when none is given (issue #304). The rules are in
 ## Consequences
 
 - Adding a theme is one registry entry plus its palette blocks; a new drawing property is one map entry plus a
-  token in every palette block (guarded by the token key set test).
+  token in every theme's palette blocks — a Console variant's only where its value differs from Console's
+  ([0049](0049-console-rules-shared-by-id-prefix.md)) — guarded by the token key set test on each theme's effective
+  palette.
 - `app.js`, `chart.js` and `gauge.js` depend on `theme-init.js` having run, as `app.js` already depends on the
   drawing functions of `chart.js` and `gauge.js`.
