@@ -146,3 +146,24 @@ branch in `app.js`, the CSP is unaffected (no inline style).
 ## Out of scope / follow-ups
 
 - Blinking or other cursor animation (#304 keeps it static).
+
+## Challenge notes
+
+Devil's Advocate, mode plan: issue #317, /home/user/PiMonitor/specs/issue-317/plan.md
+
+I checked the plan's facts and found them correct.
+- **Markup and layout:** the host name span sits inside the `<h1>` (`internal/web/assets/index.html:16`). `header h1` is a flex container and no rule sets `order` (`internal/web/assets/style.css:585-602`).
+- **Hidden host name:** `.hidden` is `display: none !important` (`style.css:1409-1411`), and `renderHostname` toggles it when the name is empty (`internal/web/assets/app.js:348-355`).
+- **The cursor rule today:** it is the only `h1::after` rule and declares only `content: "_" / ""` (`style.css:2402-2406`).
+- **Test parser:** it keeps declarations in a slice in source order (`internal/web/palette_test.go:66-113`). `declValue`/`declsFor` take the last value, so `TestStyleCSS_ConsoleColorDetails_AC8` (`internal/web/look_test.go:1639-1645`) still passes once the plain declaration is added first.
+- **Fixture:** it has host name `pi`, kernel `6.6.31` and no `_` anywhere in the header text (`internal/web/testhelpers_test.go:149-166`), so the AC2 count of exactly one `_` holds.
+- **Need and scope:** the issue explicitly asks for a decision plus a fallback, so this is not a NO CHANGE case. Placement (b) needs only the fallback and the documentation. The scope (one CSS rule, tests, `docs/areas/dashboard-look.md:106-109`, decision 0051 with its index row) fits; `decision-check.py` passes.
+
+Minor objections:
+
+1. **minor — fact 9 names a step that cannot check it.** Fact 9 and *Approach* 2 say the Code Officer checks Sonar S4656 in step 7 "on the draft PR's analysis". But the plan says `Early draft PR: no`, and the *Sonar gate* only runs in step 11 on the draft PR (`.squad/routing.md:246`, `.squad/stack.md:44`). No Sonar result exists at step 7.
+   - Instruction: treat fact 9 as checked by the step-11 *Sonar gate*. If that gate reports S4656 on the cursor rule, *Approach* 2 applies then, and the Lead amends AC3 and the AC5 count, which becomes 2 rules with the `@supports` block.
+   - Note: as far as I remember, Sonar's CSS rule S4656 has an `ignoreFallbacks` option that is on by default and exempts consecutive duplicates with different values. I have not verified this, so the switch to *Approach* 2 is probably not needed.
+
+2. **minor — AC4 depends on a browser's exact output.** The browser part of AC4 requires that the `::after` of the `<h1>` and the `::before`/`::after` of the host name compute `content: none` in Clear, Console and Berry. I have not checked how headless Chrome writes that value for a pseudo-element with no rule. The plan already tells the Tester not to compare exact output for the Console Color case.
+   - Instruction for the Tester: in the AC4 subtests, assert that none of those pseudo-elements' computed `content` contains `_`, or accept both `none` and `normal`, instead of requiring the exact string `none`.

@@ -7,3 +7,5 @@ are quoted in full.
 | ---- | ---- | ------ | ------ |
 | 2026-12-05 09:49 | 1 Intake | Orchestrator | Issue #317 (bug, open): Console Color header cursor placement and fallback; branch ccr-0a597b59-dg2wc0 off main 1cb8e43 |
 | 2026-12-05 09:53 | 2 Plan | Lead | RESULT: DONE — tier standard, placement (b) end of heading line, fallback drawn; decision 0051 (opus/medium · 86,124 tokens · 23 tool uses · 239 s · 44 in · 23,492 out · 1,184,419 cache read · 84,723 cache write · 565,257 weighted) |
+| 2026-12-05 09:54 | 2 Plan challenge | Devil's Advocate | VERDICT: OBJECTIONS 0 major, 2 minor — (1) Sonar S4656 can only be checked at step 11 gate, not step 7; (2) AC4 browser test must not require exact 'none' computed content (accept none/normal or no '_') (opus/medium · 37,634 tokens · 8 tool uses · 54 s · 14 in · 5,740 out · 162,501 cache read · 36,409 cache write · 164,701 weighted) |
+| 2026-12-05 09:54 | 2 Challenge notes | Orchestrator | minor objections appended verbatim to plan.md |
