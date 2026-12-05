@@ -99,3 +99,45 @@ are the metrics, history and alerts intervals and the openHAB timeout.
 - [`docs/UNIT_TESTS.md`](../../docs/UNIT_TESTS.md) (not an area document): item 3 no longer lists the `document.hidden`
   scans of `polling_test.go`; the hidden-load and hide/show sequence is named among the behavior the browser tier
   (item 4) runs.
+
+## Challenge notes
+
+Devil's Advocate, mode spec. Spec challenged: /home/user/PiMonitor/specs/feature-321-hidden-tab-polling-browser/spec.md. Issue #321 was read through the REST API.
+
+The spec holds up on need, scope and its claims. The polling code is at /home/user/PiMonitor/internal/web/assets/app.js:1736-1834:
+- `main` only awaits `initialLoad` when the page is visible (1830).
+- `initialLoad` sets its flag before `reloadAll` (1818).
+- The first show runs `initialLoad` and returns (1782-1785).
+- `reloadAll` arms the timers only when visible (1811).
+- `stopPolling` clears all four timers (1767-1772).
+
+The only API paths the page requests are config, metrics, history, alerts and openhab. The only other config request is the API-key check (app.js:1014), which the spec puts out of scope. `reloadAll` awaits each request in turn, so the S2/S4 order is fixed.
+
+`jsFuncBody` is only called by the tests AC5 removes (polling_test.go:175,185,194,238), so removing it is right. 0031 is released (v1.4.0). 0050 is in no tag yet, so the plan can still edit it in place.
+
+There are no major objections. Four minor ones, each written as an instruction for the spec's *Challenge notes*:
+
+1. **minor — S1 and AC1–AC3 need a positive "load finished" point, not a wait.**
+   - `openDashboard` returns only after `__pm.ready` resolves, and that happens at the first `setInterval` (/home/user/PiMonitor/internal/web/testhelpers_test.go:229, 243-246, 424). A page loaded hidden never arms one, so a test using `openDashboard` as it is would hang until `pageTimeout` (60 s, line 48).
+   - Instruction: the hidden-load test syncs on something positive, such as the document's load event having fired. Never wait on the clock (N1).
+   - "No request follows" a hide (AC2, E1) is shown this way: every recorded timer is cleared, and firing each delay finds none due. Use `__pm.fire` directly; `p.fire` fails the test on zero due timers (line 473-475).
+   - The refresh's own requests are not awaited (app.js:1790-1794). Wait for something it does, such as the openHAB `setTimeout` re-armed by `scheduleOpenHAB`, before counting.
+   - Why minor: the Dev can follow this without changing the spec, but a negative assertion with no sync point would pass on a broken build.
+
+2. **minor — E1 and E2 must guarantee the initial load is still running.**
+   - The spec rules out slow responses (*Out of scope*). Five loopback requests can finish between two separate CDP calls.
+   - Instruction: dispatch the hide (E1), or the hide and second show (E2), in the same page evaluation as the first show, synchronously after it. Assert the precondition: the config request has started and no `setInterval` has been recorded yet.
+   - Otherwise the AC4 variant "the initial load marks itself started only after its requests" passes. The second show then lands after `reloadAll` and runs the refresh, not a second `initialLoad`.
+   - Why minor: E2 already says "while the initial load is still running"; this says how to make sure of it.
+
+3. **minor — match requests by path, not by full URL.**
+   - The recorder stores full URLs (`e.Request.URL`, testhelpers_test.go:339).
+   - The refresh's history request carries a query: `/api/v1/metrics/history?since=…` (app.js:1256-1259, 1390, 1686).
+   - Instruction: count S2–S4 requests by URL path under the test server's origin, ignoring the query string. An exact-URL match would see no history request in the S3 refresh.
+   - Why minor: it is a detail of the assertion.
+
+4. **minor — add one broken variant to AC4.**
+   - `scheduleOpenHAB` drops its `document.hidden` check (app.js:1740). Then a poll that finishes after a hide re-arms the openHAB timeout, the case of E1.
+   - Instruction: add this variant to AC4's list. E1's "no timer armed until the next show" must include the openHAB timeout, and the record of variants must show that a test fails on it.
+   - The fake serves openHAB as enabled with state OK (testhelpers_test.go:176-177, 377), so the poll returns 200 and the timeout path is taken.
+   - Why minor: the spec's "timers" already include the openHAB timeout; this only adds the variant that proves it.
