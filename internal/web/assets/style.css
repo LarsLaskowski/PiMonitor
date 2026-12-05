@@ -1651,7 +1651,7 @@ footer {
 :root[data-style|="console"] body,
 :root[data-style|="console"] button,
 :root[data-style|="console"] input {
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  font-family: ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, "Liberation Mono", "DejaVu Sans Mono", monospace;
 }
 
 :root[data-style|="console"] body {
