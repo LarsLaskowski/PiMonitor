@@ -66,8 +66,8 @@ sizes and contrast. The user viewing the Pi in a browser relies on it. What the 
   Berry's is transparent in light and `#2c2832` in dark), `--pill-tint` (20 % in Clear and Console), `--gauge-shape`
   (`half`) and `--spark-dot-size` (8), and `--strip-tint` and `--track-tint` (`0%` outside Console Color, which alone
   reads them); the unscoped card, header-button and dialog borders and the badge tints read the others, so Clear and
-  Console look as before. Every palette block also declares `--card-spark-fill-alpha`, equal to the theme's
-  `--spark-fill-alpha`; only Console Color's card rule reads it.
+  Console look as before. Every palette block of Clear, Console and Berry also declares `--card-spark-fill-alpha`, equal to its
+  `--spark-fill-alpha`; Console Color's blocks override it (above), and only Console Color's card rule reads it.
 - Reasons: [0038](../decisions/0038-dashboard-mode-and-theme-as-token-overrides.md),
   [0041](../decisions/0041-theme-choice-per-browser-as-pimonitor-style.md),
   [0042](../decisions/0042-theme-registry-in-theme-init-js.md),

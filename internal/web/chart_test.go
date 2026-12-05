@@ -472,9 +472,9 @@ func TestBrowser_DetailChartFillAlpha_AC1(t *testing.T) {
 }
 
 // TestBrowser_CardSparklineFillAlpha_AC2 checks, in headless Chrome, that with
-// Console Color active the card sparklines keep the Clear fill alpha of their
-// card and the card accent as the fill colour, in each of the four mode states
-// (issue 318, AC2).
+// Console Color active the card sparklines keep their card's fill alpha (0.12
+// light, 0.14 dark) and the card accent as the fill colour, in each of the four
+// mode states (issue 318, AC2).
 func TestBrowser_CardSparklineFillAlpha_AC2(t *testing.T) {
 	browser := newBrowser(t)
 	for _, st := range paletteStates {

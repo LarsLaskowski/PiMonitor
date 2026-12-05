@@ -511,7 +511,7 @@
 }
 
 /* Console Color theme (`data-style="console-color"`): Console's three blocks (applied by the prefix
-   match) overridden by the ten cool per-card accents, the sparkline fill alpha and the two tints (issue #304); --accent and --ok-fill stay the
+   match) overridden by the ten cool per-card accents, the card sparkline fill alpha (--card-spark-fill-alpha) and the two tints (issues #304, #318); --accent and --ok-fill stay the
    text colour on the root and become the card accent inside a card (section at the end of this file). */
 :root[data-style="console-color"] {
   --accent-system: #2563eb;
