@@ -1865,17 +1865,7 @@ func headerCursorProblems(m headerCursorMeasure, hostShown bool) []string {
 // host name when shown, directly after PiMonitor otherwise, once; and that no
 // other theme draws one.
 func TestBrowser_HeaderCursor_AC1(t *testing.T) {
-	t.Run("AC1 the checker accepts a good measurement and reports a stray cursor and a gap", func(t *testing.T) {
-		good := headerCursorMeasure{After: `"_"`, Underscores: 1, ContentLeft: 10, TextLeft: 10, TextRight: 90, HostDisplay: "flex", HostLeft: 98, HostMargin: 8, HostText: "(pi)"}
-		if got := headerCursorProblems(good, true); len(got) != 0 {
-			t.Errorf("headerCursorProblems(good) = %v, want none", got)
-		}
-		bad := good
-		bad.Underscores, bad.HostLeft = 2, 120
-		if got := headerCursorProblems(bad, true); len(got) != 2 {
-			t.Errorf("headerCursorProblems(bad) = %v, want two problems", got)
-		}
-	})
+	t.Run("AC1 the checker accepts a good measurement and reports a stray cursor and a gap", checkHeaderCursorChecker)
 
 	browser := newBrowser(t)
 	for _, shown := range []bool{true, false} {
@@ -1897,14 +1887,35 @@ func TestBrowser_HeaderCursor_AC1(t *testing.T) {
 		t.Run("AC4 "+id+" shows no cursor", func(t *testing.T) {
 			p := openDashboard(t, browser, newFakeProvider(), dashSetup{Entries: map[string]string{"pimonitor-style": id}})
 			m := evalJS[headerCursorMeasure](t, p, headerCursorJS)
-			for k, v := range map[string]string{"h1::after": m.After, "host::before": m.HostBefore, "host::after": m.HostAfter, "name::before": m.NameBefore, "name::after": m.NameAfter} {
-				if strings.Contains(v, "_") {
-					t.Errorf("%s computed content = %q in %s, want no underscore (none or normal)", k, v, id)
-				}
-			}
-			if m.Underscores != 0 {
-				t.Errorf("header holds %d underscores in %s, want 0", m.Underscores, id)
-			}
+			reportAll(t, noCursorProblems(m, id))
 		})
 	}
+}
+
+// checkHeaderCursorChecker pins headerCursorProblems on a good and a bad measurement.
+func checkHeaderCursorChecker(t *testing.T) {
+	good := headerCursorMeasure{After: `"_"`, Underscores: 1, ContentLeft: 10, TextLeft: 10, TextRight: 90, HostDisplay: "flex", HostLeft: 98, HostMargin: 8, HostText: "(pi)"}
+	if got := headerCursorProblems(good, true); len(got) != 0 {
+		t.Errorf("headerCursorProblems(good) = %v, want none", got)
+	}
+	bad := good
+	bad.Underscores, bad.HostLeft = 2, 120
+	if got := headerCursorProblems(bad, true); len(got) != 2 {
+		t.Errorf("headerCursorProblems(bad) = %v, want two problems", got)
+	}
+}
+
+// noCursorProblems lists the underscores a theme other than Console Color draws.
+func noCursorProblems(m headerCursorMeasure, id string) []string {
+	var out []string
+	contents := map[string]string{"h1::after": m.After, "host::before": m.HostBefore, "host::after": m.HostAfter, "name::before": m.NameBefore, "name::after": m.NameAfter}
+	for k, v := range contents {
+		if strings.Contains(v, "_") {
+			out = append(out, fmt.Sprintf("%s computed content = %q in %s, want no underscore (none or normal)", k, v, id))
+		}
+	}
+	if m.Underscores != 0 {
+		out = append(out, fmt.Sprintf("header holds %d underscores in %s, want 0", m.Underscores, id))
+	}
+	return out
 }

@@ -14,3 +14,4 @@ are quoted in full.
 | 2026-12-05 09:56 | 6 Coverage skipped | Orchestrator | skipped — gate passes (no coverable Go lines changed; CSS/doc only), no deferred tests, no open test documentation |
 | 2026-12-05 09:56 | 6 Documentation | Orchestrator | written in 6 Implement |
 | 2026-12-05 09:57 | 7 Gate stamp | Orchestrator | FAIL on b3bb00b5fe90824ff902c4b3e04e5b815f32b436 (tier standard): Format check pass; Analyzer gate FAIL; Test with coverage pass; Coverage gate pass; decision-check.py pass; scope-check.py pass · figure-check.py 0 hit(s) |
+| 2026-12-05 09:57 | 7 Code check | Tester | RESULT: DONE — gocognit finding in TestBrowser_HeaderCursor_AC1 fixed by extracting helpers; analyzer clean (sonnet/medium · 68,885 tokens · 4 tool uses · 36 s · 8 in · 1,893 out · 243,613 cache read · 20,392 cache write · 59,324 weighted) |
