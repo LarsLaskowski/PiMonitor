@@ -3,6 +3,7 @@ package web
 import (
 	"fmt"
 	"io/fs"
+	"math"
 	"regexp"
 	"slices"
 	"strconv"
@@ -1695,4 +1696,215 @@ func hasHeaderCursor(r cssRule) bool {
 		}
 	}
 	return false
+}
+
+// cursorContents returns the values of the content declarations of the rules
+// that style the Console Color header cursor, in source order.
+func cursorContents(rules []cssRule) []string {
+	var out []string
+	for _, r := range scopedRules(rules, consoleColorScope) {
+		if !hasHeaderCursor(r) {
+			continue
+		}
+		for _, d := range r.decls {
+			if d.prop == "content" {
+				out = append(out, d.value)
+			}
+		}
+	}
+	return out
+}
+
+// cursorContentProblems reports a cursor whose content declarations are not
+// exactly the plain `_` followed by the alternative-text `_ / ""`.
+func cursorContentProblems(rules []cssRule) []string {
+	got := cursorContents(rules)
+	want := []string{`"_"`, `"_" / ""`}
+	if !slices.Equal(got, want) {
+		return []string{fmt.Sprintf("style.css: header cursor content declarations = %q, want %q in that order and no other", got, want)}
+	}
+	return nil
+}
+
+// unscopedCursorRules lists the selectors of rules that style a header h1
+// ::after outside the Console Color scope.
+func unscopedCursorRules(rules []cssRule) []string {
+	var out []string
+	for _, r := range rules {
+		for _, s := range r.selectors {
+			if strings.Contains(s, "h1::after") && !strings.HasPrefix(s, consoleColorScope) {
+				out = append(out, s)
+			}
+		}
+	}
+	return out
+}
+
+// TestStyleCSS_HeaderCursor_AC3 guards the Console Color header cursor rule
+// (issue 317): one rule, scoped to Console Color, declaring the plain content
+// as the fallback before the alternative-text content.
+func TestStyleCSS_HeaderCursor_AC3(t *testing.T) {
+	rules := parseCSSRules(readAsset(t, "style.css"))
+
+	t.Run("AC3 AC5 the plain content precedes the alt-text content", func(t *testing.T) {
+		if n := countHeaderCursors(rules); n != 1 {
+			t.Errorf("style.css: %d Console Color header cursor rules, want exactly 1", n)
+		}
+		for _, p := range cursorContentProblems(rules) {
+			t.Error(p)
+		}
+	})
+	t.Run("AC3 the order check accepts the right order and rejects a swap and an alt-text only rule", func(t *testing.T) {
+		sel := consoleColorScope + " header h1::after "
+		good := parseCSSRules(sel + `{ content: "_"; content: "_" / ""; color: red }`)
+		swapped := parseCSSRules(sel + `{ content: "_" / ""; content: "_"; }`)
+		altOnly := parseCSSRules(sel + `{ content: "_" / ""; }`)
+		extra := parseCSSRules(sel + `{ content: "_"; content: "_" / ""; content: "x"; }`)
+		if got := cursorContentProblems(good); len(got) != 0 {
+			t.Errorf("cursorContentProblems(good) = %v, want none", got)
+		}
+		for name, f := range map[string][]cssRule{"swapped": swapped, "alt-text only": altOnly, "extra": extra} {
+			if got := cursorContentProblems(f); len(got) != 1 {
+				t.Errorf("cursorContentProblems(%s) = %v, want one problem", name, got)
+			}
+		}
+	})
+	t.Run("AC4 every cursor rule is scoped to Console Color", func(t *testing.T) {
+		if got := unscopedCursorRules(rules); len(got) != 0 {
+			t.Errorf("style.css: header h1::after rules outside %s: %q, want none", consoleColorScope, got)
+		}
+		fixture := parseCSSRules("header h1::after { content: \"_\"; }\n" + consoleColorScope + " header h1::after { content: \"_\"; }")
+		if got := unscopedCursorRules(fixture); len(got) != 1 {
+			t.Errorf("unscopedCursorRules(fixture) = %q, want the one unscoped selector", got)
+		}
+	})
+}
+
+// headerCursorJS measures the header: the generated content of the h1's
+// ::after and of the host name's ::before/::after, the number of underscores
+// in the header, and the horizontal geometry of the title and host name.
+const headerCursorJS = `(() => {
+  const h1 = document.querySelector('header h1');
+  const host = document.getElementById('header-hostname');
+  const name = document.getElementById('header-hostname-name');
+  const content = (el, pseudo) => getComputedStyle(el, pseudo).content;
+  const count = (s) => (s.match(/_/g) || []).length;
+  let generated = 0;
+  for (const el of document.querySelectorAll('header, header *')) {
+    generated += count(content(el, '::before')) + count(content(el, '::after'));
+  }
+  const text = h1.firstChild;
+  const range = document.createRange();
+  range.selectNodeContents(text);
+  const tr = range.getBoundingClientRect();
+  const hr = h1.getBoundingClientRect();
+  const hs = getComputedStyle(h1);
+  const hostStyle = getComputedStyle(host);
+  const hostRect = host.getBoundingClientRect();
+  return {
+    after: content(h1, '::after'),
+    hostBefore: content(host, '::before'),
+    hostAfter: content(host, '::after'),
+    nameBefore: content(name, '::before'),
+    nameAfter: content(name, '::after'),
+    underscores: generated + count(document.querySelector('header').textContent),
+    contentLeft: hr.left + parseFloat(hs.paddingLeft) + parseFloat(hs.borderLeftWidth),
+    textLeft: tr.left, textRight: tr.right,
+    hostDisplay: hostStyle.display, hostLeft: hostRect.left, hostMargin: parseFloat(hostStyle.marginLeft) || 0,
+    hostText: host.textContent,
+  };
+})()`
+
+type headerCursorMeasure struct {
+	After       string  `json:"after"`
+	HostBefore  string  `json:"hostBefore"`
+	HostAfter   string  `json:"hostAfter"`
+	NameBefore  string  `json:"nameBefore"`
+	NameAfter   string  `json:"nameAfter"`
+	Underscores int     `json:"underscores"`
+	ContentLeft float64 `json:"contentLeft"`
+	TextLeft    float64 `json:"textLeft"`
+	TextRight   float64 `json:"textRight"`
+	HostDisplay string  `json:"hostDisplay"`
+	HostLeft    float64 `json:"hostLeft"`
+	HostMargin  float64 `json:"hostMargin"`
+	HostText    string  `json:"hostText"`
+}
+
+// headerCursorProblems reports a measurement that breaks AC1 and AC2: one `_`
+// in the header, the cursor generated by h1::after, the title at the heading
+// start and, with the host name shown, only its margin between title and name.
+func headerCursorProblems(m headerCursorMeasure, hostShown bool) []string {
+	var out []string
+	if !strings.Contains(m.After, "_") {
+		out = append(out, fmt.Sprintf("h1::after content = %q, want it to hold the underscore", m.After))
+	}
+	if m.Underscores != 1 {
+		out = append(out, fmt.Sprintf("header holds %d underscores, want exactly 1", m.Underscores))
+	}
+	if math.Abs(m.TextLeft-m.ContentLeft) > 1 {
+		out = append(out, fmt.Sprintf("PiMonitor starts at %.1f, want the h1 content start %.1f", m.TextLeft, m.ContentLeft))
+	}
+	if !hostShown {
+		if m.HostDisplay != "none" {
+			out = append(out, fmt.Sprintf("host name display = %q, want none", m.HostDisplay))
+		}
+		return out
+	}
+	if m.HostDisplay == "none" || !strings.Contains(m.HostText, "(pi)") {
+		out = append(out, fmt.Sprintf("host name display = %q, text = %q, want it shown as (pi)", m.HostDisplay, m.HostText))
+	}
+	if gap := m.HostLeft - m.TextRight; math.Abs(gap-m.HostMargin) > 1 {
+		out = append(out, fmt.Sprintf("gap between PiMonitor and the host name = %.1f, want its margin-left %.1f (nothing between)", gap, m.HostMargin))
+	}
+	return out
+}
+
+// TestBrowser_HeaderCursor_AC1 checks in the browser where the Console Color
+// header cursor is drawn (issue 317): at the end of the heading line, after the
+// host name when shown, directly after PiMonitor otherwise, once; and that no
+// other theme draws one.
+func TestBrowser_HeaderCursor_AC1(t *testing.T) {
+	t.Run("AC1 the checker accepts a good measurement and reports a stray cursor and a gap", func(t *testing.T) {
+		good := headerCursorMeasure{After: `"_"`, Underscores: 1, ContentLeft: 10, TextLeft: 10, TextRight: 90, HostDisplay: "flex", HostLeft: 98, HostMargin: 8, HostText: "(pi)"}
+		if got := headerCursorProblems(good, true); len(got) != 0 {
+			t.Errorf("headerCursorProblems(good) = %v, want none", got)
+		}
+		bad := good
+		bad.Underscores, bad.HostLeft = 2, 120
+		if got := headerCursorProblems(bad, true); len(got) != 2 {
+			t.Errorf("headerCursorProblems(bad) = %v, want two problems", got)
+		}
+	})
+
+	browser := newBrowser(t)
+	for _, shown := range []bool{true, false} {
+		name := "AC1 AC2 host name hidden"
+		if shown {
+			name = "AC1 AC2 host name shown"
+		}
+		t.Run(name, func(t *testing.T) {
+			f := newFakeProvider()
+			if !shown {
+				f.snap.System.Hostname = ""
+			}
+			p := openDashboard(t, browser, f, dashSetup{Entries: map[string]string{"pimonitor-style": "console-color"}})
+			m := evalJS[headerCursorMeasure](t, p, headerCursorJS)
+			reportAll(t, headerCursorProblems(m, shown))
+		})
+	}
+	for _, id := range []string{"clear", "console", "berry"} {
+		t.Run("AC4 "+id+" shows no cursor", func(t *testing.T) {
+			p := openDashboard(t, browser, newFakeProvider(), dashSetup{Entries: map[string]string{"pimonitor-style": id}})
+			m := evalJS[headerCursorMeasure](t, p, headerCursorJS)
+			for k, v := range map[string]string{"h1::after": m.After, "host::before": m.HostBefore, "host::after": m.HostAfter, "name::before": m.NameBefore, "name::after": m.NameAfter} {
+				if strings.Contains(v, "_") {
+					t.Errorf("%s computed content = %q in %s, want no underscore (none or normal)", k, v, id)
+				}
+			}
+			if m.Underscores != 0 {
+				t.Errorf("header holds %d underscores in %s, want 0", m.Underscores, id)
+			}
+		})
+	}
 }
