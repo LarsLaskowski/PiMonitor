@@ -1,6 +1,6 @@
 # 0051: Console Color's header cursor ends the heading line and has a plain-text fallback
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-05
 - **Area:** Dashboard look
 - **Source:** Issue #317
