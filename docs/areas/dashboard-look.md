@@ -36,14 +36,16 @@ sizes and contrast. The user viewing the Pi in a browser relies on it. What the 
   open. With fewer than two registered themes the group is hidden. "Reset to default" does not touch the theme.
 - All themes are in the one `style.css`, one DOM. A theme other than Clear has three palette blocks
   (`:root[data-style="<id>"]`, with `[data-theme="dark"]`, and inside `prefers-color-scheme: dark` with
-  `:not([data-theme])`), each with the same token set as Clear's.
+  `:not([data-theme])`), each with the same token set as Clear's; a Console variant's blocks hold only the tokens
+  that differ from Console's and come after them, so its effective set (Console's blocks overlaid by its own) is
+  Clear's.
 - Console follows the Clear blocks with its own palette (monospace look, outlined buttons, no shadows). Its
   `--accent` and every `--accent-<card>` are the mode's `--text` hex, `--on-accent` the `--card-bg` hex, and
   `--shadow` and `--dialog-shadow` are `0 0 0 transparent` instead of `none`, which would make the
   `box-shadow` list of `.theme-toggle:hover` invalid. Its look beyond tokens is rules in `style.css` whose every
   selector starts with `:root[data-style|="console"]`, the prefix match that applies to the id `console` and to every id
-  starting with `console-` (a new theme id must not start with `console-` unless it is a Console variant); a test (`theme_test.go`) guards this against its list of Console variants and rejects the prefix match on `data-style` for any other value; the palette blocks stay
-  exact (`="console"`). Only the unit gap `.metric-unit::before` is an unscoped rule.
+  starting with `console-` (a new theme id must not start with `console-` unless it is a Console variant); a test (`theme_test.go`) guards this against its list of Console variants and rejects the prefix match on `data-style` for any other value; Console's three palette
+  blocks use it too, so they also apply to every Console variant. Only the unit gap `.metric-unit::before` is an unscoped rule.
   Its typeface is one system monospace stack, declared once for `body`, `button` and `input`:
   `ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, "Liberation Mono", "DejaVu Sans Mono", monospace`
   — SF Mono and Menlo for macOS, Cascadia Mono, Segoe UI Mono and Consolas for Windows, Liberation Mono for Linux
@@ -53,14 +55,14 @@ sizes and contrast. The user viewing the Pi in a browser relies on it. What the 
   without `!important`. Its light `--ok-ink` is `#166534`, darker than Clear's, so the Pi-hole pill reaches 4.5:1
   ([0045](../decisions/0045-berry-light-ok-ink-darker-for-pill-contrast.md)); its dark `--shadow` is
   `0 0 0 transparent`, like Console's.
-- Console Color has the same three blocks, Console's tokens with ten per-card accents from blue, sky, cyan and teal
+- Console Color has three blocks that hold only what differs from Console's: ten per-card accents from blue, sky, cyan and teal
   only (light, then dark: system and load and memory `#2563eb`/`#60a5fa`, updates and network `#0284c7`/`#38bdf8`,
   uptime and temperature and disks `#0d9488`/`#2dd4bf`, CPU and openHAB `#0891b2`/`#22d3ee`), `--spark-fill-alpha` 0.12
-  (light) or 0.14 (dark), `--strip-tint` 5 % (light) or 7 % (dark) and `--track-tint` 14 %; the two dark blocks are
+  (light) or 0.14 (dark), `--strip-tint` 5 % (light) or 7 % (dark) and `--track-tint` 14 % (the rest comes from Console's blocks); the two dark blocks are
   identical, and `--accent` and `--ok-fill` stay the mode's `--text` hex on the root. It takes every Console rule
   through the prefix match; its own rules start with `:root[data-style="console-color"]`, come after every Console
   rule at the end of `style.css` and repeat the tail of the Console rule they override, so source order decides.
-- Every palette block of every theme also declares `--card-border` (Clear's and Console's equal their `--border`;
+- Every theme's palette also declares `--card-border` (Clear's and Console's equal their `--border`;
   Berry's is transparent in light and `#2c2832` in dark), `--pill-tint` (20 % in Clear and Console), `--gauge-shape`
   (`half`) and `--spark-dot-size` (8), and `--strip-tint` and `--track-tint` (`0%` outside Console Color, which alone
   reads them); the unscoped card, header-button and dialog borders and the badge tints read the others, so Clear and
@@ -83,7 +85,7 @@ sizes and contrast. The user viewing the Pi in a browser relies on it. What the 
   number outside its range or a word outside its list is replaced by Clear's light value; any valid value, `0`
   included, is used as is.
 - Every color comes from a token of the palette blocks of `style.css` (light, explicit dark and OS dark, the two
-  dark blocks identical); every palette block of every theme, Clear's three included, declares the same token keys,
+  dark blocks identical); every theme's effective palette (for a Console variant, Console's blocks overlaid by its own) has the same token keys,
   and no rule outside them holds a color literal. Both the text and the fills of the page use
   these tokens, so a mode switch changes tokens only.
 - Status text (values, percentages, badges, the alert banner, the API-key error) uses the `*-ink` variant of

@@ -168,8 +168,10 @@
 }
 
 /* Console theme (`data-style="console"`): the same three blocks as Clear. Accent, on-accent
-   and the ok fill are literals so the contrast checks can read them. */
-:root[data-style="console"] {
+   and the ok fill are literals so the contrast checks can read them. The prefix match also applies
+   these blocks to every Console variant; a variant's blocks hold only what differs, come after
+   Console's and restate each token in all three modes. */
+:root[data-style|="console"] {
   --bg: #f4f5f6;
   --card-bg: #ffffff;
   --text: #111418;
@@ -223,7 +225,7 @@
   --gauge-shape: half;
 }
 
-:root[data-style="console"][data-theme="dark"] {
+:root[data-style|="console"][data-theme="dark"] {
   --bg: #0b0c0e;
   --card-bg: #121417;
   --text: #e6e8eb;
@@ -278,7 +280,7 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root[data-style="console"]:not([data-theme]) {
+  :root[data-style|="console"]:not([data-theme]) {
     --bg: #0b0c0e;
     --card-bg: #121417;
     --text: #e6e8eb;
@@ -499,26 +501,10 @@
   }
 }
 
-/* Console Color theme (`data-style="console-color"`): Console's three blocks with the ten cool per-card
-   accents, the sparkline fill alpha and the two tints (issue #304); --accent and --ok-fill stay the
+/* Console Color theme (`data-style="console-color"`): Console's three blocks (applied by the prefix
+   match) overridden by the ten cool per-card accents, the sparkline fill alpha and the two tints (issue #304); --accent and --ok-fill stay the
    text colour on the root and become the card accent inside a card (section at the end of this file). */
 :root[data-style="console-color"] {
-  --bg: #f4f5f6;
-  --card-bg: #ffffff;
-  --text: #111418;
-  --muted: #5a626e;
-  --border: #d5d9df;
-  --card-border: #d5d9df;
-  --track: #dde0e5;
-  --accent: #111418;
-  --on-accent: #ffffff;
-  --ok: #16a34a;
-  --ok-ink: #15803d;
-  --warn: #d97706;
-  --warn-ink: #92400e;
-  --crit: #dc2626;
-  --crit-ink: #b91c1c;
-  --shadow: 0 0 0 transparent;
   --accent-system: #2563eb;
   --accent-updates: #0284c7;
   --accent-uptime: #0d9488;
@@ -529,50 +515,12 @@
   --accent-disks: #0d9488;
   --accent-network: #0284c7;
   --accent-openhab: #0891b2;
-  --chip-tint: 0%;
-  --pill-tint: 20%;
-  --btn-tint: 0%;
-  --btn-border-tint: 100%;
   --spark-fill-alpha: 0.12;
   --strip-tint: 5%;
   --track-tint: 14%;
-  --dialog-shadow: 0 0 0 transparent;
-  --backdrop: rgba(0, 0, 0, 0.5);
-  --radius-card: 6px;
-  --radius-control: 6px;
-  --radius-button: 6px;
-  --radius-chip: 0;
-  --card-padding: 0 14px 14px;
-  --gap: 12px;
-  --ok-fill: #111418;
-  --spark-line-width: 1.5;
-  --spark-shape: step;
-  --spark-fill: flat;
-  --spark-dot: none;
-  --spark-grid: lines;
-  --spark-dot-size: 8;
-  --gauge-width: 5;
-  --gauge-cap: butt;
-  --gauge-shape: half;
 }
 
 :root[data-style="console-color"][data-theme="dark"] {
-  --bg: #0b0c0e;
-  --card-bg: #121417;
-  --text: #e6e8eb;
-  --muted: #98a0ab;
-  --border: #282c33;
-  --card-border: #282c33;
-  --track: #2b2f36;
-  --accent: #e6e8eb;
-  --on-accent: #121417;
-  --ok: #22c55e;
-  --ok-ink: #4ade80;
-  --warn: #f59e0b;
-  --warn-ink: #fbbf24;
-  --crit: #ef4444;
-  --crit-ink: #f87171;
-  --shadow: 0 0 0 transparent;
   --accent-system: #60a5fa;
   --accent-updates: #38bdf8;
   --accent-uptime: #2dd4bf;
@@ -583,51 +531,13 @@
   --accent-disks: #2dd4bf;
   --accent-network: #38bdf8;
   --accent-openhab: #22d3ee;
-  --chip-tint: 0%;
-  --pill-tint: 20%;
-  --btn-tint: 0%;
-  --btn-border-tint: 100%;
   --spark-fill-alpha: 0.14;
   --strip-tint: 7%;
   --track-tint: 14%;
-  --dialog-shadow: 0 0 0 transparent;
-  --backdrop: rgba(0, 0, 0, 0.5);
-  --radius-card: 6px;
-  --radius-control: 6px;
-  --radius-button: 6px;
-  --radius-chip: 0;
-  --card-padding: 0 14px 14px;
-  --gap: 12px;
-  --ok-fill: #e6e8eb;
-  --spark-line-width: 1.5;
-  --spark-shape: step;
-  --spark-fill: flat;
-  --spark-dot: none;
-  --spark-grid: lines;
-  --spark-dot-size: 8;
-  --gauge-width: 5;
-  --gauge-cap: butt;
-  --gauge-shape: half;
 }
 
 @media (prefers-color-scheme: dark) {
   :root[data-style="console-color"]:not([data-theme]) {
-    --bg: #0b0c0e;
-    --card-bg: #121417;
-    --text: #e6e8eb;
-    --muted: #98a0ab;
-    --border: #282c33;
-    --card-border: #282c33;
-    --track: #2b2f36;
-    --accent: #e6e8eb;
-    --on-accent: #121417;
-    --ok: #22c55e;
-    --ok-ink: #4ade80;
-    --warn: #f59e0b;
-    --warn-ink: #fbbf24;
-    --crit: #ef4444;
-    --crit-ink: #f87171;
-    --shadow: 0 0 0 transparent;
     --accent-system: #60a5fa;
     --accent-updates: #38bdf8;
     --accent-uptime: #2dd4bf;
@@ -638,31 +548,9 @@
     --accent-disks: #2dd4bf;
     --accent-network: #38bdf8;
     --accent-openhab: #22d3ee;
-    --chip-tint: 0%;
-    --pill-tint: 20%;
-    --btn-tint: 0%;
-    --btn-border-tint: 100%;
     --spark-fill-alpha: 0.14;
     --strip-tint: 7%;
     --track-tint: 14%;
-    --dialog-shadow: 0 0 0 transparent;
-    --backdrop: rgba(0, 0, 0, 0.5);
-    --radius-card: 6px;
-    --radius-control: 6px;
-    --radius-button: 6px;
-    --radius-chip: 0;
-    --card-padding: 0 14px 14px;
-    --gap: 12px;
-    --ok-fill: #e6e8eb;
-    --spark-line-width: 1.5;
-    --spark-shape: step;
-    --spark-fill: flat;
-    --spark-dot: none;
-    --spark-grid: lines;
-    --spark-dot-size: 8;
-    --gauge-width: 5;
-    --gauge-cap: butt;
-    --gauge-shape: half;
   }
 }
 
