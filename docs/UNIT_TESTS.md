@@ -37,15 +37,14 @@ not be merged; see the checklist in [`.github/pull_request_template.md`](../.git
    Treat this pattern — a test that great-greps a source file for a banned construct — as
    the template for any future "this must never appear in committed code" rule that a
    linter doesn't already cover. `internal/web/polling_test.go` extends the same idea to
-   the inverse case, "this must appear in committed code": it asserts that `app.js`
-   registers a `visibilitychange` listener, that each poll function guards and resets
-   its in-flight flag in a `finally` block (issue #111), and where it checks `document.hidden`
-   before the initial load and before the timers start, so a tab that opens hidden makes no
-   request until it is shown (issue #203); `internal/web/thresholds_test.go` likewise
+   the inverse case, "this must appear in committed code": it asserts
+   that each poll function guards and resets its in-flight flag in a `finally` block (issue #111) and
+   that no call of its async functions is left floating; `internal/web/thresholds_test.go` likewise
    compares the values of the dashboard's fallback thresholds with `config.Default()`, not
    only their key set. Such a scan guards a static property of the source; behavior of the
    scripts (what they do when the page loads, is clicked or polls) is tested in the browser
-   tier (item 4).
+   tier (item 4): the pause of polling on hide (issue #111) and the hidden load of issue #203 are guarded by the
+   `TestBrowser_` tests of `polling_test.go`, not by a scan.
    `internal/web/palette_test.go` pins the dashboard's colour tokens and the contrast ratio of each text and
    background pair, and `internal/web/icons_test.go` scans the assets for emoji, so no symbol stands in for an
    inline SVG icon.
@@ -61,7 +60,10 @@ not be merged; see the checklist in [`.github/pull_request_template.md`](../.git
    metrics of `fakeProvider`, on a loopback `httptest` server; the browser resolves no other host and uses no
    proxy. An init script added before the page's own scripts records `setInterval`/`setTimeout` instead of
    running them (the test fires a poll with `__pm.fire(delay)` and awaits it), seeds or blocks `localStorage`,
-   and counts the draws of each canvas and records each fill's alpha and colour; nothing waits on the clock, and transitions are finished before a
+   counts the draws of each canvas and records each fill's alpha and colour, replaces the page's visibility
+   (`document.hidden`, `visibilityState`) by a state the test switches with `visibilitychange` events, and logs the
+   paths of the API calls `fetch` receives; a hidden page is opened up to its `load` event and an idle point (no
+   API call open, checked at a task boundary); nothing waits on the clock, and transitions are finished before a
    measurement. Without a browser the tests skip with `browser tests skipped: no Chrome or Chromium found (set
    PIMONITOR_CHROME)`; when the `CI` environment variable is set they fail instead, so CI runs the whole tier.
    The browser keeps its sandbox unless the tests run as root (chromedp's rule) or `CI` is set: the GitHub-hosted
@@ -140,7 +142,8 @@ each: the double, where it lives and what it stands in for; how it behaves is re
   `/proc/net/tcp*`
 - `fakeProvider` and `openDashboard` with `dashboardInitScript` (`internal/web/testhelpers_test.go`) — the
   `MetricsProvider` behind a real `httpapi` server for the browser tests, and the dashboard loaded in a headless
-  browser tab with recorded timers, seeded or blocked storage, counted canvas draws and the alpha and colour of each fill
+  browser tab with recorded timers, seeded or blocked storage, counted canvas draws and the alpha and colour of each fill,
+  a switchable page visibility, a log of `fetch` calls
 - `newScriptEnv`, `writeStubCurl`, `writeReleaseArchive` (`internal/packaging/download_latest_test.go`) — a scratch
   PATH of real tools for `download-latest.sh`, a `curl` stub serving files and logging URLs, and a generated
   release archive with its SHA-256

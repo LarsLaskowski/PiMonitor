@@ -1,33 +1,13 @@
 package web
 
 import (
+	"fmt"
+	"reflect"
 	"regexp"
+	"sort"
 	"strings"
 	"testing"
 )
-
-// TestAppJS_PollingPausesWhenHidden guards issue #111: a dashboard tab left
-// open in the background (or a wall-mounted display with the screen off)
-// must stop polling rather than hammering the Pi indefinitely. The fix
-// wires a visibilitychange listener that stops the poll timers while the
-// document is hidden and refreshes immediately on return.
-func TestAppJS_PollingPausesWhenHidden(t *testing.T) {
-	data, err := assetsFS.ReadFile("assets/app.js")
-	if err != nil {
-		t.Fatalf("read app.js: %v", err)
-	}
-	js := string(data)
-
-	if !strings.Contains(js, "visibilitychange") {
-		t.Error("app.js: expected a visibilitychange listener to pause polling while the tab is hidden")
-	}
-	if !strings.Contains(js, "document.hidden") {
-		t.Error("app.js: expected the visibilitychange handler to check document.hidden")
-	}
-	if !strings.Contains(js, "wireVisibilityPolling") {
-		t.Error("app.js: expected a wireVisibilityPolling() call wired up from main()")
-	}
-}
 
 // TestAppJS_PollFunctionsGuardInFlightRequests guards issue #111: pollMetrics
 // and pollHistory must not let requests pile up when a previous request is
@@ -90,159 +70,183 @@ func TestAppJS_AsyncCallsAreNotFloating(t *testing.T) {
 	}
 }
 
-// jsFuncBody returns the text of the function whose declaration starts with
-// header, cut at the first "\n  }\n" after it (the closing brace of a
-// function at the IIFE's indentation, as the in-flight guard scan does).
-func jsFuncBody(t *testing.T, js, header string) string {
-	t.Helper()
-	start := strings.Index(js, header)
-	if start == -1 {
-		t.Fatalf("app.js: expected %q", header)
-	}
-	end := strings.Index(js[start:], "\n  }\n")
-	if end == -1 {
-		t.Fatalf("app.js: could not find the end of %q", header)
-	}
-	return js[start : start+end]
-}
+// The API paths of the initial load, in the order app.js requests them, and of
+// a refresh (its order is free: the four polls run concurrently).
+const (
+	pathConfig  = "/api/v1/config"
+	pathMetrics = "/api/v1/metrics"
+	pathHistory = "/api/v1/metrics/history"
+	pathAlerts  = "/api/v1/alerts"
+	pathOpenHAB = "/api/v1/openhab"
+)
 
-// firstShowBlock returns the text of the `if (!initialLoadStarted) { ... }`
-// block of a visibilitychange handler body, and the text after its closing
-// brace. ok is false when the block is missing or unterminated.
-func firstShowBlock(body string) (block, rest string, ok bool) {
-	loc := regexp.MustCompile(`if\s*\(\s*!initialLoadStarted\s*\)\s*\{`).FindStringIndex(body)
-	if loc == nil {
-		return "", "", false
-	}
-	depth := 1
-	for i := loc[1]; i < len(body); i++ {
-		switch body[i] {
-		case '{':
-			depth++
-		case '}':
-			depth--
-			if depth == 0 {
-				return body[loc[1]:i], body[i+1:], true
-			}
-		}
-	}
-	return "", "", false
-}
+var (
+	initialLoadPaths = []string{pathConfig, pathMetrics, pathHistory, pathAlerts, pathOpenHAB}
+	refreshPaths     = []string{pathMetrics, pathHistory, pathAlerts, pathOpenHAB}
+)
 
-// checkFirstShow reports why a handler body does not run the initial load
-// instead of the four-poll refresh on the first show ("" when it does): the
-// `if (!initialLoadStarted)` block must start initialLoad() and either end
-// in `return;` or have the refresh in an else, so the first show never runs
-// both.
-func checkFirstShow(body string) string {
-	block, rest, ok := firstShowBlock(body)
-	if !ok {
-		return "no `if (!initialLoadStarted) {...}` block in the visibilitychange handler"
-	}
-	if !regexp.MustCompile(`\binitialLoad\(\)`).MatchString(block) {
-		return "the `if (!initialLoadStarted)` block does not call initialLoad()"
-	}
-	if strings.Contains(block, "pollMetrics()") {
-		return "the `if (!initialLoadStarted)` block also runs the refresh (pollMetrics())"
-	}
-	endsInReturn := regexp.MustCompile(`return;\s*$`).MatchString(block)
-	hasElse := regexp.MustCompile(`^\s*else\b`).MatchString(rest)
-	if !endsInReturn && !hasElse {
-		return "the `if (!initialLoadStarted)` block neither ends in `return;` nor has the refresh in an else: the first show would run both"
-	}
-	return ""
-}
+// allTimers are the timers of a polling dashboard over the fixture: the
+// metrics, history and alerts intervals (5000, 60000, 5000 ms) and the openHAB
+// timeout (120000 ms).
+var allTimers = []armedTimer{{5000, false}, {5000, false}, {60000, false}, {120000, true}}
 
-// TestAppJS_InitialLoadWaitsForVisibility guards issue #203: a page loaded
-// in a background tab must not poll the Pi. main starts the initial load
-// only while the page is visible; the first show runs it instead of the
-// refresh of a later show. A source scan; the follow-up of issue #313 moves
-// it onto the browser tier.
-func TestAppJS_InitialLoadWaitsForVisibility(t *testing.T) {
-	data, err := assetsFS.ReadFile("assets/app.js")
-	if err != nil {
-		t.Fatalf("read app.js: %v", err)
-	}
-	js := string(data)
-
-	t.Run("AC1 main starts the initial load only when the page is visible", func(t *testing.T) { checkMainGuard(t, js) })
-	t.Run("AC1 initialLoad marks the load started before its first request", func(t *testing.T) { checkInitialLoadFlag(t, js) })
-	t.Run("AC1 the first show runs the initial load instead of the refresh", func(t *testing.T) { checkHandlerFirstShow(t, js) })
-	t.Run("AC1 the first-show check fails on a handler without the return", checkFirstShowNegatives)
-}
-
-func checkMainGuard(t *testing.T, js string) {
-	body := jsFuncBody(t, js, "async function main(")
-	if !regexp.MustCompile(`if\s*\(\s*!document\.hidden\s*\)\s*await initialLoad\(\);`).MatchString(body) {
-		t.Error("app.js: main should contain `if (!document.hidden) await initialLoad();`")
-	}
-	if strings.Contains(body, "reloadAll(") {
-		t.Error("app.js: main must not call reloadAll() directly; the initial load goes through initialLoad()")
-	}
-}
-
-func checkInitialLoadFlag(t *testing.T, js string) {
-	body := jsFuncBody(t, js, "async function initialLoad(")
-	flag := strings.Index(body, "initialLoadStarted = true")
-	load := strings.Index(body, "await reloadAll()")
-	if flag == -1 || load == -1 || flag > load {
-		t.Errorf("app.js: initialLoad should set initialLoadStarted = true before `await reloadAll()` (flag at %d, load at %d)", flag, load)
-	}
-}
-
-func checkHandlerFirstShow(t *testing.T, js string) {
-	body := jsFuncBody(t, js, "function wireVisibilityPolling(")
-	if msg := checkFirstShow(body); msg != "" {
-		t.Errorf("app.js: %s", msg)
-	}
-	guard := strings.Index(body, "initialLoadStarted")
-	poll := strings.Index(body, "pollMetrics()")
-	if guard == -1 || poll == -1 || guard > poll {
-		t.Errorf("app.js: the initialLoadStarted check must precede the first pollMetrics() (check at %d, poll at %d)", guard, poll)
-	}
-}
-
-func checkFirstShowNegatives(t *testing.T) {
-	noReturn := `document.addEventListener('visibilitychange', () => {
-      if (document.hidden) { stopPolling(); return; }
-      if (!initialLoadStarted) {
-        initialLoad().catch((e) => console.error(e));
-      }
-      void pollMetrics();
-      startPolling();
-    });`
-	if checkFirstShow(noReturn) == "" {
-		t.Error("checkFirstShow accepted a handler whose first-show block has no return and no else")
-	}
-	withReturn := strings.Replace(noReturn, "console.error(e));", "console.error(e));\n        return;", 1)
-	if msg := checkFirstShow(withReturn); msg != "" {
-		t.Errorf("checkFirstShow rejected a handler with the return: %s", msg)
-	}
-	withElse := strings.Replace(noReturn, "      void pollMetrics();", "      else { void pollMetrics(); }\n      //", 1)
-	if msg := checkFirstShow(withElse); msg != "" {
-		t.Errorf("checkFirstShow rejected a handler with the refresh in an else: %s", msg)
-	}
-	if checkFirstShow("if (document.hidden) { return; } void pollMetrics();") == "" {
-		t.Error("checkFirstShow accepted a handler without the initialLoadStarted block")
-	}
-}
-
-// TestAppJS_ReloadStartsTimersOnlyWhenVisible guards issue #203: a load the
-// hide interrupts (the initial load, the reload after an accepted API key)
-// runs to its end but must not re-arm the timers the hide just stopped.
-func TestAppJS_ReloadStartsTimersOnlyWhenVisible(t *testing.T) {
-	data, err := assetsFS.ReadFile("assets/app.js")
-	if err != nil {
-		t.Fatalf("read app.js: %v", err)
-	}
-	body := jsFuncBody(t, string(data), "async function reloadAll(")
-
-	t.Run("AC2 reloadAll starts the timers only while visible", func(t *testing.T) {
-		if !regexp.MustCompile(`if\s*\(\s*!document\.hidden\s*\)\s*startPolling\(\);`).MatchString(body) {
-			t.Error("app.js: reloadAll should contain `if (!document.hidden) startPolling();`")
-		}
-		if regexp.MustCompile(`(?m)^[ \t]*startPolling\(\);`).MatchString(body) {
-			t.Error("app.js: reloadAll must not call startPolling() unconditionally on a line of its own")
-		}
+// sortedTimers returns timers in a fixed order, for a multiset comparison.
+func sortedTimers(timers []armedTimer) []armedTimer {
+	out := append([]armedTimer{}, timers...)
+	sort.Slice(out, func(i, j int) bool {
+		return fmt.Sprint(out[i]) < fmt.Sprint(out[j])
 	})
+	return out
+}
+
+// requireTimers fails unless the page's armed timers are exactly want (empty
+// for none), compared as a multiset.
+func requireTimers(t *testing.T, p *dashPage, what string, want []armedTimer) {
+	t.Helper()
+	got := p.armedTimers(t)
+	if !reflect.DeepEqual(sortedTimers(got), sortedTimers(want)) {
+		t.Errorf("%s: armed timers = %v, want %v", what, got, want)
+	}
+}
+
+// requireCalls fails unless the API calls of the page are exactly want, in order.
+func requireCalls(t *testing.T, p *dashPage, what string, want []string) {
+	t.Helper()
+	got := p.apiCalls(t)
+	if !reflect.DeepEqual(got, want) && (len(got) != 0 || len(want) != 0) {
+		t.Errorf("%s: API calls = %v, want %v", what, got, want)
+	}
+}
+
+// requireRefreshAfter fails unless the calls after the first have are the
+// four refresh paths (order free), and returns all calls.
+func requireRefreshAfter(t *testing.T, p *dashPage, what string, have []string) {
+	t.Helper()
+	all := p.apiCalls(t)
+	if len(all) < len(have) {
+		t.Errorf("%s: API calls = %v, want %v and then a refresh", what, all, have)
+		return
+	}
+	got := append([]string{}, all[len(have):]...)
+	want := append([]string{}, refreshPaths...)
+	sort.Strings(got)
+	sort.Strings(want)
+	if !reflect.DeepEqual(got, want) || !reflect.DeepEqual(all[:len(have)], have) {
+		t.Errorf("%s: API calls = %v, want %v then %v in any order", what, all, have, refreshPaths)
+	}
+}
+
+// TestBrowser_HiddenLoad_AC1 guards issue #203 (decision 0031): a page loaded
+// hidden sends no API request and arms no timer; its first show runs the
+// initial load, once, and then arms the timers.
+func TestBrowser_HiddenLoad_AC1(t *testing.T) {
+	browser := newBrowser(t)
+	p := openDashboard(t, browser, newFakeProvider(), dashSetup{Hidden: true})
+
+	t.Run("AC1 a page loaded hidden is hidden and sends no request and arms no timer", func(t *testing.T) {
+		if !evalJS[bool](t, p, "document.hidden && document.visibilityState === 'hidden'") {
+			t.Fatal("document.hidden, document.visibilityState = visible, want hidden and \"hidden\"")
+		}
+		requireCalls(t, p, "hidden load", nil)
+		requireTimers(t, p, "hidden load", nil)
+	})
+
+	t.Run("AC1 the first show runs the initial load in order, then arms the timers", func(t *testing.T) {
+		p.do(t, "__pm.show()")
+		p.idle(t)
+
+		requireCalls(t, p, "first show", initialLoadPaths)
+		requireTimers(t, p, "first show", allTimers)
+	})
+}
+
+// TestBrowser_HideAndShow_AC2 guards issues #111 and #203: a dashboard loaded
+// visible loads at once, a hide leaves no timer and no request, and the next
+// show refreshes (no config) and arms the timers again.
+func TestBrowser_HideAndShow_AC2(t *testing.T) {
+	browser := newBrowser(t)
+	p := openDashboard(t, browser, newFakeProvider(), dashSetup{})
+
+	t.Run("AC2 a dashboard loaded visible loads at once and arms the timers", func(t *testing.T) {
+		p.idle(t)
+
+		requireCalls(t, p, "visible load", initialLoadPaths)
+		requireTimers(t, p, "visible load", allTimers)
+	})
+
+	t.Run("AC2 a hide clears every timer and sends no request", func(t *testing.T) {
+		p.do(t, "__pm.hide()")
+		p.idle(t)
+
+		requireCalls(t, p, "after hide", initialLoadPaths)
+		requireTimers(t, p, "after hide", nil)
+	})
+
+	t.Run("AC2 the next show refreshes without config and arms the timers", func(t *testing.T) {
+		p.do(t, "__pm.show()")
+		p.idle(t)
+
+		requireRefreshAfter(t, p, "after show", initialLoadPaths)
+		requireTimers(t, p, "after show", allTimers)
+	})
+}
+
+// TestBrowser_HideDuringLoad_AC3 guards the races of the first show: a hide
+// during the initial load leaves it to finish without arming a timer, and a
+// second show during it refreshes instead of loading again.
+func TestBrowser_HideDuringLoad_AC3(t *testing.T) {
+	browser := newBrowser(t)
+
+	t.Run("AC3 E1 a hide during the initial load arms no timer until the next show", func(t *testing.T) {
+		p := openDashboard(t, browser, newFakeProvider(), dashSetup{Hidden: true})
+		// The state is read in the same evaluation as the show and hide, before
+		// any response can arrive: the load is certainly still running.
+		pre := evalJS[loadState](t, p, "(() => { __pm.show(); __pm.hide(); return { calls: __pm.calls(), armed: __pm.armed() }; })()")
+		if !reflect.DeepEqual(pre.Calls, []string{pathConfig}) || len(pre.Armed) != 0 {
+			t.Fatalf("E1 precondition: calls = %v, armed = %v, want [%s] and no timer", pre.Calls, pre.Armed, pathConfig)
+		}
+
+		p.idle(t)
+
+		requireCalls(t, p, "E1 load finished", initialLoadPaths)
+		requireTimers(t, p, "E1 load finished while hidden", nil)
+
+		p.do(t, "__pm.show()")
+		p.idle(t)
+
+		requireRefreshAfter(t, p, "E1 next show", initialLoadPaths)
+		requireTimers(t, p, "E1 next show", allTimers)
+	})
+
+	t.Run("AC3 E2 a second show during the initial load requests config once", func(t *testing.T) {
+		p := openDashboard(t, browser, newFakeProvider(), dashSetup{Hidden: true})
+		pre := evalJS[loadState](t, p, "(() => { __pm.show(); __pm.hide(); __pm.show(); return { calls: __pm.calls(), armed: __pm.armed() }; })()")
+		if n := countPath(pre.Calls, pathConfig); n != 1 || pre.Calls[0] != pathConfig {
+			t.Fatalf("E2 precondition: calls = %v, want exactly one config request, first (the load still running)", pre.Calls)
+		}
+
+		p.idle(t)
+
+		if n := countPath(p.apiCalls(t), pathConfig); n != 1 {
+			t.Errorf("E2: config requests = %d, want 1 in total; calls = %v", n, p.apiCalls(t))
+		}
+		requireTimers(t, p, "E2 after the load", allTimers)
+	})
+}
+
+// countPath returns how often path occurs in calls.
+func countPath(calls []string, path string) int {
+	n := 0
+	for _, c := range calls {
+		if c == path {
+			n++
+		}
+	}
+	return n
+}
+
+// loadState is the API calls and armed timers of a page at one instant.
+type loadState struct {
+	Calls []string     `json:"calls"`
+	Armed []armedTimer `json:"armed"`
 }

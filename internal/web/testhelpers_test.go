@@ -230,7 +230,15 @@ func (f *fakeProvider) OpenHAB() collector.OpenHABStatus {
 // the setup's entries, optionally blocked (reading localStorage throws) or with
 // a throwing setItem. The 2D context counts the draws of each canvas (one per
 // clearRect) and keeps the arc spans and the alpha and fill style of each
-// fill of its latest draw.
+// fill of its latest draw. The page's visibility is a double: own getters for
+// document.hidden and document.visibilityState over a state starting as the
+// setup's hidden flag, switched by __pm.hide() and __pm.show(), which dispatch
+// a bubbling visibilitychange event on the document as the browser does (no
+// CDP command sets it). fetch is wrapped: __pm.calls() lists the URL paths of
+// the API calls in call order, a call is open from fetch until its json()
+// settles, and __pm.idle() resolves at a task boundary (a MessageChannel
+// message, no timer) when no call is open; __pm.armed() lists the recorded
+// timers not cleared; __pm.loaded resolves at the window's load event.
 const dashboardInitScript = `(function () {
   const setup = %s;
   const timers = [];
@@ -278,8 +286,57 @@ const dashboardInitScript = `(function () {
   wrap('arc', (i, args) => { i.arcs.push(args[4] - args[3]); });
   wrap('fill', (i, args, ctx) => { i.fills.push({ alpha: ctx.globalAlpha, style: String(ctx.fillStyle) }); });
 
+  let hidden = Boolean(setup.hidden);
+  Object.defineProperty(document, 'hidden', { configurable: true, get() { return hidden; } });
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get() { return hidden ? 'hidden' : 'visible'; } });
+  const setHidden = value => {
+    hidden = value;
+    document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+  };
+
+  const calls = [];
+  let open = 0;
+  const idleWaiters = [];
+  const channel = new MessageChannel();
+  const settleIdle = () => {
+    if (open === 0) idleWaiters.splice(0).forEach(resolve => resolve(true));
+  };
+  channel.port1.onmessage = settleIdle;
+  const closeCall = () => {
+    open--;
+    if (open === 0) channel.port2.postMessage(0);
+  };
+  const realFetch = window.fetch.bind(window);
+  window.fetch = (input, init) => {
+    const url = new URL(typeof input === 'string' ? input : input.url, location.href);
+    if (!url.pathname.startsWith('/api/v1/')) return realFetch(input, init);
+    calls.push(url.pathname);
+    open++;
+    return realFetch(input, init).then(res => {
+      if (!res.ok) {
+        closeCall();
+        return res;
+      }
+      const json = res.json.bind(res);
+      res.json = () => json().then(v => { closeCall(); return v; }, e => { closeCall(); throw e; });
+      return res;
+    }, e => { closeCall(); throw e; });
+  };
+  const loaded = new Promise(resolve => window.addEventListener('load', () => resolve(true)));
+
   window.__pm = {
     ready,
+    loaded,
+    calls() { return calls.slice(); },
+    armed() { return timers.filter(tm => !tm.cleared).map(tm => ({ delay: tm.delay, once: tm.once })); },
+    idle() {
+      return new Promise(resolve => {
+        idleWaiters.push(resolve);
+        channel.port2.postMessage(0);
+      });
+    },
+    hide() { setHidden(true); },
+    show() { setHidden(false); },
     fire(delay) {
       const due = timers.filter(tm => !tm.cleared && tm.delay === delay);
       due.forEach(tm => { if (tm.once) tm.cleared = true; });
@@ -305,10 +362,13 @@ const (
 
 // dashSetup is what a page starts with: the stored entries, the storage mode
 // (empty, storageBlocked or storageThrowingSet), the viewport width (1280 when
-// zero) and the OS colour scheme (light when empty).
+// zero), the OS colour scheme (light when empty) and whether the page starts
+// hidden (a hidden page is opened up to its load event and then an idle point,
+// since it arms no timer).
 type dashSetup struct {
 	Entries map[string]string `json:"entries"`
 	Storage string            `json:"storage"`
+	Hidden  bool              `json:"hidden"`
 	Width   int64             `json:"-"`
 	Scheme  string            `json:"-"`
 }
@@ -419,8 +479,39 @@ func openDashboard(t *testing.T, browser context.Context, provider *fakeProvider
 	if err := chromedp.Do(p.ctx, chromedp.Navigate(srv.URL+"/")); err != nil {
 		t.Fatalf("navigate to %s: %v", srv.URL, err)
 	}
-	evalJS[bool](t, p, "__pm.ready.then(() => true)")
+	if setup.Hidden {
+		evalJS[bool](t, p, "__pm.loaded.then(() => __pm.idle())")
+	} else {
+		evalJS[bool](t, p, "__pm.ready.then(() => true)")
+	}
 	return p
+}
+
+// armedTimer is a recorded timer the page has not cleared.
+type armedTimer struct {
+	Delay int  `json:"delay"`
+	Once  bool `json:"once"`
+}
+
+// apiCalls returns the URL paths (query dropped) the page passed to fetch for
+// the API, in call order.
+func (p *dashPage) apiCalls(t *testing.T) []string {
+	t.Helper()
+	return evalJS[[]string](t, p, "__pm.calls()")
+}
+
+// armedTimers returns the timers the page recorded and did not clear.
+func (p *dashPage) armedTimers(t *testing.T) []armedTimer {
+	t.Helper()
+	return evalJS[[]armedTimer](t, p, "__pm.armed()")
+}
+
+// idle waits until no API call of the page is open, checked at a task
+// boundary: the page continues a load in microtasks only, so this is the end
+// of the load.
+func (p *dashPage) idle(t *testing.T) {
+	t.Helper()
+	evalJS[bool](t, p, "__pm.idle()")
 }
 
 // evalJS evaluates expr in the page, awaiting a promise, and returns its value;
