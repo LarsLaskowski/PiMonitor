@@ -104,8 +104,11 @@ sizes and contrast. The user viewing the Pi in a browser relies on it. What the 
   Each card has a 2 px top border in its accent, which the openHAB warning state replaces with `--warn` on the top
   side too, and a heading strip tinted with the accent at `--strip-tint`, its top corners inside the sides and the top
   border. The card icon, the chevron and the network arrows are in the accent, the Updates button has a `--text`
-  label on an accent border, and the header title ends with a static `_` in the CPU accent, hidden from assistive
-  technology. The accents keep neighbouring cards apart only in the default card order
+  label on an accent border, and the heading line ends with a static `_` (after the host name's `)` when the host
+  name is shown, directly after `PiMonitor` otherwise) in the CPU accent, hidden from assistive technology where the
+  engine supports the alternative text of `content`; an engine without it draws a plain `_`, which a screen reader
+  may announce ([0051](../decisions/0051-console-color-cursor-ends-heading-line-with-fallback.md)). The accents keep
+  neighbouring cards apart only in the default card order
   ([0048](../decisions/0048-console-color-ok-in-per-card-accent.md)).
 - A bar label shows the percentage emphasised, colored only at `warn` and `crit`, and the byte sizes muted beside it.
 - The load gauge draws an arc of `--gauge-width` (Clear 9 px with round caps, Console 5 px with butt caps) on the

@@ -2399,8 +2399,11 @@ footer {
   color: var(--text);
 }
 
-/* Header cursor: a static underscore after the title, hidden from assistive technology */
+/* Header cursor: a static underscore at the end of the heading line, after the host name when it is shown.
+   The plain content is the fallback for engines without the alternative-text syntax, which hides it from
+   assistive technology (decision 0051). */
 :root[data-style="console-color"] header h1::after {
+  content: "_";
   content: "_" / "";
   color: var(--accent-cpu);
 }
