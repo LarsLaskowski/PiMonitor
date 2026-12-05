@@ -84,7 +84,7 @@ var gaugeThemes = []struct {
 	valueEm        float64
 }{
 	{"Clear", selLight, 2.89},
-	{"Console", `:root[data-style="console"]`, 3.1},
+	{"Console", consoleScope, 3.1},
 }
 
 // gaugeWidthToken returns the --gauge-width of the palette block with selector.
@@ -248,15 +248,13 @@ func TestGaugeJS_OkFill_AC3(t *testing.T) {
 func checkOkFillBlocks(t *testing.T, rules []cssRule) {
 	t.Helper()
 	for _, id := range []string{"clear", "console", "berry", "console-color"} {
-		light, dark, media := themeSelectors(id, id == "clear")
-		for _, sel := range []string{light, dark, media} {
-			block, _ := blockTokens(rules, sel)
+		for i, block := range effectivePalette(rules, id, id == "clear") {
 			want := block["--ok"]
 			if id == "console" || id == "console-color" {
 				want = block["--text"]
 			}
-			if block["--ok-fill"] != want {
-				t.Errorf("%s: --ok-fill = %q, want %q", sel, block["--ok-fill"], want)
+			if want == "" || block["--ok-fill"] != want {
+				t.Errorf("%s %s palette: --ok-fill = %q, want %q (a non-empty value)", id, paletteModeNames[i], block["--ok-fill"], want)
 			}
 		}
 	}
@@ -332,7 +330,7 @@ func TestGaugeJS_ConsoleArc_AC8(t *testing.T) {
 		fixture := `:root[data-style|="console"] .gauge .gauge-value { font-size: 18px; bottom: 2px; }
 :root[data-style|="console"] .gauge canvas { height: 60px; }
 :root[data-style|="console"] .gauge-label { font-size: 11px; }
-:root[data-style="console"] { --gauge-width: 5; }
+:root[data-style|="console"] { --gauge-width: 5; }
 :root[data-style="console-color"] .gauge canvas { height: 62px; }
 .gauge .gauge-value { font-size: 12px; }`
 		if got := consoleGaugeBoxFindings(fixture); len(got) != 4 {

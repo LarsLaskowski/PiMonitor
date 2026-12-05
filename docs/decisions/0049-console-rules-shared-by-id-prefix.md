@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-04
 - **Area:** Dashboard look
-- **Source:** Issue #304
+- **Source:** Issues #304, #316
 - **Supersedes:** —
 
 ## Context
@@ -12,6 +12,9 @@ Console Color (issue #304, [0048](0048-console-color-ok-in-per-card-accent.md)) 
 and adds a few of its own. Console's look is rules with about 70 selectors, each of which starts with
 `:root[data-style="console"]` ([0038](0038-dashboard-mode-and-theme-as-token-overrides.md)). The issue leaves the
 scoping to the plan and requires that Console looks exactly as before, with no theme-specific branch in a script.
+Console Color's palette differs from Console's in 13 of about 51 tokens (the ten per-card accents,
+`--spark-fill-alpha`, `--strip-tint`, `--track-tint`); issue #316 asks whether its three palette blocks keep
+repeating the other tokens, so that a change of a Console token is made in six blocks.
 
 ## Options considered
 
@@ -28,12 +31,16 @@ scoping to the plan and requires that Console looks exactly as before, with no t
    lines that drift apart.
 5. **A base-theme field in the registry that `theme-init.js` writes to a second attribute** — general. Cost: a
    script change beyond the colour lookup the issue allows, and a new attribute to apply before the first paint.
+6. **Option 1 for the rules only, Console's palette blocks exact and copied in full into each variant's blocks** (the
+   state before issue #316) — explicit blocks, each theme's palette readable in one place. Cost: every shared token
+   written once per variant and mode, kept equal only by a test fixture.
 
 ## Decision
 
-Option 1. Console's non-palette rules are scoped with `:root[data-style|="console"]`, its palette blocks stay exact
-(`="console"`), and Console Color's own palette blocks and rules use `:root[data-style="console-color"]`, placed after
-Console's rules. The rules are in [Dashboard look](../areas/dashboard-look.md#theme).
+Option 1, for Console's palette blocks as well (issue #316): every Console rule and its three palette blocks are
+scoped with `:root[data-style|="console"]`, and Console Color's own palette blocks hold only the tokens in which it
+differs from Console and use `:root[data-style="console-color"]`, like its rules, placed after Console's. The rules
+are in [Dashboard look](../areas/dashboard-look.md#theme).
 
 ## Consequences
 
@@ -42,3 +49,11 @@ Console's rules. The rules are in [Dashboard look](../areas/dashboard-look.md#th
   Console variants, every listed variant must be registered, and no selector of `style.css` uses the prefix match on
   `data-style` with a value other than `console`. A new variant is added to that list on purpose.
 - The asset tests' Console scope is the prefix selector; Console Color's rules are checked under their own scope.
+- A variant's palette is right only through the cascade: in dark mode Console's dark blocks (one attribute more)
+  outrank the variant's light block, so every token a variant's light block sets is set in its two dark blocks too,
+  and the variant's blocks follow Console's in the source. The asset tests therefore check a variant's effective
+  token set (Console's block of the mode overlaid by the variant's), and a browser test
+  ([0050](0050-dashboard-scripts-tested-in-headless-chromium.md)) compares every token's computed value in every
+  theme and mode with it.
+- A Console token changes in three blocks, not six; a variant's palette is no longer readable from its own blocks
+  alone.

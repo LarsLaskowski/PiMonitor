@@ -438,11 +438,12 @@ func TestStyleCSS_HeaderButtonFocusRing_AC5(t *testing.T) {
 	})
 }
 
-// consoleScope is the prefix of every selector of a Console rule (decision
-// 0038: Console's look is scoped rules plus tokens; decision 0049: the prefix
-// match also reaches the variants whose id starts with `console-`);
-// consoleExactScope is the exact attribute of Console's three palette blocks;
-// berryScope is Berry's; consoleColorScope is Console Color's own.
+// consoleScope is the prefix of every selector of a Console rule and of
+// Console's three palette blocks (decision 0038: Console's look is scoped rules
+// plus tokens; decision 0049: the prefix match also reaches the variants whose
+// id starts with `console-`); consoleExactScope is the exact attribute no
+// selector of style.css may start with; berryScope is Berry's;
+// consoleColorScope is Console Color's own.
 const (
 	consoleScope      = `:root[data-style|="console"]`
 	consoleExactScope = `:root[data-style="console"]`
@@ -1300,15 +1301,12 @@ func scopeIndexes(rules []cssRule, scope string) (first, last int) {
 	return first, last
 }
 
-// exactConsoleSelectors returns the selectors of non-palette rules that start
-// with the exact Console attribute: after decision 0049 only the three
-// palette blocks keep it, every rule uses the prefix match.
+// exactConsoleSelectors returns the selectors of every rule, palette blocks
+// included, that start with the exact Console attribute: after decision 0049
+// and issue 316 every Console rule and palette block uses the prefix match.
 func exactConsoleSelectors(rules []cssRule) []string {
 	var out []string
 	for _, r := range rules {
-		if isPaletteRule(r) {
-			continue
-		}
 		for _, s := range r.selectors {
 			if strings.HasPrefix(s, consoleExactScope) {
 				out = append(out, s)
@@ -1320,8 +1318,8 @@ func exactConsoleSelectors(rules []cssRule) []string {
 
 // TestStyleCSS_ConsoleRulesSharedByPrefix_AC4 guards that Console's rules
 // reach Console Color (issue 304, AC4, decision 0049): every non-palette
-// selector of Console starts with the prefix match, so none starts with the
-// exact attribute; the three Console palette blocks stay exact; and every
+// selector of Console, its three palette blocks included, starts with the
+// prefix match, so none starts with the exact attribute; and every
 // Console Color rule follows the last Console rule, so source order decides
 // where both apply.
 func TestStyleCSS_ConsoleRulesSharedByPrefix_AC4(t *testing.T) {
@@ -1330,16 +1328,16 @@ func TestStyleCSS_ConsoleRulesSharedByPrefix_AC4(t *testing.T) {
 	t.Run("AC4 Console's rules are scoped with the prefix match", func(t *testing.T) {
 		checkConsoleScopedByPrefix(t, rules)
 	})
-	t.Run("AC4 the exact-attribute check reports a rule and ignores the palette block and Console Color", func(t *testing.T) {
+	t.Run("AC4 the exact-attribute check reports a rule and a palette block and ignores Console Color", func(t *testing.T) {
 		fixture := parseCSSRules(consoleExactScope + " .card h2 { color: red; }\n" +
 			consoleScope + " .card h2 { color: red; }\n" + consoleColorScope + " .card h2 { color: red; }\n" +
 			consoleExactScope + " { --text: #000; }")
-		if got := exactConsoleSelectors(fixture); len(got) != 1 {
-			t.Errorf("exactConsoleSelectors(fixture) = %v, want only the rule with the exact attribute", got)
+		if got := exactConsoleSelectors(fixture); len(got) != 2 {
+			t.Errorf("exactConsoleSelectors(fixture) = %v, want the rule and the palette block with the exact attribute", got)
 		}
 	})
-	t.Run("AC4 Console's three palette blocks keep the exact attribute", func(t *testing.T) {
-		checkConsolePaletteExact(t, rules)
+	t.Run("AC4 Console's three palette blocks use the prefix match", func(t *testing.T) {
+		checkConsolePalettePrefix(t, rules)
 	})
 	t.Run("AC4 every Console Color rule follows the last Console rule", func(t *testing.T) {
 		checkConsoleColorAfterConsole(t, rules)
@@ -1354,19 +1352,20 @@ func TestStyleCSS_ConsoleRulesSharedByPrefix_AC4(t *testing.T) {
 	})
 }
 
-// checkConsoleScopedByPrefix checks that Console has prefix-scoped rules and none with the exact attribute.
+// checkConsoleScopedByPrefix checks that Console has prefix-scoped rules and no selector with the exact attribute.
 func checkConsoleScopedByPrefix(t *testing.T, rules []cssRule) {
 	t.Helper()
 	if len(scopedRules(rules, consoleScope)) == 0 {
 		t.Fatal("style.css: no rule scoped with " + consoleScope)
 	}
 	for _, s := range exactConsoleSelectors(rules) {
-		t.Errorf("style.css: the non-palette selector %q starts with the exact Console attribute, want %s", s, consoleScope)
+		t.Errorf("style.css: the selector %q starts with the exact Console attribute, want %s", s, consoleScope)
 	}
 }
 
-// checkConsolePaletteExact checks that each Console palette block exists once.
-func checkConsolePaletteExact(t *testing.T, rules []cssRule) {
+// checkConsolePalettePrefix checks that each Console palette block, written
+// with the prefix match, exists once.
+func checkConsolePalettePrefix(t *testing.T, rules []cssRule) {
 	t.Helper()
 	light, dark, media := themeSelectors("console", false)
 	for _, sel := range []string{light, dark, media} {
@@ -1479,21 +1478,10 @@ func TestStyleCSS_ConsoleColorCardOverrides_AC3(t *testing.T) {
 	})
 }
 
-// checkRootAccentIsText checks that --accent and --ok-fill equal --text in each Console Color block.
+// checkRootAccentIsText checks that --accent and --ok-fill equal --text in each of Console Color's effective palettes.
 func checkRootAccentIsText(t *testing.T, rules []cssRule) {
 	t.Helper()
-	light, dark, media := themeSelectors("console-color", false)
-	for _, sel := range []string{light, dark, media} {
-		block, found := blockTokens(rules, sel)
-		if found == 0 {
-			t.Errorf("style.css: no block %s", sel)
-		}
-		for _, k := range []string{"--accent", "--ok-fill"} {
-			if block["--text"] == "" || normCSS(block[k]) != normCSS(block["--text"]) {
-				t.Errorf("%s: %s = %q, want the block's --text %q", sel, k, block[k], block["--text"])
-			}
-		}
-	}
+	checkAccentIsText(t, namedPalettes("console-color", effectivePalette(rules, "console-color", false)))
 }
 
 // checkNoFillTouch checks that no Console Color rule names a fill or a level text.
@@ -1663,16 +1651,11 @@ func TestStyleCSS_ConsoleColorDetails_AC8(t *testing.T) {
 	})
 }
 
-// checkButtonBorderTint checks the Updates button border tint in each block and its border mix.
+// checkButtonBorderTint checks the Updates button border tint in each of Console Color's effective palettes and its border mix.
 func checkButtonBorderTint(t *testing.T, rules []cssRule) {
 	t.Helper()
-	light, dark, media := themeSelectors("console-color", false)
-	for _, sel := range []string{light, dark, media} {
-		block, found := blockTokens(rules, sel)
-		if found == 0 {
-			t.Errorf("style.css: no block %s", sel)
-		}
-		for _, d := range tokenDiffs(sel, block, map[string]string{"--btn-border-tint": "100%"}) {
+	for name, block := range namedPalettes("console-color", effectivePalette(rules, "console-color", false)) {
+		for _, d := range tokenDiffs(name, block, map[string]string{"--btn-border-tint": "100%"}) {
 			t.Error(d)
 		}
 	}
