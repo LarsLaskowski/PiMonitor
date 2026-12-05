@@ -1892,3 +1892,52 @@ func TestAssets_DefaultThemeRead_AC2(t *testing.T) {
 		}
 	})
 }
+
+// pickerState reads the values of the style picker's radios in document order
+// and the value of the checked one ("" when none is checked).
+type pickerState struct {
+	Values  []string
+	Checked string
+}
+
+// readPicker reads the style picker of the open layout dialog.
+func readPicker(t *testing.T, p *dashPage) pickerState {
+	t.Helper()
+	return evalJS[pickerState](t, p, `(() => {
+		const radios = [...document.querySelectorAll('#style-options input[type=radio]')];
+		const on = radios.filter(r => r.checked).map(r => r.value);
+		return {Values: radios.map(r => r.value), Checked: on.join(',')};
+	})()`)
+}
+
+// TestBrowser_StylePickerRebuilt_AC1 opens the layout dialog twice and checks
+// that the picker lists each registered theme once, in registry order, with
+// the active one checked (#319 AC1).
+func TestBrowser_StylePickerRebuilt_AC1(t *testing.T) {
+	browser := newBrowser(t)
+	ids := openDashboard(t, browser, newFakeProvider(), dashSetup{}).themeIDs(t)
+
+	t.Run("AC1 opening the layout dialog twice lists each theme once in registry order with the active one checked", func(t *testing.T) {
+		stored := ids[min(2, len(ids)-1)]
+		p := openDashboard(t, browser, newFakeProvider(), dashSetup{Entries: map[string]string{"pimonitor-style": stored}})
+		for _, open := range []string{"first", "second"} {
+			openLayoutDialog(t, p)
+			got := readPicker(t, p)
+			if !slices.Equal(got.Values, ids) || got.Checked != stored {
+				t.Errorf("%s open: radios = %v, checked %q, want %v, checked %q", open, got.Values, got.Checked, ids, stored)
+			}
+			p.do(t, "document.getElementById('layout-modal-close').click()")
+		}
+	})
+	t.Run("AC1 without a stored style the default theme is checked after two openings", func(t *testing.T) {
+		p := openDashboard(t, browser, newFakeProvider(), dashSetup{})
+		for _, open := range []string{"first", "second"} {
+			openLayoutDialog(t, p)
+			got := readPicker(t, p)
+			if !slices.Equal(got.Values, ids) || got.Checked != ids[0] {
+				t.Errorf("%s open: radios = %v, checked %q, want %v, checked %q", open, got.Values, got.Checked, ids, ids[0])
+			}
+			p.do(t, "document.getElementById('layout-modal-close').click()")
+		}
+	})
+}
