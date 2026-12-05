@@ -117,4 +117,5 @@ once in the [area document](../areas/README.md) of the record's area, and the re
 | [0048](0048-console-color-ok-in-per-card-accent.md) | Console Color draws the `ok` level in a per-card accent from a cool palette | Accepted | 2026-12-04 |
 | [0049](0049-console-rules-shared-by-id-prefix.md) | Console's rules apply to every theme whose id is `console` or starts with `console-` | Accepted | 2026-12-04 |
 | [0050](0050-dashboard-scripts-tested-in-headless-chromium.md) | The dashboard scripts are tested in headless Chromium driven by chromedp | Accepted | 2026-12-04 |
+| [0051](0051-console-color-cursor-ends-heading-line-with-fallback.md) | Console Color's header cursor ends the heading line and has a plain-text fallback | Accepted | 2026-12-05 |
 <!-- project:end index -->
