@@ -17,3 +17,5 @@ are quoted in full.
 | 2026-12-05 09:57 | 7 Code check | Tester | RESULT: DONE — gocognit finding in TestBrowser_HeaderCursor_AC1 fixed by extracting helpers; analyzer clean (sonnet/medium · 68,885 tokens · 4 tool uses · 36 s · 8 in · 1,893 out · 243,613 cache read · 20,392 cache write · 59,324 weighted) |
 | 2026-12-05 09:58 | 7 Gate stamp | Orchestrator | PASS on 80c666edc5fb9c0beae8250f6c82a85a4d75ca4b (tier standard): Format check pass; Analyzer gate pass; Test with coverage pass; Coverage gate pass; decision-check.py pass; scope-check.py pass · figure-check.py 0 hit(s) |
 | 2026-12-05 09:58 | 8 Review | Reviewer | VERDICT: APPROVE on 80c666edc5fb9c0beae8250f6c82a85a4d75ca4b — no findings; Sonar S4656 (plan fact 9) open until step 11 (opus/medium · 38,629 tokens · 5 tool uses · 35 s · 10 in · 3,298 out · 118,481 cache read · 32,464 cache write · 126,008 weighted) |
+| 2026-12-05 09:59 | 7 Gate stamp | Orchestrator | PASS on cdd269aeef0950162cc51996251ad3950eca91b6 (tier standard, verbatim): Format check pass; decision-check.py pass; scope-check.py pass |
+| 2026-12-05 09:59 | 9 PR approval | Orchestrator | approved by checklist |
