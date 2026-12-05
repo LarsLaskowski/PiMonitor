@@ -1344,3 +1344,235 @@ func TestBrowser_StorageThrows_AC2(t *testing.T) {
 		})
 	}
 }
+
+// consoleVariants lists the registered themes that are variants of Console and
+// may therefore share its rules through the `data-style|="console"` prefix
+// match (decision 0049).
+var consoleVariants = []string{"console-color"}
+
+var (
+	prefixMatchRE  = regexp.MustCompile(`(?i)\[\s*(?:[a-z0-9_*-]*\|)?data-style\s*\|=\s*(?:"([^"]*)"|'([^']*)'|([^\s\]"']+))`)
+	registryJunkRE = regexp.MustCompile(`[\s,]+`)
+)
+
+// consolePrefixProblems reports a registered id that starts with "console-"
+// without being a listed Console variant, and a listed variant that is not
+// registered.
+func consolePrefixProblems(ids, variants []string) []string {
+	var problems []string
+	for _, id := range ids {
+		if strings.HasPrefix(id, "console-") && !slices.Contains(variants, id) {
+			problems = append(problems, fmt.Sprintf("theme-init.js: theme id %q starts with \"console-\" but is not in consoleVariants; Console's rules reach it by prefix match (decision 0049)", id))
+		}
+	}
+	for _, v := range variants {
+		if !slices.Contains(ids, v) {
+			problems = append(problems, fmt.Sprintf("consoleVariants: %q is not a registered theme id", v))
+		}
+	}
+	return problems
+}
+
+// registryReadProblems reports registry text that parseThemeRegistry does not
+// read: it removes every entry it parses and the comments, and any text left
+// besides whitespace and commas is a problem.
+func registryReadProblems(src string) []string {
+	m := themeRegistryRE.FindStringSubmatch(src)
+	if m == nil {
+		return []string{"theme-init.js: no PIMONITOR_THEMES array found"}
+	}
+	rest := themeEntryRE.ReplaceAllString(jsCommentRE.ReplaceAllString(m[1], ""), "")
+	rest = registryJunkRE.ReplaceAllString(rest, " ")
+	if rest = strings.TrimSpace(rest); rest != "" {
+		return []string{fmt.Sprintf("theme-init.js: registry text not read by parseThemeRegistry: %q", rest)}
+	}
+	return nil
+}
+
+// prefixMatchProblems reports every `data-style|=` selector of css whose value
+// is not exactly "console".
+func prefixMatchProblems(css string) []string {
+	var problems []string
+	for _, m := range prefixMatchRE.FindAllStringSubmatch(cssCommentRE.ReplaceAllString(css, ""), -1) {
+		if v := m[1] + m[2] + m[3]; v != "console" {
+			problems = append(problems, fmt.Sprintf("style.css: %q uses the prefix match |= on data-style with value %q, want only \"console\" (decision 0049)", m[0], v))
+		}
+	}
+	return problems
+}
+
+func registryIDs(t *testing.T, src string) []string {
+	t.Helper()
+	var ids []string
+	for _, th := range parseThemeRegistry(src) {
+		ids = append(ids, th.id)
+	}
+	return ids
+}
+
+func registryFixture(entries ...string) string {
+	return "const PIMONITOR_THEMES = Object.freeze([\n" + strings.Join(entries, "\n") + "\n]);\n"
+}
+
+func reportProblems(t *testing.T, problems []string) {
+	t.Helper()
+	for _, p := range problems {
+		t.Error(p)
+	}
+}
+
+const registryGoodEntry = "  Object.freeze({ id: 'clear', name: 'Clear' }),"
+
+func TestThemeRegistry_ConsolePrefixReserved(t *testing.T) {
+	src := readAsset(t, "theme-init.js")
+	good := registryGoodEntry
+
+	t.Run("AC1 the shipped registry reserves the console- prefix", func(t *testing.T) {
+		reportProblems(t, consolePrefixProblems(registryIDs(t, src), consoleVariants))
+	})
+
+	t.Run("AC1 AC5 an unlisted console-x id is reported with its name and the decision", func(t *testing.T) {
+		got := consolePrefixProblems([]string{"clear", "console", "console-color", "console-x"}, consoleVariants)
+		if len(got) != 1 || !strings.Contains(got[0], "console-x") || !strings.Contains(got[0], "0049") {
+			t.Errorf("consolePrefixProblems(console-x) = %v, want one problem naming console-x and 0049", got)
+		}
+	})
+
+	t.Run("AC1 AC5 the id console and a listed variant pass", func(t *testing.T) {
+		if got := consolePrefixProblems([]string{"clear", "console", "console-color"}, consoleVariants); len(got) != 0 {
+			t.Errorf("consolePrefixProblems(listed) = %v, want none", got)
+		}
+	})
+
+	t.Run("AC2 AC5 a listed variant that is not registered is reported", func(t *testing.T) {
+		got := consolePrefixProblems([]string{"clear", "console"}, consoleVariants)
+		want := `consoleVariants: "console-color" is not a registered theme id`
+		if !slices.Equal(got, []string{want}) {
+			t.Errorf("consolePrefixProblems(missing variant) = %v, want [%s]", got, want)
+		}
+	})
+
+	t.Run("AC6 the shipped registry is read completely", func(t *testing.T) {
+		reportProblems(t, registryReadProblems(src))
+	})
+
+	t.Run("AC6 AC5 a fully parsed fixture with comments passes", func(t *testing.T) {
+		fixture := registryFixture("  // the default", good, "  /* second */", "  Object.freeze({ id: 'probe', name: 'Probe' }),")
+		if got := registryReadProblems(fixture); len(got) != 0 {
+			t.Errorf("registryReadProblems(good fixture) = %v, want none", got)
+		}
+	})
+
+	t.Run("AC6 AC5 a source without the array fails", func(t *testing.T) {
+		if got := registryReadProblems("const OTHER = 1;"); len(got) != 1 || !strings.Contains(got[0], "PIMONITOR_THEMES") {
+			t.Errorf("registryReadProblems(no array) = %v, want one problem naming PIMONITOR_THEMES", got)
+		}
+	})
+}
+
+func TestThemeRegistry_SkippedEntriesFail(t *testing.T) {
+	good := registryGoodEntry
+	failing := map[string]struct{ entry, quoted string }{
+		"double-quoted id":   {`  Object.freeze({ id: "console-x", name: 'X' }),`, `console-x`},
+		"backtick id":        {"  Object.freeze({ id: `console-x`, name: 'X' }),", "`console-x`"},
+		"no Object.freeze":   {`  { id: 'console-x', name: 'X' },`, `console-x`},
+		"name before id":     {`  Object.freeze({ name: 'X', id: 'console-x' }),`, `console-x`},
+		"spread of an array": {`  ...MORE,`, `...MORE`},
+	}
+	for name, c := range failing {
+		t.Run("AC6 AC5 an entry the reader skips fails: "+name, func(t *testing.T) {
+			got := registryReadProblems(registryFixture(good, c.entry))
+			if len(got) != 1 || !strings.Contains(got[0], c.quoted) {
+				t.Errorf("registryReadProblems(%s) = %v, want one problem quoting %s", name, got, c.quoted)
+			}
+		})
+	}
+}
+
+func TestStyleCSS_ConsoleVariantPaletteBlocks(t *testing.T) {
+	tokens := []string{"--bg", "--accent", "--track"}
+	ids := []string{"clear", "console-x"}
+
+	t.Run("AC3 every shipped Console variant has its three palette blocks", func(t *testing.T) {
+		shipped := append([]string{"clear"}, consoleVariants...)
+		for _, p := range themeBlockProblems(readAsset(t, "style.css"), shipped, nil) {
+			t.Error(p)
+		}
+	})
+
+	t.Run("AC3 AC5 a Console variant with all three blocks passes", func(t *testing.T) {
+		if got := themeBlockProblems(themeFixtureCSS("", tokens, []string{"console-x"}), ids, tokens); len(got) != 0 {
+			t.Errorf("themeBlockProblems(complete variant) = %v, want none", got)
+		}
+	})
+
+	const base = `:root\[data-style="console-x"\]`
+	cases := []struct{ name, blockRE, selector string }{
+		{"light block", base + ` \{[^}]*\}\n`, `:root[data-style="console-x"]`},
+		{"dark block", base + `\[data-theme="dark"\] \{[^}]*\}\n`, `:root[data-style="console-x"][data-theme="dark"]`},
+		{"OS-dark block", `@media \(prefers-color-scheme: dark\) \{\n  ` + base + `:not\(\[data-theme\]\) \{[^}]*\}\n\}\n`, `:root[data-style="console-x"]:not([data-theme])`},
+	}
+	for _, c := range cases {
+		t.Run("AC3 AC5 a variant lacking its "+c.name+" fails", func(t *testing.T) {
+			full := themeFixtureCSS("", tokens, []string{"console-x"})
+			css := regexp.MustCompile(c.blockRE).ReplaceAllString(full, "")
+			if css == full {
+				t.Fatalf("fixture: expected the %s to be removed", c.name)
+			}
+			want := fmt.Sprintf("console-x: 0 rules for %s, want exactly 1", c.selector)
+			if got := themeBlockProblems(css, ids, tokens); !slices.Contains(got, want) {
+				t.Errorf("themeBlockProblems(no %s) = %v, want it to contain %q", c.name, got, want)
+			}
+		})
+	}
+}
+
+func TestStyleCSS_PrefixMatchOnlyForConsole(t *testing.T) {
+	t.Run("AC4 the shipped style.css uses |= on data-style only for console", func(t *testing.T) {
+		css := readAsset(t, "style.css")
+		if !prefixMatchRE.MatchString(css) {
+			t.Fatal("style.css: expected data-style|= selectors, found none")
+		}
+		for _, p := range prefixMatchProblems(css) {
+			t.Error(p)
+		}
+	})
+
+	passing := map[string]string{
+		"double quotes":       `[data-style|="console"] .a { color: red; }`,
+		"no quotes":           `[data-style|=console] .a { color: red; }`,
+		"exact match berry":   `[data-style="berry"] .a { color: red; }`,
+		"another attribute":   `[data-theme|="berry"] .a { color: red; }`,
+		"commented-out berry": `/* [data-style|="berry"] */ [data-style|="console"] .a { color: red; }`,
+	}
+	for name, css := range passing {
+		t.Run("AC4 AC5 passes: "+name, func(t *testing.T) {
+			if got := prefixMatchProblems(css); len(got) != 0 {
+				t.Errorf("prefixMatchProblems(%s) = %v, want none", name, got)
+			}
+		})
+	}
+
+	failing := map[string]struct{ css, value string }{
+		"double quotes":     {`[data-style|="berry"] .a {}`, "berry"},
+		"single quotes":     {`[data-style|='berry'] .a {}`, "berry"},
+		"no quotes":         {`[data-style|=berry] .a {}`, "berry"},
+		"inner whitespace":  {`[ data-style |= "berry" ] .a {}`, "berry"},
+		"attribute case":    {`[DATA-STYLE|="berry"] .a {}`, "berry"},
+		"namespace prefix":  {`[*|data-style|="berry"] .a {}`, "berry"},
+		"i modifier":        {`[data-style|="berry" i] .a {}`, "berry"},
+		"s modifier":        {`[data-style|="berry" s] .a {}`, "berry"},
+		"inside :is()":      {`:is([data-style|="berry"], .x) .a {}`, "berry"},
+		"inside @scope":     {`@scope ([data-style|="berry"]) { .a {} }`, "berry"},
+		"console variant":   {`[data-style|="console-color"] .a {}`, "console-color"},
+		"capitalized value": {`[data-style|="Console"] .a {}`, "Console"},
+	}
+	for name, c := range failing {
+		t.Run("AC4 AC5 fails: "+name, func(t *testing.T) {
+			got := prefixMatchProblems(c.css)
+			if len(got) != 1 || !strings.Contains(got[0], `"`+c.value+`"`) {
+				t.Errorf("prefixMatchProblems(%s) = %v, want one problem naming %q", name, got, c.value)
+			}
+		})
+	}
+}

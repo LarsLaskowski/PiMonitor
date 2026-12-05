@@ -37,5 +37,8 @@ Console's rules. The rules are in [Dashboard look](../areas/dashboard-look.md#th
 
 ## Consequences
 
-- A theme id that starts with `console-` is a Console variant; any other new theme id must not.
+- A theme id that starts with `console-` is a Console variant; any other new theme id must not. A test enforces it
+  (issue #314, `internal/web/theme_test.go`): a registered id starting with `console-` must be on the test's list of
+  Console variants, every listed variant must be registered, and no selector of `style.css` uses the prefix match on
+  `data-style` with a value other than `console`. A new variant is added to that list on purpose.
 - The asset tests' Console scope is the prefix selector; Console Color's rules are checked under their own scope.
