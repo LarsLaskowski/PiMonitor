@@ -14,7 +14,7 @@ function sparkStyle(canvas) {
     shape: themeKeyword('--spark-shape', ['line', 'step']),
     lineWidth: themeNumber('--spark-line-width', 0.5, 6),
     fill: themeKeyword('--spark-fill', ['fade', 'flat']),
-    fillAlpha: themeNumber('--spark-fill-alpha', 0, 1),
+    fillAlpha: themeNumber('--spark-fill-alpha', 0, 1, canvas),
     dot: themeKeyword('--spark-dot', ['ring', 'none']),
     dotSize: themeNumber('--spark-dot-size', 2, 16),
     grid: themeKeyword('--spark-grid', ['none', 'lines']),
@@ -137,7 +137,7 @@ function drawSparkline(canvas, points, opts) {
 
   // The plot is inset far enough that the newest-point dot (its radius plus
   // the 3 px ring) stays inside the canvas at the right, top and bottom edges.
-  const style = sparkStyle();
+  const style = sparkStyle(canvas);
   const pad = style.dotSize / 2 + SPARK_DOT_RING;
   const stepX = (cssWidth - pad * 2) / (points.length - 1);
 

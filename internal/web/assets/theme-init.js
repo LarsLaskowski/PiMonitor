@@ -48,7 +48,7 @@ function themeColor(name, el) {
 // finite and within [min, max], else Clear's value. `el` is the element whose
 // computed value is read; without it the root's is.
 function themeNumber(name, min, max, el) {
-  const v = themeValue(name);
+  const v = themeValue(name, el);
   const n = Number(v);
   return v !== '' && Number.isFinite(n) && n >= min && n <= max ? n : Number(DRAWING_FALLBACKS[name]);
 }
