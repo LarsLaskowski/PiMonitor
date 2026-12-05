@@ -61,7 +61,7 @@ not be merged; see the checklist in [`.github/pull_request_template.md`](../.git
    metrics of `fakeProvider`, on a loopback `httptest` server; the browser resolves no other host and uses no
    proxy. An init script added before the page's own scripts records `setInterval`/`setTimeout` instead of
    running them (the test fires a poll with `__pm.fire(delay)` and awaits it), seeds or blocks `localStorage`,
-   and counts the draws of each canvas; nothing waits on the clock, and transitions are finished before a
+   and counts the draws of each canvas and records each fill's alpha and colour; nothing waits on the clock, and transitions are finished before a
    measurement. Without a browser the tests skip with `browser tests skipped: no Chrome or Chromium found (set
    PIMONITOR_CHROME)`; when the `CI` environment variable is set they fail instead, so CI runs the whole tier.
    The browser keeps its sandbox unless the tests run as root (chromedp's rule) or `CI` is set: the GitHub-hosted
@@ -140,7 +140,7 @@ each: the double, where it lives and what it stands in for; how it behaves is re
   `/proc/net/tcp*`
 - `fakeProvider` and `openDashboard` with `dashboardInitScript` (`internal/web/testhelpers_test.go`) — the
   `MetricsProvider` behind a real `httpapi` server for the browser tests, and the dashboard loaded in a headless
-  browser tab with recorded timers, seeded or blocked storage and counted canvas draws
+  browser tab with recorded timers, seeded or blocked storage, counted canvas draws and the alpha and colour of each fill
 - `newScriptEnv`, `writeStubCurl`, `writeReleaseArchive` (`internal/packaging/download_latest_test.go`) — a scratch
   PATH of real tools for `download-latest.sh`, a `curl` stub serving files and logging URLs, and a generated
   release archive with its SHA-256

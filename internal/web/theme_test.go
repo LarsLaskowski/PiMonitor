@@ -697,7 +697,7 @@ func TestThemeInit_DrawingFallbacks_AC17(t *testing.T) {
 
 var (
 	themeKeywordReadRE = regexp.MustCompile(`themeKeyword\(\s*'(--[a-z-]+)'\s*,\s*\[([^\]]*)\]\s*\)`)
-	themeNumberReadRE  = regexp.MustCompile(`themeNumber\(\s*'(--[a-z-]+)'\s*,\s*(-?[0-9.]+)\s*,\s*(-?[0-9.]+)\s*\)`)
+	themeNumberReadRE  = regexp.MustCompile(`themeNumber\(\s*'(--[a-z-]+)'\s*,\s*(-?[0-9.]+)\s*,\s*(-?[0-9.]+)\s*(?:,\s*[A-Za-z_]+\s*)?\)`)
 	quotedWordRE       = regexp.MustCompile(`'([^']*)'`)
 )
 
@@ -1762,4 +1762,79 @@ func TestStyleCSS_PrefixMatchOnlyForConsole(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestThemeNumberRead_FourthArgument_AC5 checks that the bounds reader accepts
+// the element argument of themeNumber and that --spark-fill-alpha is read
+// within 0 to 1 from the canvas (issue 318, AC5, Challenge notes, minor 1).
+func TestThemeNumberRead_FourthArgument_AC5(t *testing.T) {
+	t.Run("AC5 the reader matches a read with and without the element", func(t *testing.T) {
+		for _, src := range []string{"themeNumber('--a', 0, 1)", "themeNumber('--a', 0, 1, canvas)"} {
+			m := themeNumberReadRE.FindStringSubmatch(src)
+			if m == nil || m[1] != "--a" || m[2] != "0" || m[3] != "1" {
+				t.Errorf("themeNumberReadRE on %q = %v, want --a with bounds 0 and 1", src, m)
+			}
+		}
+	})
+	t.Run("AC5 the fill alpha is read within 0 to 1", func(t *testing.T) {
+		bounds, ok := numberReads(t)["--spark-fill-alpha"]
+		if !ok || bounds != [2]float64{0, 1} {
+			t.Errorf("numberReads()[--spark-fill-alpha] = %v (read: %v), want [0 1]", bounds, ok)
+		}
+	})
+}
+
+// themeNumberProbeJS appends a probe element to the body with the inline style
+// %q and returns its own computed --spark-fill-alpha and what themeNumber
+// answers for it.
+const themeNumberProbeJS = `(() => {
+  const probe = document.createElement('div');
+  probe.style.cssText = %q;
+  document.body.appendChild(probe);
+  const own = getComputedStyle(probe).getPropertyValue('--spark-fill-alpha');
+  const got = themeNumber('--spark-fill-alpha', 0, 1, probe);
+  probe.remove();
+  return { own, got };
+})()`
+
+// TestBrowser_ThemeNumber_AC5 checks, in headless Chrome, that themeNumber
+// reads the computed value of the element it is given, the root's without one,
+// and falls back to Clear's value for an empty, unparseable or out-of-range
+// value (issue 318, AC5; Challenge notes, minor 2).
+func TestBrowser_ThemeNumber_AC5(t *testing.T) {
+	browser := newBrowser(t)
+	p := openDashboard(t, browser, newFakeProvider(), dashSetup{Entries: map[string]string{"pimonitor-style": "console"}})
+	if got := rootToken(t, p, "--spark-fill-alpha"); normCSS(got) != ".07" {
+		t.Fatalf("root --spark-fill-alpha = %q, want Console's 0.07", got)
+	}
+	for _, c := range []struct {
+		name, decl string
+		own        string
+		want       float64
+	}{
+		{"0.5 is used", "--spark-fill-alpha: 0.5;", "0.5", 0.5},
+		{"0 is within range and used", "--spark-fill-alpha: 0;", "0", 0},
+		{"abc falls back to Clear's value", "--spark-fill-alpha: abc;", "abc", 0.28},
+		{"2 is out of range and falls back", "--spark-fill-alpha: 2;", "2", 0.28},
+		{"an empty value falls back", "--spark-fill-alpha: ;", "", 0.28},
+	} {
+		t.Run("AC5 element read: "+c.name, func(t *testing.T) {
+			got := evalJS[struct {
+				Own string  `json:"own"`
+				Got float64 `json:"got"`
+			}](t, p, fmt.Sprintf(themeNumberProbeJS, c.decl))
+			if strings.TrimSpace(got.Own) != c.own {
+				t.Fatalf("probe own computed --spark-fill-alpha = %q, want %q (the value must reach the probe)", got.Own, c.own)
+			}
+			if math.Abs(got.Got-c.want) > 1e-9 {
+				t.Errorf("themeNumber('--spark-fill-alpha', 0, 1, probe) with %q = %v, want %v", c.decl, got.Got, c.want)
+			}
+		})
+	}
+	t.Run("AC5 without an element the root's value is read", func(t *testing.T) {
+		got := evalJS[float64](t, p, "themeNumber('--spark-fill-alpha', 0, 1)")
+		if math.Abs(got-0.07) > 1e-9 {
+			t.Errorf("themeNumber('--spark-fill-alpha', 0, 1) = %v, want 0.07", got)
+		}
+	})
 }

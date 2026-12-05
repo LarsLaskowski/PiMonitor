@@ -260,12 +260,13 @@ func expectedTokens(dark bool) map[string]string {
 		"--accent-network":     pick("#be185d", "#f472b6"),
 		"--accent-openhab":     pick("#0369a1", "#38bdf8"),
 
-		"--chip-tint":        pick("12%", "16%"),
-		"--btn-tint":         pick("8%", "14%"),
-		"--btn-border-tint":  pick("30%", "35%"),
-		"--spark-fill-alpha": pick("0.28", "0.30"),
-		"--strip-tint":       "0%", // feature 304: read by Console Color only
-		"--track-tint":       "0%",
+		"--chip-tint":             pick("12%", "16%"),
+		"--btn-tint":              pick("8%", "14%"),
+		"--btn-border-tint":       pick("30%", "35%"),
+		"--spark-fill-alpha":      pick("0.28", "0.30"),
+		"--card-spark-fill-alpha": pick("0.28", "0.30"),
+		"--strip-tint":            "0%", // feature 304: read by Console Color only
+		"--track-tint":            "0%",
 
 		"--dialog-shadow":  "0 12px 40px rgba(0, 0, 0, 0.35)",
 		"--backdrop":       "rgba(0, 0, 0, 0.5)",
@@ -837,12 +838,13 @@ func consoleTokens(dark bool) map[string]string {
 		"--crit-ink":  pick("#b91c1c", "#f87171"),
 		"--shadow":    "0 0 0 transparent",
 
-		"--chip-tint":        "0%",
-		"--btn-tint":         "0%",
-		"--btn-border-tint":  "100%",
-		"--spark-fill-alpha": pick("0.07", "0.09"),
-		"--strip-tint":       "0%", // feature 304: read by Console Color only
-		"--track-tint":       "0%",
+		"--chip-tint":             "0%",
+		"--btn-tint":              "0%",
+		"--btn-border-tint":       "100%",
+		"--spark-fill-alpha":      pick("0.07", "0.09"),
+		"--card-spark-fill-alpha": pick("0.07", "0.09"),
+		"--strip-tint":            "0%", // feature 304: read by Console Color only
+		"--track-tint":            "0%",
 
 		"--dialog-shadow":  "0 0 0 transparent",
 		"--backdrop":       "rgba(0, 0, 0, 0.5)",
@@ -1246,13 +1248,14 @@ func berryTokens(dark bool) map[string]string {
 		"--crit-ink":    pick("#b91c1c", "#f87171"),
 		"--shadow":      shadow,
 
-		"--chip-tint":        pick("11%", "15%"),
-		"--pill-tint":        pick("16%", "18%"),
-		"--btn-tint":         pick("8%", "14%"),
-		"--btn-border-tint":  pick("30%", "35%"),
-		"--spark-fill-alpha": pick("0.26", "0.30"),
-		"--strip-tint":       "0%", // feature 304: read by Console Color only
-		"--track-tint":       "0%",
+		"--chip-tint":             pick("11%", "15%"),
+		"--pill-tint":             pick("16%", "18%"),
+		"--btn-tint":              pick("8%", "14%"),
+		"--btn-border-tint":       pick("30%", "35%"),
+		"--spark-fill-alpha":      pick("0.26", "0.30"),
+		"--card-spark-fill-alpha": pick("0.26", "0.30"),
+		"--strip-tint":            "0%", // feature 304: read by Console Color only
+		"--track-tint":            "0%",
 
 		"--dialog-shadow":  shadow,
 		"--backdrop":       "rgba(0, 0, 0, 0.5)",
@@ -1791,12 +1794,12 @@ var consoleColorAccents = map[string][2]string{
 var consoleColorOverrides = []string{
 	"--accent-system", "--accent-updates", "--accent-uptime", "--accent-cpu", "--accent-load",
 	"--accent-temperature", "--accent-memory", "--accent-disks", "--accent-network", "--accent-openhab",
-	"--spark-fill-alpha", "--strip-tint", "--track-tint",
+	"--card-spark-fill-alpha", "--strip-tint", "--track-tint",
 }
 
 // consoleColorTokens returns Console Color's expected palette block for the
-// light or the dark mode: Console's tokens with the ten accents, the sparkline
-// fill alpha and the two tints of section 2. --accent and --ok-fill stay the
+// light or the dark mode: Console's tokens with the ten accents, the card sparkline
+// fill alpha (--card-spark-fill-alpha; the root --spark-fill-alpha stays Console's) and the two tints of section 2. --accent and --ok-fill stay the
 // text colour, as in Console.
 func consoleColorTokens(dark bool) map[string]string {
 	tokens := consoleTokens(dark)
@@ -1808,9 +1811,9 @@ func consoleColorTokens(dark bool) map[string]string {
 		tokens[k] = v[mode]
 	}
 	if dark {
-		tokens["--spark-fill-alpha"], tokens["--strip-tint"] = "0.14", "7%"
+		tokens["--card-spark-fill-alpha"], tokens["--strip-tint"] = "0.14", "7%"
 	} else {
-		tokens["--spark-fill-alpha"], tokens["--strip-tint"] = "0.12", "5%"
+		tokens["--card-spark-fill-alpha"], tokens["--strip-tint"] = "0.12", "5%"
 	}
 	tokens["--track-tint"] = "14%"
 	return tokens
@@ -2361,6 +2364,67 @@ func TestStyleCSS_OtherThemesUnchanged_AC11(t *testing.T) {
 			consoleColorScope + " .card h2 { background: color-mix(in srgb, red var(--strip-tint), blue); }")
 		if got := tintReadProblems(fixture); len(got) != 2 {
 			t.Errorf("tintReadProblems(fixture) = %v, want 2 problems", got)
+		}
+	})
+}
+
+// cardSparkAlphaReadProblems reports each declaration whose value reads
+// var(--card-spark-fill-alpha) outside the one allowed place: the Console
+// Color card rule declaring --spark-fill-alpha with it.
+func cardSparkAlphaReadProblems(rules []cssRule) []string {
+	const (
+		cardRule = `:root[data-style="console-color"] .card`
+		read     = "var(--card-spark-fill-alpha)"
+	)
+	var out []string
+	reads := 0
+	for _, r := range rules {
+		for _, d := range r.decls {
+			if !strings.Contains(d.value, read) {
+				continue
+			}
+			reads++
+			if len(r.selectors) != 1 || r.selectors[0] != cardRule || d.prop != "--spark-fill-alpha" {
+				out = append(out, fmt.Sprintf("style.css: %s { %s: %s } reads --card-spark-fill-alpha, want only %s { --spark-fill-alpha }", strings.Join(r.selectors, ", "), d.prop, d.value, cardRule))
+			}
+		}
+	}
+	if reads != 1 {
+		out = append(out, fmt.Sprintf("style.css: %d reads of --card-spark-fill-alpha, want exactly 1 (the Console Color card rule)", reads))
+	}
+	return out
+}
+
+// TestStyleCSS_CardSparkFillAlpha_AC3 guards the card fill alpha token of
+// issue 318: outside Console Color it equals the block's --spark-fill-alpha in
+// the nine blocks of Clear, Console and Berry, and only the Console Color card
+// rule reads it.
+func TestStyleCSS_CardSparkFillAlpha_AC3(t *testing.T) {
+	rules := parseCSSRules(readAsset(t, "style.css"))
+	for i, id := range []string{"clear", "console", "berry"} {
+		light, dark, media := themeSelectors(id, i == 0)
+		for _, sel := range []string{light, dark, media} {
+			t.Run("AC3 "+sel+" declares the card fill alpha equal to its fill alpha", func(t *testing.T) {
+				block, _ := blockTokens(rules, sel)
+				card, ok := block["--card-spark-fill-alpha"]
+				if !ok || normCSS(card) != normCSS(block["--spark-fill-alpha"]) {
+					t.Errorf("%s: --card-spark-fill-alpha = %q (declared: %v), want --spark-fill-alpha %q", sel, card, ok, block["--spark-fill-alpha"])
+				}
+			})
+		}
+	}
+	t.Run("AC3 only the Console Color card rule reads the token", func(t *testing.T) {
+		reportAll(t, cardSparkAlphaReadProblems(rules))
+	})
+	t.Run("AC3 the read check reports an unscoped read", func(t *testing.T) {
+		fixture := parseCSSRules(`:root[data-style="console-color"] .card { --spark-fill-alpha: var(--card-spark-fill-alpha); }
+.card { --spark-fill-alpha: var(--card-spark-fill-alpha); }`)
+		if got := cardSparkAlphaReadProblems(fixture); len(got) != 2 {
+			t.Errorf("cardSparkAlphaReadProblems(fixture) = %v, want 2 problems (the unscoped read and the count)", got)
+		}
+		good := parseCSSRules(`:root[data-style="console-color"] .card { --accent: var(--card-accent); --spark-fill-alpha: var(--card-spark-fill-alpha); }`)
+		if got := cardSparkAlphaReadProblems(good); len(got) != 0 {
+			t.Errorf("cardSparkAlphaReadProblems(good) = %v, want none", got)
 		}
 	})
 }
