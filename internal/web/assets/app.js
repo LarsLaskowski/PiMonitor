@@ -103,7 +103,7 @@
   // data-style value, else the default (first) theme.
   function activeStyle() {
     const id = document.documentElement.dataset.style;
-    return PIMONITOR_THEMES.some(t => t.id === id) ? id : PIMONITOR_THEMES[0]?.id;
+    return PIMONITOR_THEMES.some(t => t.id === id) ? id : PIMONITOR_THEMES[0].id;
   }
 
   // repaintCanvases redraws the canvas widgets that cached the previous
@@ -116,7 +116,7 @@
   // applyStyle shows the theme with the given id; the default theme is the
   // absence of data-style.
   function applyStyle(id) {
-    if (id === PIMONITOR_THEMES[0]?.id) {
+    if (id === PIMONITOR_THEMES[0].id) {
       delete document.documentElement.dataset.style;
     } else {
       document.documentElement.dataset.style = id;
@@ -142,7 +142,7 @@
     const options = document.getElementById('style-options');
     if (!picker || !options) return;
     picker.classList.toggle('hidden', PIMONITOR_THEMES.length < 2);
-    options.innerHTML = '';
+    options.replaceChildren();
     for (const theme of PIMONITOR_THEMES) {
       const label = document.createElement('label');
       label.className = 'style-option';
@@ -234,9 +234,10 @@
     }
     values.forEach((v, i) => {
       const meter = list.children[i];
-      meter.dataset.level = levelName(v, warn, crit);
-      meter.querySelector('.core-number').textContent = v.toFixed(0);
-      meter.querySelector('.core-fill').style.setProperty('--meter-fill', Math.min(Math.max(v, 0), 100).toFixed(1));
+      const ok = Number.isFinite(v);
+      meter.dataset.level = ok ? levelName(v, warn, crit) : 'ok';
+      meter.querySelector('.core-number').textContent = ok ? v.toFixed(0) : '\u2013';
+      meter.querySelector('.core-fill').style.setProperty('--meter-fill', (ok ? Math.min(Math.max(v, 0), 100) : 0).toFixed(1));
     });
   }
 
