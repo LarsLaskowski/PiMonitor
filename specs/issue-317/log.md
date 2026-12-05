@@ -12,3 +12,4 @@ are quoted in full.
 | 2026-12-05 09:55 | 5 Tests first | Tester | RESULT: DONE — AC3/AC5 test fails on current code (confirmed), AC1/AC2/AC4 browser tests pass as regression; Deferred: none (sonnet/medium · 88,632 tokens · 6 tool uses · 50 s · 12 in · 6,325 out · 371,903 cache read · 87,584 cache write · 178,307 weighted) |
 | 2026-12-05 09:56 | 6 Implement | Dev | RESULT: DONE — fallback content line + comment in style.css, area doc updated; web tests green (sonnet/medium · 72,636 tokens · 4 tool uses · 57 s · 8 in · 1,755 out · 248,863 cache read · 27,373 cache write · 67,886 weighted) |
 | 2026-12-05 09:56 | 6 Coverage skipped | Orchestrator | skipped — gate passes (no coverable Go lines changed; CSS/doc only), no deferred tests, no open test documentation |
+| 2026-12-05 09:56 | 6 Documentation | Orchestrator | written in 6 Implement |
