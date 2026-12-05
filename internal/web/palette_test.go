@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"regexp"
@@ -1815,71 +1816,303 @@ func consoleColorTokens(dark bool) map[string]string {
 	return tokens
 }
 
-// consoleColorDerivedProblems reports each token of a Console Color block that
-// is not one of the overrides and differs from Console's block of the same
-// mode, and each key the two blocks do not share.
-func consoleColorDerivedProblems(name string, got, console map[string]string) []string {
-	var out []string
-	for _, d := range keySetDiff(got, console) {
-		out = append(out, fmt.Sprintf("%s compared with Console's block: %s", name, d))
+// consoleColorOverrideTokens returns the 13 tokens Console Color's block of
+// the light or the dark mode holds (issue 316): the values of
+// consoleColorTokens for the keys of consoleColorOverrides.
+func consoleColorOverrideTokens(dark bool) map[string]string {
+	full := consoleColorTokens(dark)
+	out := map[string]string{}
+	for _, k := range consoleColorOverrides {
+		out[k] = full[k]
 	}
-	for _, k := range sortedKeys(console) {
-		if slices.Contains(consoleColorOverrides, k) {
-			continue
-		}
-		if v, ok := got[k]; ok && normCSS(v) != normCSS(console[k]) {
-			out = append(out, fmt.Sprintf("%s: %s = %q, want Console's %q", name, k, v, console[k]))
-		}
+	return out
+}
+
+// variantOverrideProblems reports each token of a Console variant's block that
+// is not one of the overrides and each override the block lacks.
+func variantOverrideProblems(name string, got map[string]string) []string {
+	want := map[string]string{}
+	for _, k := range consoleColorOverrides {
+		want[k] = ""
+	}
+	var out []string
+	for _, d := range keySetDiff(got, want) {
+		out = append(out, fmt.Sprintf("%s compared with the overrides: %s", name, d))
+	}
+	return out
+}
+
+// namedPalettes names the three maps of a theme's palette "<id> light", "<id>
+// dark" and "<id> OS-dark".
+func namedPalettes(id string, modes [3]map[string]string) map[string]map[string]string {
+	out := map[string]map[string]string{}
+	for i, m := range modes {
+		out[id+" "+paletteModeNames[i]] = m
 	}
 	return out
 }
 
 // TestStyleCSS_ConsoleColorPalette_AC2 guards Console Color's three palette
-// blocks (issue 304, AC2): one rule each, the values of consoleColorTokens
-// with exactly that key set, every token outside section 2 equal to Console's
-// block of the same mode, and identical explicit and OS dark blocks.
+// blocks (issue 304, AC2, issue 316): one rule each, holding exactly the 13
+// overrides with the values of consoleColorTokens, so that Console's block
+// overlaid by it equals consoleColorTokens, --accent and --ok-fill staying the
+// text colour, and identical explicit and OS dark blocks.
 func TestStyleCSS_ConsoleColorPalette_AC2(t *testing.T) {
 	rules := parseCSSRules(readAsset(t, "style.css"))
-	lightSel, darkSel, mediaSel := themeSelectors("console-color", false)
-	cLight, cDark, cMedia := themeSelectors("console", false)
-	light, nl := blockTokens(rules, lightSel)
-	dark, nd := blockTokens(rules, darkSel)
-	media, nm := blockTokens(rules, mediaSel)
+	own, counts, sels := ownPalette(rules, "console-color", false)
 
 	t.Run("AC2 each block is one rule", func(t *testing.T) {
-		checkOneRuleEach(t, map[string]int{lightSel: nl, darkSel: nd, mediaSel: nm})
+		checkOneRuleEach(t, map[string]int{sels[0]: counts[0], sels[1]: counts[1], sels[2]: counts[2]})
 	})
-	for _, b := range []struct {
-		name, console string
-		got           map[string]string
-		dark          bool
-	}{{lightSel, cLight, light, false}, {darkSel, cDark, dark, true}, {mediaSel, cMedia, media, true}} {
-		t.Run("AC2 "+b.name+" holds the accents, the fill alpha and the tints of section 2 and exactly the tokens expected", func(t *testing.T) {
-			reportAll(t, blockProblems(b.name, b.got, consoleColorTokens(b.dark)))
+	for i, sel := range sels {
+		dark := i > 0
+		t.Run("AC2 "+sel+" holds exactly the 13 overrides with their values", func(t *testing.T) {
+			reportAll(t, blockProblems(sel, own[i], consoleColorOverrideTokens(dark)))
 		})
-		t.Run("AC2 "+b.name+" holds Console's value for every other token", func(t *testing.T) {
-			console, _ := blockTokens(rules, b.console)
-			reportAll(t, consoleColorDerivedProblems(b.name, b.got, console))
+		t.Run("AC2 Console's block overlaid by "+sel+" is Console Color's palette", func(t *testing.T) {
+			reportAll(t, blockProblems(sel, effectivePalette(rules, "console-color", false)[i], consoleColorTokens(dark)))
 		})
 	}
-	t.Run("AC2 --accent and --ok-fill stay the text colour in every block", func(t *testing.T) {
-		checkAccentIsText(t, map[string]map[string]string{lightSel: light, darkSel: dark, mediaSel: media})
+	t.Run("AC2 --accent and --ok-fill stay the text colour in every effective palette", func(t *testing.T) {
+		checkAccentIsText(t, namedPalettes("console-color", effectivePalette(rules, "console-color", false)))
 	})
 	t.Run("AC2 both dark blocks are identical", func(t *testing.T) {
-		checkDarkBlocksIdentical(t, dark, media)
+		checkDarkBlocksIdentical(t, own[1], own[2])
 	})
-	t.Run("AC2 the derived-token check reports a changed text token and a missing one", func(t *testing.T) {
-		console := consoleTokens(false)
-		fixture := consoleColorTokens(false)
+	t.Run("AC2 the override check reports an extra token and a missing one", func(t *testing.T) {
+		fixture := consoleColorOverrideTokens(false)
 		fixture["--muted"] = "#000000"
-		delete(fixture, "--gap")
-		if got := consoleColorDerivedProblems("fixture", fixture, console); len(got) != 2 {
-			t.Errorf("consoleColorDerivedProblems(fixture) = %v, want 2 problems (--muted, --gap)", got)
+		delete(fixture, "--strip-tint")
+		if got := variantOverrideProblems("fixture", fixture); len(got) != 2 {
+			t.Errorf("variantOverrideProblems(fixture) = %v, want 2 problems (--muted, --strip-tint)", got)
 		}
-		if got := consoleColorDerivedProblems("fixture", consoleColorTokens(false), console); len(got) != 0 {
-			t.Errorf("consoleColorDerivedProblems(expected block) = %v, want none", got)
+		if got := variantOverrideProblems("fixture", consoleColorOverrideTokens(true)); len(got) != 0 {
+			t.Errorf("variantOverrideProblems(the overrides) = %v, want none", got)
 		}
 	})
+}
+
+// ruleIndexes returns the source positions of the rules whose selector list holds selector.
+func ruleIndexes(rules []cssRule, selector string) []int {
+	var out []int
+	for i, r := range rules {
+		if r.has(selector) {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+// TestStyleCSS_ConsoleVariantEffectivePalette_AC1 guards that the effective
+// palettes of Console and Console Color, as the test resolver reads them from
+// style.css, equal the values before issue 316 (consoleTokens and
+// consoleColorTokens) key for key in the light, the explicit dark and the OS
+// dark mode, and that every theme's effective light palette holds Clear's keys.
+func TestStyleCSS_ConsoleVariantEffectivePalette_AC1(t *testing.T) {
+	rules := parseCSSRules(readAsset(t, "style.css"))
+	clearLight, _ := blockTokens(rules, selLight)
+
+	for _, c := range []struct {
+		id   string
+		want func(dark bool) map[string]string
+	}{{"console", consoleTokens}, {"console-color", consoleColorTokens}} {
+		modes := effectivePalette(rules, c.id, false)
+		for i, mode := range paletteModeNames {
+			t.Run("AC1 the effective "+c.id+" "+mode+" palette equals the values before the change", func(t *testing.T) {
+				reportAll(t, blockProblems(c.id+" "+mode, modes[i], c.want(i > 0)))
+			})
+		}
+	}
+	for _, id := range []string{"console", "berry", "console-color"} {
+		t.Run("AC1 the effective "+id+" palettes hold the key set of Clear's light block", func(t *testing.T) {
+			reportAll(t, paletteKeySetProblems(id, effectivePalette(rules, id, false), clearLight))
+		})
+	}
+	t.Run("AC1 the resolver overlays Console's block with the variant's and reads other themes alone", func(t *testing.T) {
+		checkResolverOverlay(t)
+	})
+}
+
+// paletteKeySetProblems reports, per mode, the keys of a theme's palette that differ from want's.
+func paletteKeySetProblems(id string, modes [3]map[string]string, want map[string]string) []string {
+	var out []string
+	for i, block := range modes {
+		for _, d := range keySetDiff(block, want) {
+			out = append(out, fmt.Sprintf("%s %s palette compared with Clear's light block: %s", id, paletteModeNames[i], d))
+		}
+	}
+	return out
+}
+
+// checkResolverOverlay runs effectivePalette on a fixture of Console, a variant and Berry.
+func checkResolverOverlay(t *testing.T) {
+	t.Helper()
+	fixture := parseCSSRules(themeFixtureCSS("", []string{"--bg", "--accent"}, []string{"console", "console-x", "berry"}))
+	got := effectivePalette(fixture, "console-x", false)
+	if len(got[0]) != 2 || len(got[1]) != 2 || len(got[2]) != 2 {
+		t.Errorf("effectivePalette(console-x) = %v, want Console's two tokens in each mode", got)
+	}
+	if berry := effectivePalette(fixture, "berry", false); len(berry[0]) != 2 {
+		t.Errorf("effectivePalette(berry) = %v, want its own two tokens", berry)
+	}
+}
+
+// TestStyleCSS_ConsolePaletteWrittenOnce_AC2 guards the layout of issue 316:
+// Console's three palette blocks use the prefix match (one rule each, Clear's
+// key set), Console Color's three blocks hold exactly its 13 overrides with
+// their values and follow Console's in the source, each other Console token is
+// declared in one block per mode, and no selector uses the exact attribute.
+func TestStyleCSS_ConsolePaletteWrittenOnce_AC2(t *testing.T) {
+	rules := parseCSSRules(readAsset(t, "style.css"))
+	clearLight, _ := blockTokens(rules, selLight)
+	console, consoleCounts, consoleSels := ownPalette(rules, "console", false)
+	variant, variantCounts, variantSels := ownPalette(rules, "console-color", false)
+
+	t.Run("AC2 Console's blocks use the prefix match, one rule each", func(t *testing.T) {
+		want := [3]string{consoleScope, consoleScope + `[data-theme="dark"]`, consoleScope + ":not([data-theme])"}
+		if consoleSels != want {
+			t.Fatalf("Console palette selectors = %v, want %v", consoleSels, want)
+		}
+		checkOneRuleEach(t, map[string]int{consoleSels[0]: consoleCounts[0], consoleSels[1]: consoleCounts[1], consoleSels[2]: consoleCounts[2]})
+		for i, block := range console {
+			for _, d := range keySetDiff(block, clearLight) {
+				t.Errorf("%s compared with Clear's light block: %s", consoleSels[i], d)
+			}
+		}
+	})
+	t.Run("AC2 Console Color's blocks are one rule each with exactly the 13 overrides", func(t *testing.T) {
+		checkOneRuleEach(t, map[string]int{variantSels[0]: variantCounts[0], variantSels[1]: variantCounts[1], variantSels[2]: variantCounts[2]})
+		for i, block := range variant {
+			reportAll(t, blockProblems(variantSels[i], block, consoleColorOverrideTokens(i > 0)))
+		}
+	})
+	t.Run("AC2 every other Console token is declared in exactly one block per mode", func(t *testing.T) {
+		reportAll(t, tokensDeclaredOnceProblems(console, variant))
+	})
+	t.Run("AC2 the check of declared-once tokens reports a token written in both blocks", func(t *testing.T) {
+		fixture := [3]map[string]string{{"--a": "1", "--b": "2"}, {"--a": "1"}, {"--a": "1"}}
+		twice := [3]map[string]string{{"--b": "3"}, {}, {}}
+		if got := tokensDeclaredOnceProblems(fixture, twice); len(got) != 1 {
+			t.Errorf("tokensDeclaredOnceProblems(fixture) = %v, want 1 problem (--b in the light blocks of both)", got)
+		}
+	})
+	t.Run("AC2 Console Color's blocks come after Console's three", func(t *testing.T) {
+		checkVariantBlocksAfterConsole(t, rules, consoleSels, variantSels)
+	})
+	t.Run("AC2 no selector of style.css starts with the exact Console attribute", func(t *testing.T) {
+		reportAll(t, exactConsoleSelectors(rules))
+	})
+}
+
+// tokensDeclaredOnceProblems reports, per mode, each token that is in neither
+// of the two blocks, each one declared in both although it is not an override,
+// and each override missing from the variant's block.
+func tokensDeclaredOnceProblems(console, variant [3]map[string]string) []string {
+	var out []string
+	for i, mode := range paletteModeNames {
+		for _, k := range sortedKeys(console[i]) {
+			_, inVariant := variant[i][k]
+			if inVariant != slices.Contains(consoleColorOverrides, k) {
+				out = append(out, fmt.Sprintf("%s: %s is declared in Console's block and %v in the variant's, want exactly one block unless it is an override", mode, k, inVariant))
+			}
+		}
+	}
+	return out
+}
+
+// checkVariantBlocksAfterConsole checks that the first of the variant's blocks follows the last of Console's.
+func checkVariantBlocksAfterConsole(t *testing.T, rules []cssRule, consoleSels, variantSels [3]string) {
+	t.Helper()
+	lastConsole, firstVariant := -1, len(rules)
+	for _, sel := range consoleSels {
+		for _, i := range ruleIndexes(rules, sel) {
+			lastConsole = max(lastConsole, i)
+		}
+	}
+	for _, sel := range variantSels {
+		for _, i := range ruleIndexes(rules, sel) {
+			firstVariant = min(firstVariant, i)
+		}
+	}
+	if lastConsole < 0 || firstVariant == len(rules) {
+		t.Fatalf("style.css: Console's last palette rule at %d, Console Color's first at %d, want both present", lastConsole, firstVariant)
+	}
+	if firstVariant <= lastConsole {
+		t.Errorf("style.css: Console Color's first palette block is rule %d, before Console's last one at %d", firstVariant, lastConsole)
+	}
+}
+
+// paletteState is one mode state of the dashboard: the stored entries, the OS
+// colour scheme and the index of the palette block (light, explicit dark, OS
+// dark) its tokens come from.
+type paletteState struct {
+	name, scheme string
+	entries      map[string]string
+	mode         int
+}
+
+// paletteStates are the four mode states of issue 316, AC1.
+var paletteStates = []paletteState{
+	{"no stored mode, OS light", "light", nil, 0},
+	{"no stored mode, OS dark", "dark", nil, 2},
+	{"stored mode dark", "light", map[string]string{"pimonitor-theme": "dark"}, 1},
+	{"stored mode light, OS dark", "dark", map[string]string{"pimonitor-theme": "light"}, 0},
+}
+
+// computedTokensJS returns the trimmed computed value of each custom property
+// in %s on the document element.
+const computedTokensJS = `(() => {
+  const cs = getComputedStyle(document.documentElement);
+  return Object.fromEntries(%s.map(k => [k, cs.getPropertyValue(k).trim()]));
+})()`
+
+// TestBrowser_PaletteTokens_AC1 guards, in headless Chrome, that for each
+// registered theme and each mode state every token of Clear's light block
+// computes to the value the theme's effective palette gives it in style.css
+// (issue 316, AC1).
+func TestBrowser_PaletteTokens_AC1(t *testing.T) {
+	t.Run("AC1 the comparison reports a differing token and accepts a respelling", func(t *testing.T) {
+		got := map[string]string{"--a": "0.30", "--b": "#F3f4f7", "--c": "1"}
+		want := map[string]string{"--a": ".3", "--b": "#f3f4f7", "--c": "2"}
+		if p := computedTokenProblems("fixture", []string{"--a", "--b", "--c"}, got, want); len(p) != 1 {
+			t.Errorf("computedTokenProblems(fixture) = %v, want only --c", p)
+		}
+	})
+
+	browser := newBrowser(t)
+	rules := parseCSSRules(readAsset(t, "style.css"))
+	clearLight, _ := blockTokens(rules, selLight)
+	keys := sortedKeys(clearLight)
+	keysJSON, err := json.Marshal(keys)
+	if err != nil {
+		t.Fatalf("encode the token names: %v", err)
+	}
+	themes := parseThemeRegistry(readAsset(t, "theme-init.js"))
+	for i, th := range themes {
+		want := effectivePalette(rules, th.id, i == 0)
+		for _, st := range paletteStates {
+			t.Run("AC1 "+th.id+" computes its palette: "+st.name, func(t *testing.T) {
+				entries := map[string]string{"pimonitor-style": th.id}
+				for k, v := range st.entries {
+					entries[k] = v
+				}
+				p := openDashboard(t, browser, newFakeProvider(), dashSetup{Entries: entries, Scheme: st.scheme})
+				got := evalJS[map[string]string](t, p, fmt.Sprintf(computedTokensJS, keysJSON))
+				reportAll(t, computedTokenProblems(th.id+", "+st.name, keys, got, want[st.mode]))
+			})
+		}
+	}
+}
+
+// computedTokenProblems reports each of keys whose computed value in got differs (normCSS) from want.
+func computedTokenProblems(name string, keys []string, got, want map[string]string) []string {
+	var out []string
+	for _, k := range keys {
+		if normCSS(got[k]) != normCSS(want[k]) {
+			out = append(out, fmt.Sprintf("%s: %s computes to %q, want %q", name, k, got[k], want[k]))
+		}
+	}
+	return out
 }
 
 // reportAll reports each problem as a test error.
@@ -2006,10 +2239,9 @@ func TestStyleCSS_ConsoleColorAccents_AC9(t *testing.T) {
 	})
 
 	rules := parseCSSRules(readAsset(t, "style.css"))
-	light, dark, media := themeSelectors("console-color", false)
-	for _, sel := range []string{light, dark, media} {
-		t.Run("AC9 the accents of "+sel+" are cool and reach 3:1", func(t *testing.T) {
-			checkBlockAccents(t, rules, sel)
+	for i, mode := range paletteModeNames {
+		t.Run("AC9 the accents of the Console Color "+mode+" palette are cool and reach 3:1", func(t *testing.T) {
+			checkBlockAccents(t, rules, i)
 		})
 	}
 }
@@ -2035,14 +2267,15 @@ func checkContrastProblems(t *testing.T, got []string) {
 	}
 }
 
-// checkBlockAccents checks the accents of the stylesheet block sel.
-func checkBlockAccents(t *testing.T, rules []cssRule, sel string) {
+// checkBlockAccents checks the accents of the effective palette of Console
+// Color for the mode i (it needs --card-bg, which only Console's block holds).
+func checkBlockAccents(t *testing.T, rules []cssRule, i int) {
 	t.Helper()
-	block, found := blockTokens(rules, sel)
-	if found == 0 {
-		t.Fatalf("style.css: no block %s", sel)
+	block := effectivePalette(rules, "console-color", false)[i]
+	if len(block) == 0 {
+		t.Fatalf("style.css: no %s palette for console-color", paletteModeNames[i])
 	}
-	reportAll(t, accentProblems(sel, block))
+	reportAll(t, accentProblems("console-color "+paletteModeNames[i], block))
 }
 
 // requireConsoleColorRules stops the test when the stylesheet holds no Console Color rule.

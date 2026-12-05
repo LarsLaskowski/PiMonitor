@@ -744,12 +744,12 @@ func numberReads(t *testing.T) map[string][2]float64 {
 	return out
 }
 
-// themeBlockSelectors returns the light, explicit dark and OS dark selectors of the themes clear, console, berry and console-color.
-func themeBlockSelectors() map[string][3]string {
-	out := map[string][3]string{}
+// effectivePalettes returns the effective light, explicit dark and OS-dark
+// token maps of the themes clear, console, berry and console-color, by id.
+func effectivePalettes(rules []cssRule) map[string][3]map[string]string {
+	out := map[string][3]map[string]string{}
 	for _, id := range []string{"clear", "console", "berry", "console-color"} {
-		light, dark, media := themeSelectors(id, id == "clear")
-		out[id] = [3]string{light, dark, media}
+		out[id] = effectivePalette(rules, id, id == "clear")
 	}
 	return out
 }
@@ -822,11 +822,10 @@ func checkKeywordLists(t *testing.T, rules []cssRule, fallbacks map[string]strin
 		if !slices.Contains(allowed, fallbacks[prop]) {
 			t.Errorf("%s: allowed %v lacks Clear's fallback %q", prop, allowed, fallbacks[prop])
 		}
-		for _, sels := range themeBlockSelectors() {
-			for _, sel := range sels {
-				block, _ := blockTokens(rules, sel)
+		for id, modes := range effectivePalettes(rules) {
+			for i, block := range modes {
 				if v := block[prop]; !slices.Contains(allowed, v) {
-					t.Errorf("%s in %s = %q, want one of %v", prop, sel, v, allowed)
+					t.Errorf("%s in the %s %s palette = %q, want one of %v", prop, id, paletteModeNames[i], v, allowed)
 				}
 			}
 		}
@@ -843,12 +842,11 @@ func checkNumberBounds(t *testing.T, rules []cssRule) {
 			t.Errorf("%s: no themeNumber read found", prop)
 			continue
 		}
-		for _, sels := range themeBlockSelectors() {
-			for _, sel := range sels {
-				block, _ := blockTokens(rules, sel)
+		for id, modes := range effectivePalettes(rules) {
+			for i, block := range modes {
 				v, err := strconv.ParseFloat(block[prop], 64)
 				if err != nil || v < bounds[0] || v > bounds[1] {
-					t.Errorf("%s in %s = %q, want a number within %v", prop, sel, block[prop], bounds)
+					t.Errorf("%s in the %s %s palette = %q, want a number within %v", prop, id, paletteModeNames[i], block[prop], bounds)
 				}
 			}
 		}

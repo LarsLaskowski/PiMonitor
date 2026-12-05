@@ -313,7 +313,7 @@ func TestChartJS_BerrySparkline_AC8(t *testing.T) {
 		dot, pad        float64
 	}{
 		{"Clear", selLight, 8, 7},
-		{"Console", `:root[data-style="console"]`, 8, 7},
+		{"Console", consoleScope, 8, 7},
 		{"Berry", `:root[data-style="berry"]`, 10, 8},
 	} {
 		t.Run("AC8 "+c.theme+" inset keeps its dot and ring inside the canvas", func(t *testing.T) {
