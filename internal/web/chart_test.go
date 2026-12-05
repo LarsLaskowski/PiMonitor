@@ -471,6 +471,74 @@ func TestBrowser_DetailChartFillAlpha_AC1(t *testing.T) {
 	}
 }
 
+// TestBrowser_CardSparklineFillAlpha_AC2 checks, in headless Chrome, that with
+// Console Color active the card sparklines keep the Clear fill alpha of their
+// card and the card accent as the fill colour, in each of the four mode states
+// (issue 318, AC2).
+func TestBrowser_CardSparklineFillAlpha_AC2(t *testing.T) {
+	browser := newBrowser(t)
+	for _, st := range paletteStates {
+		t.Run("AC2 console-color card sparkline fill: "+st.name, func(t *testing.T) {
+			p := openThemeState(t, browser, "console-color", st)
+			alpha := 0.12
+			if st.mode != 0 {
+				alpha = 0.14
+			}
+			for sel, token := range map[string]string{
+				"#cpu-sparkline":  "--accent-cpu",
+				"#temp-sparkline": "--accent-temperature",
+			} {
+				got := areaFill(t, p, sel)
+				reportAll(t, fillProblems(sel+", "+st.name, got, alpha, rootToken(t, p, token)))
+			}
+		})
+	}
+}
+
+// sparkAlphaThemes are the fill alphas (light, dark) of the themes that keep
+// one alpha for the cards and the detail chart (issue 318, AC3).
+var sparkAlphaThemes = []struct {
+	id          string
+	light, dark float64
+}{
+	{"clear", 0.28, 0.30},
+	{"console", 0.07, 0.09},
+	{"berry", 0.26, 0.30},
+}
+
+// TestBrowser_SparklineFillAlphaOtherThemes_AC3 checks, in headless Chrome,
+// that in Clear, Console and Berry both card sparklines and the detail chart
+// draw their area fill with the theme's alpha in each of the four mode states
+// (issue 318, AC3).
+func TestBrowser_SparklineFillAlphaOtherThemes_AC3(t *testing.T) {
+	browser := newBrowser(t)
+	for _, th := range sparkAlphaThemes {
+		for _, st := range paletteStates {
+			t.Run("AC3 "+th.id+" fill alpha: "+st.name, func(t *testing.T) {
+				p := openThemeState(t, browser, th.id, st)
+				openCPUDetail(t, p)
+				alpha := th.light
+				if st.mode != 0 {
+					alpha = th.dark
+				}
+				checkFillAlphas(t, p, th.id+", "+st.name, alpha)
+			})
+		}
+	}
+}
+
+// checkFillAlphas checks that the two card sparklines and the detail chart
+// draw their area fill with alpha.
+func checkFillAlphas(t *testing.T, p *dashPage, what string, alpha float64) {
+	t.Helper()
+	for _, sel := range []string{"#cpu-sparkline", "#temp-sparkline", "#detail-chart"} {
+		got := areaFill(t, p, sel)
+		if math.Abs(got.Alpha-alpha) > fillAlphaTol {
+			t.Errorf("%s, %s: fill alpha = %v, want %v", what, sel, got.Alpha, alpha)
+		}
+	}
+}
+
 // TestBrowser_DetailChartAlphaOnSwitch_AC6 checks that switching the theme or
 // the mode while the detail dialog is open redraws the detail chart with the
 // new theme's fill alpha (issue 318, AC6).

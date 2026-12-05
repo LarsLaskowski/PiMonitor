@@ -1038,14 +1038,16 @@ func detailModalHTML(html string) string {
 	return html[start : start+end]
 }
 
-// checkThemeReadersKeepRoot checks that themeNumber and themeKeyword read the root's style.
+// checkThemeReadersKeepRoot checks that themeNumber passes its element on to
+// themeValue and that themeKeyword reads the root's style.
 func checkThemeReadersKeepRoot(t *testing.T, initJS string) {
 	t.Helper()
-	for _, fn := range []string{"function themeNumber(", "function themeKeyword("} {
-		body := jsFunctionBody(initJS, fn)
-		if !strings.Contains(body, "themeValue(name)") || strings.Contains(body, "themeValue(name,") {
-			t.Errorf("%s: expected a read of the root, themeValue(name)", fn)
-		}
+	number := jsFunctionBody(initJS, "function themeNumber(")
+	requireContains(t, "theme-init.js", initJS, "function themeNumber(name, min, max, el)")
+	requireContains(t, "themeNumber", number, "themeValue(name, el)")
+	keyword := jsFunctionBody(initJS, "function themeKeyword(")
+	if !strings.Contains(keyword, "themeValue(name)") || strings.Contains(keyword, "themeValue(name,") {
+		t.Errorf("function themeKeyword(: expected a read of the root, themeValue(name)")
 	}
 }
 
@@ -1090,7 +1092,7 @@ func TestThemeInit_ColorFromElement_AC7(t *testing.T) {
 			t.Error("themeValue: expected the element's style, not the root's")
 		}
 	})
-	t.Run("AC7 themeColor passes the element on and themeNumber and themeKeyword keep the root", func(t *testing.T) {
+	t.Run("AC7 themeColor and themeNumber pass the element on and themeKeyword keeps the root", func(t *testing.T) {
 		requireContains(t, "theme-init.js", initJS, "function themeColor(name, el)")
 		requireContains(t, "themeColor", jsFunctionBody(initJS, "function themeColor("), "themeValue(name, el)")
 		checkThemeReadersKeepRoot(t, initJS)
