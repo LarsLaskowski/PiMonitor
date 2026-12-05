@@ -1840,3 +1840,55 @@ func TestBrowser_ThemeNumber_AC5(t *testing.T) {
 		}
 	})
 }
+
+// TestAppJS_StylePickerClear_AC1 checks that buildStylePicker empties the
+// picker without innerHTML (#319 AC1).
+func TestAppJS_StylePickerClear_AC1(t *testing.T) {
+	t.Run("AC1 buildStylePicker clears with replaceChildren, not innerHTML", func(t *testing.T) {
+		body := jsFunctionBody(readAsset(t, "app.js"), "function buildStylePicker(")
+		if body == "" {
+			t.Fatal("app.js defines no function buildStylePicker(")
+		}
+		requireContains(t, "buildStylePicker", body, "options.replaceChildren()")
+		if strings.Contains(body, "innerHTML") {
+			t.Errorf("buildStylePicker contains innerHTML, want the picker emptied with replaceChildren()")
+		}
+	})
+}
+
+// defaultReadProblems reports the reads of the default theme id in src (named
+// where) that are not PIMONITOR_THEMES[0].id: an optional-chaining read.
+func defaultReadProblems(where, src string) []string {
+	var problems []string
+	if strings.Contains(src, "PIMONITOR_THEMES[0]?.") {
+		problems = append(problems, where+" reads PIMONITOR_THEMES[0]?. with optional chaining")
+	}
+	return problems
+}
+
+// TestAssets_DefaultThemeRead_AC2 checks that the default theme id is read in
+// one form in both scripts (#319 AC2).
+func TestAssets_DefaultThemeRead_AC2(t *testing.T) {
+	t.Run("AC2 every default-id read is PIMONITOR_THEMES[0].id", func(t *testing.T) {
+		for _, name := range []string{"app.js", "theme-init.js"} {
+			src := readAsset(t, name)
+			requireContains(t, name, src, "PIMONITOR_THEMES[0].id")
+			for _, p := range defaultReadProblems(name, src) {
+				t.Error(p)
+			}
+		}
+		for _, name := range []string{"index.html", "style.css", "chart.js", "gauge.js"} {
+			for _, p := range defaultReadProblems(name, readAsset(t, name)) {
+				t.Error(p)
+			}
+		}
+	})
+	t.Run("AC2 the check reports an optional-chaining read", func(t *testing.T) {
+		if got := defaultReadProblems("fixture", "const id = PIMONITOR_THEMES[0]?.id;"); len(got) != 1 {
+			t.Errorf("problems for an optional-chaining read = %v, want one", got)
+		}
+		if got := defaultReadProblems("fixture", "const id = PIMONITOR_THEMES[0].id;"); len(got) != 0 {
+			t.Errorf("problems for a plain read = %v, want none", got)
+		}
+	})
+}
