@@ -131,6 +131,9 @@ Existing test code the change affects, adapted by the Tester in step 5:
   `--card-spark-fill-alpha` to 0.12 / 0.14 and leaves `--spark-fill-alpha` at Console's; doc comments naming the
   overrides follow. The fixture of "the override check reports an extra token and a missing one" keeps working.
 - `canvasDraws` and the `__pm.draws` result gain `fills` (above); existing users read only `Draws`/`Arcs`.
+- `checkThemeReadersKeepRoot` (`theme_test.go:1042`, in `TestThemeInit_ColorFromElement_AC7`) pins
+  `themeNumber` to `themeValue(name)`: it now requires `function themeNumber(name, min, max, el)` and
+  `themeValue(name, el)` in its body, `themeKeyword` still `themeValue(name)` only (added in step 6, decide).
 - `checkTintsZero`, `gauge_test.go:145`, `:320` and `drawingReads` are unaffected (`themeReaderRE` matches a fourth
   argument).
 
