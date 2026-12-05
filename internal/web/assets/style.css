@@ -31,6 +31,7 @@
   --btn-tint: 8%;
   --btn-border-tint: 30%;
   --spark-fill-alpha: 0.28;
+  --card-spark-fill-alpha: 0.28;
   --strip-tint: 0%;
   --track-tint: 0%;
   --dialog-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
@@ -89,6 +90,7 @@
   --btn-tint: 14%;
   --btn-border-tint: 35%;
   --spark-fill-alpha: 0.30;
+  --card-spark-fill-alpha: 0.30;
   --strip-tint: 0%;
   --track-tint: 0%;
   --dialog-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
@@ -144,6 +146,7 @@
     --btn-tint: 14%;
     --btn-border-tint: 35%;
     --spark-fill-alpha: 0.30;
+    --card-spark-fill-alpha: 0.30;
     --strip-tint: 0%;
     --track-tint: 0%;
     --dialog-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
@@ -203,6 +206,7 @@
   --btn-tint: 0%;
   --btn-border-tint: 100%;
   --spark-fill-alpha: 0.07;
+  --card-spark-fill-alpha: 0.07;
   --strip-tint: 0%;
   --track-tint: 0%;
   --dialog-shadow: 0 0 0 transparent;
@@ -257,6 +261,7 @@
   --btn-tint: 0%;
   --btn-border-tint: 100%;
   --spark-fill-alpha: 0.09;
+  --card-spark-fill-alpha: 0.09;
   --strip-tint: 0%;
   --track-tint: 0%;
   --dialog-shadow: 0 0 0 transparent;
@@ -312,6 +317,7 @@
     --btn-tint: 0%;
     --btn-border-tint: 100%;
     --spark-fill-alpha: 0.09;
+    --card-spark-fill-alpha: 0.09;
     --strip-tint: 0%;
     --track-tint: 0%;
     --dialog-shadow: 0 0 0 transparent;
@@ -369,6 +375,7 @@
   --btn-tint: 8%;
   --btn-border-tint: 30%;
   --spark-fill-alpha: 0.26;
+  --card-spark-fill-alpha: 0.26;
   --strip-tint: 0%;
   --track-tint: 0%;
   --dialog-shadow: 0 1px 2px rgba(40, 20, 50, 0.05), 0 10px 28px rgba(40, 20, 50, 0.07);
@@ -423,6 +430,7 @@
   --btn-tint: 14%;
   --btn-border-tint: 35%;
   --spark-fill-alpha: 0.30;
+  --card-spark-fill-alpha: 0.30;
   --strip-tint: 0%;
   --track-tint: 0%;
   --dialog-shadow: 0 0 0 transparent;
@@ -478,6 +486,7 @@
     --btn-tint: 14%;
     --btn-border-tint: 35%;
     --spark-fill-alpha: 0.30;
+    --card-spark-fill-alpha: 0.30;
     --strip-tint: 0%;
     --track-tint: 0%;
     --dialog-shadow: 0 0 0 transparent;
@@ -502,7 +511,7 @@
 }
 
 /* Console Color theme (`data-style="console-color"`): Console's three blocks (applied by the prefix
-   match) overridden by the ten cool per-card accents, the sparkline fill alpha and the two tints (issue #304); --accent and --ok-fill stay the
+   match) overridden by the ten cool per-card accents, the card sparkline fill alpha (--card-spark-fill-alpha) and the two tints (issues #304, #318); --accent and --ok-fill stay the
    text colour on the root and become the card accent inside a card (section at the end of this file). */
 :root[data-style="console-color"] {
   --accent-system: #2563eb;
@@ -515,7 +524,7 @@
   --accent-disks: #0d9488;
   --accent-network: #0284c7;
   --accent-openhab: #0891b2;
-  --spark-fill-alpha: 0.12;
+  --card-spark-fill-alpha: 0.12;
   --strip-tint: 5%;
   --track-tint: 14%;
 }
@@ -531,7 +540,7 @@
   --accent-disks: #2dd4bf;
   --accent-network: #38bdf8;
   --accent-openhab: #22d3ee;
-  --spark-fill-alpha: 0.14;
+  --card-spark-fill-alpha: 0.14;
   --strip-tint: 7%;
   --track-tint: 14%;
 }
@@ -548,7 +557,7 @@
     --accent-disks: #2dd4bf;
     --accent-network: #38bdf8;
     --accent-openhab: #22d3ee;
-    --spark-fill-alpha: 0.14;
+    --card-spark-fill-alpha: 0.14;
     --strip-tint: 7%;
     --track-tint: 14%;
   }
@@ -2353,12 +2362,14 @@ footer {
 
 /* Console Color: Console's rules plus a per-card accent. Every selector is the Console Color scope plus the tail
    of the Console rule it overrides, so source order decides; this section follows every Console rule. Inside a
-   card --accent and --ok-fill (the sparkline, gauge and bar fill colours) are the card's accent; on the root they
-   stay the text colour. */
+   card --accent and --ok-fill (the sparkline, gauge and bar fill colours) are the card's accent and
+   --spark-fill-alpha is the card's sparkline fill alpha (--card-spark-fill-alpha); on the root they stay the text
+   colour and Console's alpha, which the detail chart draws with. */
 
 :root[data-style="console-color"] .card {
   --accent: var(--card-accent);
   --ok-fill: var(--card-accent);
+  --spark-fill-alpha: var(--card-spark-fill-alpha);
   border-top: 2px solid var(--card-accent);
 }
 

@@ -229,7 +229,8 @@ func (f *fakeProvider) OpenHAB() collector.OpenHABStatus {
 // setInterval, which app.js arms last in its initial load. Storage starts with
 // the setup's entries, optionally blocked (reading localStorage throws) or with
 // a throwing setItem. The 2D context counts the draws of each canvas (one per
-// clearRect) and keeps the arc spans of its latest draw.
+// clearRect) and keeps the arc spans and the alpha and fill style of each
+// fill of its latest draw.
 const dashboardInitScript = `(function () {
   const setup = %s;
   const timers = [];
@@ -262,19 +263,20 @@ const dashboardInitScript = `(function () {
 
   const canvases = new Map();
   const info = canvas => {
-    if (!canvases.has(canvas)) canvases.set(canvas, { draws: 0, arcs: [] });
+    if (!canvases.has(canvas)) canvases.set(canvas, { draws: 0, arcs: [], fills: [] });
     return canvases.get(canvas);
   };
   const proto = CanvasRenderingContext2D.prototype;
   const wrap = (name, note) => {
     const original = proto[name];
     proto[name] = function (...args) {
-      note(info(this.canvas), args);
+      note(info(this.canvas), args, this);
       return original.apply(this, args);
     };
   };
-  wrap('clearRect', i => { i.draws++; i.arcs = []; });
+  wrap('clearRect', i => { i.draws++; i.arcs = []; i.fills = []; });
   wrap('arc', (i, args) => { i.arcs.push(args[4] - args[3]); });
+  wrap('fill', (i, args, ctx) => { i.fills.push({ alpha: ctx.globalAlpha, style: String(ctx.fillStyle) }); });
 
   window.__pm = {
     ready,
@@ -286,7 +288,7 @@ const dashboardInitScript = `(function () {
     draws(selector) {
       const canvas = document.querySelector(selector);
       const i = canvas && canvases.get(canvas);
-      return i ? { draws: i.draws, arcs: i.arcs.slice() } : { draws: 0, arcs: [] };
+      return i ? { draws: i.draws, arcs: i.arcs.slice(), fills: i.fills.slice() } : { draws: 0, arcs: [], fills: [] };
     },
     stored(key) { return storage.getItem(key); },
     finish() { document.getAnimations().forEach(a => a.finish()); },
@@ -475,8 +477,16 @@ func (p *dashPage) fire(t *testing.T, delay int) {
 
 // canvasDraws is what the instrumented context recorded for a canvas.
 type canvasDraws struct {
-	Draws int       `json:"draws"`
-	Arcs  []float64 `json:"arcs"`
+	Draws int          `json:"draws"`
+	Arcs  []float64    `json:"arcs"`
+	Fills []canvasFill `json:"fills"`
+}
+
+// canvasFill is the alpha and the fill style (as the context serialises it) of
+// one fill() call; the area fill of a sparkline is the first of a draw.
+type canvasFill struct {
+	Alpha float64 `json:"alpha"`
+	Style string  `json:"style"`
 }
 
 // draws returns the draws of the canvas selector matches.

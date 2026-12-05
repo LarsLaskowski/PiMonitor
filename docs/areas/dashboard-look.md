@@ -57,7 +57,7 @@ sizes and contrast. The user viewing the Pi in a browser relies on it. What the 
   `0 0 0 transparent`, like Console's.
 - Console Color has three blocks that hold only what differs from Console's: ten per-card accents from blue, sky, cyan and teal
   only (light, then dark: system and load and memory `#2563eb`/`#60a5fa`, updates and network `#0284c7`/`#38bdf8`,
-  uptime and temperature and disks `#0d9488`/`#2dd4bf`, CPU and openHAB `#0891b2`/`#22d3ee`), `--spark-fill-alpha` 0.12
+  uptime and temperature and disks `#0d9488`/`#2dd4bf`, CPU and openHAB `#0891b2`/`#22d3ee`), `--card-spark-fill-alpha` 0.12
   (light) or 0.14 (dark), `--strip-tint` 5 % (light) or 7 % (dark) and `--track-tint` 14 % (the rest comes from Console's blocks); the two dark blocks are
   identical, and `--accent` and `--ok-fill` stay the mode's `--text` hex on the root. It takes every Console rule
   through the prefix match; its own rules start with `:root[data-style="console-color"]`, come after every Console
@@ -66,7 +66,8 @@ sizes and contrast. The user viewing the Pi in a browser relies on it. What the 
   Berry's is transparent in light and `#2c2832` in dark), `--pill-tint` (20 % in Clear and Console), `--gauge-shape`
   (`half`) and `--spark-dot-size` (8), and `--strip-tint` and `--track-tint` (`0%` outside Console Color, which alone
   reads them); the unscoped card, header-button and dialog borders and the badge tints read the others, so Clear and
-  Console look as before.
+  Console look as before. Every palette block of Clear, Console and Berry also declares `--card-spark-fill-alpha`, equal to its
+  `--spark-fill-alpha`; Console Color's blocks override it (above), and only Console Color's card rule reads it.
 - Reasons: [0038](../decisions/0038-dashboard-mode-and-theme-as-token-overrides.md),
   [0041](../decisions/0041-theme-choice-per-browser-as-pimonitor-style.md),
   [0042](../decisions/0042-theme-registry-in-theme-init-js.md),
@@ -78,7 +79,7 @@ sizes and contrast. The user viewing the Pi in a browser relies on it. What the 
 
 - The canvas renderers read exactly these custom properties through `themeColor`, `themeNumber` and `themeKeyword`
   of `theme-init.js` (`themeColor` reads the computed style of the element it is given, the canvas a sparkline, gauge
-  or openHAB chart draws on, and the document root when none is given; the numbers and keywords are root reads): the colors `--accent`, `--muted`, `--card-bg`, `--track`, `--border`, `--ok-fill`, `--warn` and
+  or openHAB chart draws on, and the document root when none is given; `themeNumber` reads the element it is given too and the root when none is given; `--spark-fill-alpha` is read from the sparkline's canvas, the other numbers and the keywords from the root): the colors `--accent`, `--muted`, `--card-bg`, `--track`, `--border`, `--ok-fill`, `--warn` and
   `--crit`; the numbers `--spark-fill-alpha` (0 to 1), `--spark-line-width` (0.5 to 6), `--gauge-width` (1 to
   12) and `--spark-dot-size` (2 to 16); the keywords `--spark-shape` (`line`, `step`), `--spark-fill` (`fade`, `flat`), `--spark-dot` (`ring`,
   `none`), `--spark-grid` (`none`, `lines`), `--gauge-cap` (`round`, `butt`) and `--gauge-shape` (`half`, `ring`). An empty or unparseable value, a
@@ -100,7 +101,7 @@ sizes and contrast. The user viewing the Pi in a browser relies on it. What the 
   ([0043](../decisions/0043-console-colour-only-for-warn-and-crit.md)).
 - Console Color draws `ok` text in `--text` like Console and the `ok` fill, the sparklines and the openHAB RSS line in
   the card's accent: inside a card `--accent` and `--ok-fill` are `var(--card-accent)`, so the canvas of that card
-  computes them; the detail chart is in no card and keeps `--text`. `warn` and `crit` text and fills are Console's.
+  computes them, and `--spark-fill-alpha` is `var(--card-spark-fill-alpha)` (0.12 light, 0.14 dark); the detail chart is in no card and keeps `--text` and Console's fill alpha (0.07 light, 0.09 dark). `warn` and `crit` text and fills are Console's.
   Each card has a 2 px top border in its accent, which the openHAB warning state replaces with `--warn` on the top
   side too, and a heading strip tinted with the accent at `--strip-tint`, its top corners inside the sides and the top
   border. The card icon, the chevron and the network arrows are in the accent, the Updates button has a `--text`

@@ -1,6 +1,9 @@
 package web
 
 import (
+	"context"
+	"fmt"
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
@@ -47,7 +50,7 @@ func checkSparklineStyle(t *testing.T, js, body string) {
 	t.Helper()
 	checkAssetParts(t, []assetCheck{
 		{"drawSparkline", body, []string{
-			"sparkStyle(", "drawSparkGrid(", "fillSparkline(", "traceSparkline(", "drawSparkDot(",
+			"sparkStyle(canvas)", "drawSparkGrid(", "fillSparkline(", "traceSparkline(", "drawSparkDot(",
 			"ctx.lineJoin = 'round'", "ctx.stroke()", "themeColor('--accent', canvas)",
 		}},
 		{"fillSparkline (fade)", jsFunctionBody(js, "function fillSparkline("), []string{
@@ -55,7 +58,7 @@ func checkSparklineStyle(t *testing.T, js, body string) {
 		}},
 		{"drawSparkDot (ring)", jsFunctionBody(js, "function drawSparkDot("), []string{"arc(", "cardBg"}},
 		{"sparkStyle", jsFunctionBody(js, "function sparkStyle("), []string{
-			"themeNumber('--spark-line-width'", "themeNumber('--spark-fill-alpha'", "themeColor('--card-bg')",
+			"themeNumber('--spark-line-width'", "themeNumber('--spark-fill-alpha', 0, 1, canvas)", "themeColor('--card-bg')",
 		}},
 	})
 	checkAssetPartsAbsent(t, []assetCheck{
@@ -150,7 +153,7 @@ func checkSparklinePad(t *testing.T, js, body string) {
 	if ring == nil || ring[1] != strconv.Itoa(sparkDotRing) {
 		t.Fatalf("chart.js: SPARK_DOT_RING = %v, want a file constant `const SPARK_DOT_RING = %d;`", ring, sparkDotRing)
 	}
-	if style, pad, guard := strings.Index(body, "const style = sparkStyle();"), strings.Index(body, "const pad"), strings.Index(body, "points.length < 2"); guard < 0 || style < guard || pad < style {
+	if style, pad, guard := strings.Index(body, "const style = sparkStyle(canvas);"), strings.Index(body, "const pad"), strings.Index(body, "points.length < 2"); guard < 0 || style < guard || pad < style {
 		t.Errorf("chart.js drawSparkline: guard at %d, sparkStyle() at %d, pad at %d, want that order (the style is read before the inset, after the guard)", guard, style, pad)
 	}
 	fallbackDot, err := strconv.ParseFloat(parseDrawingFallbacks(readAsset(t, "theme-init.js"))["--spark-dot-size"], 64)
@@ -377,5 +380,195 @@ func checkThemeSparkInset(t *testing.T, rules []cssRule, theme, selector string,
 	}
 	if got := sparkPad(size); got != pad {
 		t.Errorf("%s: inset = %v, want %v (dot radius %v plus the %d px ring)", theme, got, pad, size/2, sparkDotRing)
+	}
+}
+
+// fillAlphaTol is the tolerance of a compared fill alpha: the context keeps
+// globalAlpha as a float32.
+const fillAlphaTol = 1e-6
+
+// openThemeState opens the dashboard with theme stored in the mode state st.
+func openThemeState(t *testing.T, browser context.Context, theme string, st paletteState) *dashPage {
+	t.Helper()
+	entries := map[string]string{"pimonitor-style": theme}
+	for k, v := range st.entries {
+		entries[k] = v
+	}
+	return openDashboard(t, browser, newFakeProvider(), dashSetup{Entries: entries, Scheme: st.scheme})
+}
+
+// openCPUDetail opens the detail dialog of the CPU card.
+func openCPUDetail(t *testing.T, p *dashPage) {
+	t.Helper()
+	p.do(t, "document.getElementById('card-cpu').click()")
+}
+
+// rootToken returns the computed value of the custom property name on the root.
+func rootToken(t *testing.T, p *dashPage, name string) string {
+	t.Helper()
+	return evalJS[string](t, p, fmt.Sprintf("getComputedStyle(document.documentElement).getPropertyValue(%q).trim()", name))
+}
+
+// areaFill returns the first fill of the latest draw of the canvas selector
+// matches: the area fill of a sparkline. It fails the test without one, so a
+// canvas that drew no fill never passes vacuously.
+func areaFill(t *testing.T, p *dashPage, selector string) canvasFill {
+	t.Helper()
+	fills := p.draws(t, selector).Fills
+	if len(fills) == 0 {
+		t.Fatalf("%s: the latest draw recorded no fill", selector)
+	}
+	return fills[0]
+}
+
+// fillProblems reports an area fill whose alpha or colour differs from want.
+func fillProblems(what string, got canvasFill, alpha float64, color string) []string {
+	var out []string
+	if math.Abs(got.Alpha-alpha) > fillAlphaTol {
+		out = append(out, fmt.Sprintf("%s: fill alpha = %v, want %v", what, got.Alpha, alpha))
+	}
+	if normCSS(got.Style) != normCSS(color) {
+		out = append(out, fmt.Sprintf("%s: fill style = %q, want %q", what, got.Style, color))
+	}
+	return out
+}
+
+// consoleFillAlpha is Console's sparkline fill alpha in the mode of st.
+func consoleFillAlpha(st paletteState) float64 {
+	if st.mode == 0 {
+		return 0.07
+	}
+	return 0.09
+}
+
+// TestBrowser_DetailChartFillAlpha_AC1 checks, in headless Chrome, that the
+// detail chart's area fill has Console's alpha and the root --text colour with
+// Console Color active as with Console, in each of the four mode states
+// (issue 318, AC1).
+func TestBrowser_DetailChartFillAlpha_AC1(t *testing.T) {
+	t.Run("AC1 the fill comparison reports a wrong alpha and a wrong colour and accepts a respelling", func(t *testing.T) {
+		if got := fillProblems("fixture", canvasFill{Alpha: 0.12, Style: "#0B0F14"}, 0.07, "#0b0f14"); len(got) != 1 {
+			t.Errorf("fillProblems(alpha 0.12) = %v, want only the alpha", got)
+		}
+		if got := fillProblems("fixture", canvasFill{Alpha: 0.07, Style: "#111111"}, 0.07, "#0b0f14"); len(got) != 1 {
+			t.Errorf("fillProblems(colour #111111) = %v, want only the colour", got)
+		}
+		if got := fillProblems("fixture", canvasFill{Alpha: 0.07, Style: "#0B0F14"}, 0.07, "#0b0f14"); len(got) != 0 {
+			t.Errorf("fillProblems(equal) = %v, want none", got)
+		}
+	})
+
+	browser := newBrowser(t)
+	for _, theme := range []string{"console-color", "console"} {
+		for _, st := range paletteStates {
+			t.Run("AC1 "+theme+" detail chart fill: "+st.name, func(t *testing.T) {
+				p := openThemeState(t, browser, theme, st)
+				openCPUDetail(t, p)
+				got := areaFill(t, p, "#detail-chart")
+				reportAll(t, fillProblems(theme+", "+st.name, got, consoleFillAlpha(st), rootToken(t, p, "--text")))
+			})
+		}
+	}
+}
+
+// TestBrowser_CardSparklineFillAlpha_AC2 checks, in headless Chrome, that with
+// Console Color active the card sparklines keep their card's fill alpha (0.12
+// light, 0.14 dark) and the card accent as the fill colour, in each of the four
+// mode states (issue 318, AC2).
+func TestBrowser_CardSparklineFillAlpha_AC2(t *testing.T) {
+	browser := newBrowser(t)
+	for _, st := range paletteStates {
+		t.Run("AC2 console-color card sparkline fill: "+st.name, func(t *testing.T) {
+			p := openThemeState(t, browser, "console-color", st)
+			alpha := 0.12
+			if st.mode != 0 {
+				alpha = 0.14
+			}
+			for sel, token := range map[string]string{
+				"#cpu-sparkline":  "--accent-cpu",
+				"#temp-sparkline": "--accent-temperature",
+			} {
+				got := areaFill(t, p, sel)
+				reportAll(t, fillProblems(sel+", "+st.name, got, alpha, rootToken(t, p, token)))
+			}
+		})
+	}
+}
+
+// sparkAlphaThemes are the fill alphas (light, dark) of the themes that keep
+// one alpha for the cards and the detail chart (issue 318, AC3).
+var sparkAlphaThemes = []struct {
+	id          string
+	light, dark float64
+}{
+	{"clear", 0.28, 0.30},
+	{"console", 0.07, 0.09},
+	{"berry", 0.26, 0.30},
+}
+
+// TestBrowser_SparklineFillAlphaOtherThemes_AC3 checks, in headless Chrome,
+// that in Clear, Console and Berry both card sparklines and the detail chart
+// draw their area fill with the theme's alpha in each of the four mode states
+// (issue 318, AC3).
+func TestBrowser_SparklineFillAlphaOtherThemes_AC3(t *testing.T) {
+	browser := newBrowser(t)
+	for _, th := range sparkAlphaThemes {
+		for _, st := range paletteStates {
+			t.Run("AC3 "+th.id+" fill alpha: "+st.name, func(t *testing.T) {
+				p := openThemeState(t, browser, th.id, st)
+				openCPUDetail(t, p)
+				alpha := th.light
+				if st.mode != 0 {
+					alpha = th.dark
+				}
+				checkFillAlphas(t, p, th.id+", "+st.name, alpha)
+			})
+		}
+	}
+}
+
+// checkFillAlphas checks that the two card sparklines and the detail chart
+// draw their area fill with alpha.
+func checkFillAlphas(t *testing.T, p *dashPage, what string, alpha float64) {
+	t.Helper()
+	for _, sel := range []string{"#cpu-sparkline", "#temp-sparkline", "#detail-chart"} {
+		got := areaFill(t, p, sel)
+		if math.Abs(got.Alpha-alpha) > fillAlphaTol {
+			t.Errorf("%s, %s: fill alpha = %v, want %v", what, sel, got.Alpha, alpha)
+		}
+	}
+}
+
+// TestBrowser_DetailChartAlphaOnSwitch_AC6 checks that switching the theme or
+// the mode while the detail dialog is open redraws the detail chart with the
+// new theme's fill alpha (issue 318, AC6).
+func TestBrowser_DetailChartAlphaOnSwitch_AC6(t *testing.T) {
+	browser := newBrowser(t)
+	p := openDashboard(t, browser, newFakeProvider(), dashSetup{Scheme: "light"})
+	openLayoutDialog(t, p) // builds the theme picker
+	p.do(t, "document.getElementById('layout-modal-close').click()")
+	openCPUDetail(t, p)
+	pickTheme := func(id string) {
+		p.do(t, fmt.Sprintf(`{ const radio = document.querySelector('#style-options input[value=%q]');
+			radio.checked = true; radio.dispatchEvent(new Event('change')); }`, id))
+	}
+	steps := []struct {
+		what  string
+		do    func()
+		alpha float64
+	}{
+		{"Clear, OS light, when opened", func() {}, 0.28},
+		{"Console Color chosen", func() { pickTheme("console-color") }, 0.07},
+		{"OS scheme dark", func() { p.setScheme(t, "dark") }, 0.09},
+		{"Clear chosen again", func() { pickTheme("clear") }, 0.30},
+	}
+	for _, step := range steps {
+		step.do()
+		t.Run("AC6 "+step.what, func(t *testing.T) {
+			got := areaFill(t, p, "#detail-chart")
+			if math.Abs(got.Alpha-step.alpha) > fillAlphaTol {
+				t.Errorf("%s: detail chart fill alpha = %v, want %v", step.what, got.Alpha, step.alpha)
+			}
+		})
 	}
 }
