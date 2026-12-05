@@ -595,7 +595,8 @@ func monoRules(rules []cssRule) []cssRule {
 }
 
 // consoleMonoStack is the one system monospace stack of Console and Console
-// Color: macOS, Windows, Linux desktops and Raspberry Pi OS, in that order.
+// Color, with families for macOS, Windows, Linux desktops and Raspberry Pi OS
+// and the generic monospace last.
 const consoleMonoStack = `ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, "Liberation Mono", "DejaVu Sans Mono", monospace`
 
 // checkMonoStack checks the whole stack, in order, and that it is declared once.
