@@ -44,6 +44,10 @@ sizes and contrast. The user viewing the Pi in a browser relies on it. What the 
   selector starts with `:root[data-style|="console"]`, the prefix match that applies to the id `console` and to every id
   starting with `console-` (a new theme id must not start with `console-` unless it is a Console variant); a test (`theme_test.go`) guards this against its list of Console variants and rejects the prefix match on `data-style` for any other value; the palette blocks stay
   exact (`="console"`). Only the unit gap `.metric-unit::before` is an unscoped rule.
+  Its typeface is one system monospace stack, declared once for `body`, `button` and `input`:
+  `ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, "Liberation Mono", "DejaVu Sans Mono", monospace`
+  — SF Mono and Menlo for macOS, Cascadia Mono, Segoe UI Mono and Consolas for Windows, Liberation Mono for Linux
+  desktops, DejaVu Sans Mono for Raspberry Pi OS; no font file is shipped.
 - Berry (soft, rounded, one accent) has the same three blocks, with a raspberry `--accent` and every `--accent-<card>`
   equal to it, and its look beyond tokens is rules whose every selector starts with `:root[data-style="berry"]`,
   without `!important`. Its light `--ok-ink` is `#166534`, darker than Clear's, so the Pi-hole pill reaches 4.5:1
