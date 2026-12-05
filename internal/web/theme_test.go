@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"fmt"
+	"maps"
 	"math"
 	"regexp"
 	"slices"
@@ -100,13 +101,56 @@ func drawingReads(t *testing.T) []string {
 }
 
 // themeSelectors returns the selectors of a theme's light, explicit dark and
-// OS-dark blocks; the default theme (Clear) is unscoped.
+// OS-dark blocks; the default theme (Clear) is unscoped, and Console's blocks
+// use the prefix match so they also apply to every Console variant (decision
+// 0049, issue 316).
 func themeSelectors(id string, isDefault bool) (light, dark, media string) {
 	if isDefault {
 		return selLight, selDark, selMediaDark
 	}
 	base := fmt.Sprintf(`:root[data-style="%s"]`, id)
+	if id == "console" {
+		base = consoleScope
+	}
 	return base, base + `[data-theme="dark"]`, base + ":not([data-theme])"
+}
+
+// isConsoleVariant reports whether id is a Console variant: an id starting
+// with "console-" (decision 0049).
+func isConsoleVariant(id string) bool {
+	return strings.HasPrefix(id, "console-")
+}
+
+// paletteModeNames names the three palette blocks of a theme in the order of
+// themeSelectors.
+var paletteModeNames = [3]string{"light", "dark", "OS-dark"}
+
+// ownPalette returns the tokens each of a theme's three palette blocks declares
+// itself, the number of rules found for each and its selectors.
+func ownPalette(rules []cssRule, id string, isDefault bool) (tokens [3]map[string]string, counts [3]int, sels [3]string) {
+	sels[0], sels[1], sels[2] = themeSelectors(id, isDefault)
+	for i, sel := range sels {
+		tokens[i], counts[i] = blockTokens(rules, sel)
+	}
+	return tokens, counts, sels
+}
+
+// effectivePalette returns the light, explicit dark and OS-dark token maps a
+// theme resolves to in style.css: for a Console variant Console's block of each
+// mode overlaid by the variant's block of the same mode, otherwise the theme's
+// own blocks.
+func effectivePalette(rules []cssRule, id string, isDefault bool) [3]map[string]string {
+	own, _, _ := ownPalette(rules, id, isDefault)
+	if !isConsoleVariant(id) {
+		return own
+	}
+	base, _, _ := ownPalette(rules, "console", false)
+	var out [3]map[string]string
+	for i := range out {
+		out[i] = maps.Clone(base[i])
+		maps.Copy(out[i], own[i])
+	}
+	return out
 }
 
 // blockTokens returns the custom properties of the rules whose selector list
@@ -158,57 +202,103 @@ func themeBlockProblems(css string, ids, reads []string) []string {
 	return problems
 }
 
-// themeBlockProblemsFor checks the three palette blocks of one theme.
+// themeBlockProblemsFor checks the three palette blocks of one theme: one rule
+// per selector, the OS-dark block inside the media query, one key set across
+// the theme's effective blocks and every property in reads in the effective
+// light block. A Console variant is checked against Console's blocks overlaid
+// by its own (issue 316): its own blocks may only declare tokens Console's
+// blocks of the same mode hold and must agree in key set.
 func themeBlockProblemsFor(plain string, rules []cssRule, id string, isDefault bool, reads []string) []string {
 	var problems []string
-	lightSel, darkSel, mediaSel := themeSelectors(id, isDefault)
-	mediaRE := regexp.MustCompile(`@media\s*\(\s*prefers-color-scheme:\s*dark\s*\)\s*\{\s*` + regexp.QuoteMeta(mediaSel) + `\s*\{`)
+	own, counts, sels := ownPalette(rules, id, isDefault)
+	mediaRE := regexp.MustCompile(`@media\s*\(\s*prefers-color-scheme:\s*dark\s*\)\s*\{\s*` + regexp.QuoteMeta(sels[2]) + `\s*\{`)
 	if !mediaRE.MatchString(plain) {
-		problems = append(problems, fmt.Sprintf("%s: no %s block inside the prefers-color-scheme: dark media query", id, mediaSel))
+		problems = append(problems, fmt.Sprintf("%s: no %s block inside the prefers-color-scheme: dark media query", id, sels[2]))
 	}
-	light, nl := blockTokens(rules, lightSel)
-	dark, nd := blockTokens(rules, darkSel)
-	media, nm := blockTokens(rules, mediaSel)
-	for sel, n := range map[string]int{lightSel: nl, darkSel: nd, mediaSel: nm} {
-		if n != 1 {
-			problems = append(problems, fmt.Sprintf("%s: %d rules for %s, want exactly 1", id, n, sel))
+	for i, sel := range sels {
+		if counts[i] != 1 {
+			problems = append(problems, fmt.Sprintf("%s: %d rules for %s, want exactly 1", id, counts[i], sel))
 		}
 	}
-	for _, d := range keySetDiff(dark, light) {
-		problems = append(problems, fmt.Sprintf("%s: dark block %s compared with the light block", id, d))
-	}
-	for _, d := range keySetDiff(media, light) {
-		problems = append(problems, fmt.Sprintf("%s: OS-dark block %s compared with the light block", id, d))
+	eff := effectivePalette(rules, id, isDefault)
+	for i := 1; i < 3; i++ {
+		for _, d := range keySetDiff(eff[i], eff[0]) {
+			problems = append(problems, fmt.Sprintf("%s: %s block %s compared with the light block", id, paletteModeNames[i], d))
+		}
 	}
 	for _, p := range reads {
-		if _, ok := light[p]; !ok {
+		if _, ok := eff[0][p]; !ok {
 			problems = append(problems, fmt.Sprintf("%s: light block lacks %s read by a canvas renderer", id, p))
+		}
+	}
+	if isConsoleVariant(id) {
+		problems = append(problems, variantBlockProblems(rules, id, own)...)
+	}
+	return problems
+}
+
+// variantBlockProblems reports each token a Console variant's block declares
+// that Console's block of the same mode lacks, and each key set of the
+// variant's dark and OS-dark blocks that differs from its light block.
+func variantBlockProblems(rules []cssRule, id string, own [3]map[string]string) []string {
+	var problems []string
+	base, _, _ := ownPalette(rules, "console", false)
+	for i := range own {
+		for _, k := range sortedKeys(own[i]) {
+			if _, ok := base[i][k]; !ok {
+				problems = append(problems, fmt.Sprintf("%s: %s block declares %s, which Console's %s block lacks", id, paletteModeNames[i], k, paletteModeNames[i]))
+			}
+		}
+	}
+	for i := 1; i < 3; i++ {
+		for _, d := range keySetDiff(own[i], own[0]) {
+			problems = append(problems, fmt.Sprintf("%s: variant %s block %s compared with the variant's light block", id, paletteModeNames[i], d))
 		}
 	}
 	return problems
 }
 
+// fixtureDecls returns a declaration list holding each of tokens but omit.
+func fixtureDecls(tokens []string, omit string) string {
+	var b strings.Builder
+	for _, k := range tokens {
+		if k != omit {
+			b.WriteString(k + ": #000;\n")
+		}
+	}
+	return b.String()
+}
+
+// fixtureBlocks returns the three palette blocks of the selector base with the
+// declaration lists light, dark and media.
+func fixtureBlocks(base, light, dark, media string) string {
+	return base + " {\n" + light + "}\n" + base + "[data-theme=\"dark\"] {\n" + dark + "}\n" +
+		"@media (prefers-color-scheme: dark) {\n  " + base + ":not([data-theme]) {\n" + media + "}\n}\n"
+}
+
 // themeFixtureCSS builds a stylesheet with Clear's three blocks and one block
 // set per extra id; a token listed in skip is left out of the extra theme's
-// light block.
+// light block. A Console variant (an id starting with "console-") gets a
+// complete Console block set first (when extra does not list "console" itself)
+// and its own partial blocks, which hold every token but the first of tokens
+// (issue 316).
 func themeFixtureCSS(skip string, tokens, extra []string) string {
-	decls := func(omit string) string {
-		var b strings.Builder
-		for _, k := range tokens {
-			if k != omit {
-				b.WriteString(k + ": #000;\n")
-			}
-		}
-		return b.String()
-	}
+	all := fixtureDecls(tokens, "")
 	var b strings.Builder
-	b.WriteString(":root {\n" + decls("") + "}\n:root[data-theme=\"dark\"] {\n" + decls("") + "}\n")
-	b.WriteString("@media (prefers-color-scheme: dark) {\n  :root:not([data-theme]) {\n" + decls("") + "}\n}\n")
+	b.WriteString(fixtureBlocks(":root", all, all, all))
+	if slices.ContainsFunc(extra, isConsoleVariant) && !slices.Contains(extra, "console") {
+		b.WriteString(fixtureBlocks(consoleScope, all, all, all))
+	}
 	for _, id := range extra {
-		base := fmt.Sprintf(`:root[data-style="%s"]`, id)
-		b.WriteString(base + " {\n" + decls(skip) + "}\n")
-		b.WriteString(base + "[data-theme=\"dark\"] {\n" + decls("") + "}\n")
-		b.WriteString("@media (prefers-color-scheme: dark) {\n  " + base + ":not([data-theme]) {\n" + decls("") + "}\n}\n")
+		switch {
+		case id == "console":
+			b.WriteString(fixtureBlocks(consoleScope, fixtureDecls(tokens, skip), all, all))
+		case isConsoleVariant(id):
+			part := tokens[1:]
+			b.WriteString(fixtureBlocks(fmt.Sprintf(`:root[data-style="%s"]`, id), fixtureDecls(part, skip), fixtureDecls(part, ""), fixtureDecls(part, "")))
+		default:
+			b.WriteString(fixtureBlocks(fmt.Sprintf(`:root[data-style="%s"]`, id), fixtureDecls(tokens, skip), all, all))
+		}
 	}
 	return b.String()
 }
@@ -1491,39 +1581,138 @@ func TestThemeRegistry_SkippedEntriesFail(t *testing.T) {
 
 func TestStyleCSS_ConsoleVariantPaletteBlocks(t *testing.T) {
 	tokens := []string{"--bg", "--accent", "--track"}
-	ids := []string{"clear", "console-x"}
+	ids := []string{"clear", "console", "console-x"}
 
 	t.Run("AC3 every shipped Console variant has its three palette blocks", func(t *testing.T) {
-		shipped := append([]string{"clear"}, consoleVariants...)
+		shipped := append([]string{"clear", "console"}, consoleVariants...)
 		for _, p := range themeBlockProblems(readAsset(t, "style.css"), shipped, nil) {
 			t.Error(p)
 		}
 	})
 
-	t.Run("AC3 AC5 a Console variant with all three blocks passes", func(t *testing.T) {
-		if got := themeBlockProblems(themeFixtureCSS("", tokens, []string{"console-x"}), ids, tokens); len(got) != 0 {
+	t.Run("AC3 AC5 a complete Console and a partial Console variant pass", func(t *testing.T) {
+		if got := themeBlockProblems(themeFixtureCSS("", tokens, []string{"console", "console-x"}), ids, tokens); len(got) != 0 {
 			t.Errorf("themeBlockProblems(complete variant) = %v, want none", got)
 		}
 	})
 
-	const base = `:root\[data-style="console-x"\]`
-	cases := []struct{ name, blockRE, selector string }{
-		{"light block", base + ` \{[^}]*\}\n`, `:root[data-style="console-x"]`},
-		{"dark block", base + `\[data-theme="dark"\] \{[^}]*\}\n`, `:root[data-style="console-x"][data-theme="dark"]`},
-		{"OS-dark block", `@media \(prefers-color-scheme: dark\) \{\n  ` + base + `:not\(\[data-theme\]\) \{[^}]*\}\n\}\n`, `:root[data-style="console-x"]:not([data-theme])`},
+	t.Run("AC3 a variant fixture without a Console id in extra still gets Console's blocks", func(t *testing.T) {
+		if got := themeBlockProblems(themeFixtureCSS("", tokens, []string{"console-x"}), ids, tokens); len(got) != 0 {
+			t.Errorf("themeBlockProblems(variant fixture) = %v, want none", got)
+		}
+	})
+
+	cases := []struct{ name, base, selector, theme string }{
+		{"light block", `:root\[data-style="console-x"\]`, `:root[data-style="console-x"]`, "console-x"},
+		{"dark block", `:root\[data-style="console-x"\]`, `:root[data-style="console-x"][data-theme="dark"]`, "console-x"},
+		{"OS-dark block", `:root\[data-style="console-x"\]`, `:root[data-style="console-x"]:not([data-theme])`, "console-x"},
+		{"Console light block", `:root\[data-style\|="console"\]`, consoleScope, "console"},
+		{"Console dark block", `:root\[data-style\|="console"\]`, consoleScope + `[data-theme="dark"]`, "console"},
+		{"Console OS-dark block", `:root\[data-style\|="console"\]`, consoleScope + `:not([data-theme])`, "console"},
 	}
 	for _, c := range cases {
-		t.Run("AC3 AC5 a variant lacking its "+c.name+" fails", func(t *testing.T) {
-			full := themeFixtureCSS("", tokens, []string{"console-x"})
-			css := regexp.MustCompile(c.blockRE).ReplaceAllString(full, "")
+		t.Run("AC3 AC5 a theme lacking its "+c.name+" fails", func(t *testing.T) {
+			full := themeFixtureCSS("", tokens, []string{"console", "console-x"})
+			css := regexp.MustCompile(removalRE(c.base, c.selector)).ReplaceAllString(full, "")
 			if css == full {
 				t.Fatalf("fixture: expected the %s to be removed", c.name)
 			}
-			want := fmt.Sprintf("console-x: 0 rules for %s, want exactly 1", c.selector)
+			want := fmt.Sprintf("%s: 0 rules for %s, want exactly 1", c.theme, c.selector)
 			if got := themeBlockProblems(css, ids, tokens); !slices.Contains(got, want) {
 				t.Errorf("themeBlockProblems(no %s) = %v, want it to contain %q", c.name, got, want)
 			}
 		})
+	}
+
+	t.Run("AC3 a token removed from one Console block is reported for Console and for the variant", func(t *testing.T) {
+		checkConsoleTokenRemoved(t, tokens, ids)
+	})
+	t.Run("AC3 a canvas read missing from the effective light set is reported for the variant", func(t *testing.T) {
+		checkEffectiveReadMissing(t, tokens, ids)
+	})
+	t.Run("AC3 a variant block declaring a token Console's blocks lack is reported", func(t *testing.T) {
+		checkVariantExtraToken(t, tokens, ids)
+	})
+	t.Run("AC3 a variant whose three blocks differ in key set is reported", func(t *testing.T) {
+		checkVariantKeySetsDiffer(t, tokens, ids)
+	})
+}
+
+// removalRE returns the expression of the block with selector (the quoted
+// form of base followed by the mode part of selector) including the media
+// query around the OS-dark block.
+func removalRE(base, selector string) string {
+	switch {
+	case strings.HasSuffix(selector, ":not([data-theme])"):
+		return `@media \(prefers-color-scheme: dark\) \{\n  ` + base + `:not\(\[data-theme\]\) \{[^}]*\}\n\}\n`
+	case strings.HasSuffix(selector, `[data-theme="dark"]`):
+		return base + `\[data-theme="dark"\] \{[^}]*\}\n`
+	}
+	return base + ` \{[^}]*\}\n`
+}
+
+// variantFixtureCSS builds Clear's blocks (every token), Console's blocks with
+// the token lists console and the blocks of console-x with the lists variant,
+// each as light, explicit dark and OS-dark.
+func variantFixtureCSS(tokens []string, console, variant [3][]string) string {
+	all := fixtureDecls(tokens, "")
+	decls := func(l []string) string { return fixtureDecls(l, "") }
+	return fixtureBlocks(":root", all, all, all) +
+		fixtureBlocks(consoleScope, decls(console[0]), decls(console[1]), decls(console[2])) +
+		fixtureBlocks(`:root[data-style="console-x"]`, decls(variant[0]), decls(variant[1]), decls(variant[2]))
+}
+
+// triple returns the same token list for the three modes.
+func triple(l []string) [3][]string {
+	return [3][]string{l, l, l}
+}
+
+// checkConsoleTokenRemoved removes --track from each one of Console's blocks in turn.
+func checkConsoleTokenRemoved(t *testing.T, tokens, ids []string) {
+	t.Helper()
+	without := []string{"--bg", "--accent"}
+	for i, name := range paletteModeNames {
+		console := triple(tokens)
+		console[i] = without
+		css := variantFixtureCSS(tokens, console, triple([]string{"--accent"}))
+		got := themeBlockProblems(css, ids, tokens)
+		for _, theme := range []string{"console", "console-x"} {
+			if !slices.ContainsFunc(got, func(p string) bool { return strings.HasPrefix(p, theme+": ") && strings.Contains(p, "--track") }) {
+				t.Errorf("themeBlockProblems(no --track in Console's %s block) = %v, want a problem naming %s and --track", name, got, theme)
+			}
+		}
+	}
+}
+
+// checkEffectiveReadMissing leaves --track out of all of Console's blocks.
+func checkEffectiveReadMissing(t *testing.T, tokens, ids []string) {
+	t.Helper()
+	css := variantFixtureCSS(tokens, triple([]string{"--bg", "--accent"}), triple([]string{"--accent"}))
+	want := "console-x: light block lacks --track read by a canvas renderer"
+	if got := themeBlockProblems(css, ids, tokens); !slices.Contains(got, want) {
+		t.Errorf("themeBlockProblems(no --track in Console) = %v, want it to contain %q", got, want)
+	}
+}
+
+// checkVariantExtraToken lets the variant declare --track, which Console's blocks lack.
+func checkVariantExtraToken(t *testing.T, tokens, ids []string) {
+	t.Helper()
+	css := variantFixtureCSS(tokens, triple([]string{"--bg", "--accent"}), triple([]string{"--accent", "--track"}))
+	for _, mode := range paletteModeNames {
+		want := fmt.Sprintf("console-x: %s block declares --track, which Console's %s block lacks", mode, mode)
+		if got := themeBlockProblems(css, ids, nil); !slices.Contains(got, want) {
+			t.Errorf("themeBlockProblems(variant declares --track) = %v, want it to contain %q", got, want)
+		}
+	}
+}
+
+// checkVariantKeySetsDiffer gives the variant's dark block no token.
+func checkVariantKeySetsDiffer(t *testing.T, tokens, ids []string) {
+	t.Helper()
+	css := variantFixtureCSS(tokens, triple(tokens), [3][]string{{"--accent"}, nil, {"--accent"}})
+	want := "console-x: variant dark block lacks --accent compared with the variant's light block"
+	if got := themeBlockProblems(css, ids, nil); !slices.Contains(got, want) {
+		t.Errorf("themeBlockProblems(variant dark block empty) = %v, want it to contain %q", got, want)
 	}
 }
 
