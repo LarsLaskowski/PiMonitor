@@ -7,7 +7,9 @@ const SPARK_DOT_RING = 3;
 
 // sparkStyle reads the sparkline drawing properties of the active theme and
 // returns { shape, lineWidth, fill, fillAlpha, dot, dotSize, grid, cardBg, border }.
-function sparkStyle() {
+// `canvas` is the sparkline's canvas, whose computed value the fill alpha is
+// read from.
+function sparkStyle(canvas) {
   return {
     shape: themeKeyword('--spark-shape', ['line', 'step']),
     lineWidth: themeNumber('--spark-line-width', 0.5, 6),

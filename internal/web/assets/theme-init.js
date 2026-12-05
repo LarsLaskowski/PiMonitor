@@ -45,8 +45,9 @@ function themeColor(name, el) {
 }
 
 // themeNumber returns the number of the custom property `name` when it is
-// finite and within [min, max], else Clear's value.
-function themeNumber(name, min, max) {
+// finite and within [min, max], else Clear's value. `el` is the element whose
+// computed value is read; without it the root's is.
+function themeNumber(name, min, max, el) {
   const v = themeValue(name);
   const n = Number(v);
   return v !== '' && Number.isFinite(n) && n >= min && n <= max ? n : Number(DRAWING_FALLBACKS[name]);
