@@ -36,8 +36,8 @@ sizes and contrast. The user viewing the Pi in a browser relies on it. What the 
   open. With fewer than two registered themes the group is hidden. "Reset to default" does not touch the theme.
 - All themes are in the one `style.css`, one DOM. A theme other than Clear has three palette blocks
   (`:root[data-style="<id>"]`, with `[data-theme="dark"]`, and inside `prefers-color-scheme: dark` with
-  `:not([data-theme])`), each with the same token set as Clear's; a Console variant's blocks hold only the tokens
-  that differ from Console's and come after them, so its effective set (Console's blocks overlaid by its own) is
+  `:not([data-theme])`; Console's use `:root[data-style|="console"]`), each with the same token set as Clear's,
+  except a Console variant's: its blocks hold only the tokens that differ from Console's and come after them, so its effective set (Console's blocks overlaid by its own) is
   Clear's.
 - Console follows the Clear blocks with its own palette (monospace look, outlined buttons, no shadows). Its
   `--accent` and every `--accent-<card>` are the mode's `--text` hex, `--on-accent` the `--card-bg` hex, and
