@@ -154,3 +154,19 @@ The `innerHTML` clear becomes `replaceChildren()` (no markup parsed); theme name
   "renderMetrics calls toFixed on cpu.overall_percent, the temperatures and (via renderBar/barRow) the memory,
   swap and disk percentages without a type check; a null or string throws, skips the rest of the render and shows
   Connection error (as #319 fixed for per_core_percent). Show `–` for a non-number instead."
+
+## Challenge notes
+
+Plan challenge (mode `plan`) for issue #319. Work folder: /home/user/PiMonitor/specs/issue-319/plan.md
+
+The plan holds up. I checked its factual claims in the code and they are correct:
+- **innerHTML clear:** `options.innerHTML = ''` is at /home/user/PiMonitor/internal/web/assets/app.js:145. `buildStylePicker` runs every time the layout dialog opens (`openLayoutModal`, app.js:975-976), so the "open twice" test in AC1 exercises real behaviour. No test pins the old clear text: `look_test.go:1054` and `xss_test.go:21` only allow empty clears in general.
+- **Default-theme reads:** `PIMONITOR_THEMES[0]?.id` appears at app.js:106 and :119, and `PIMONITOR_THEMES[0].id` at theme-init.js:86 (the issue says :85). No test matches the `?.id` text. The registry test the issue asks for already exists: `registryProblems` (theme_test.go:382-386) runs in `TestThemeRegistry_SingleSource_AC9` and fails on an empty registry or a first id other than `clear`. The registry has four themes (theme-init.js:4-7), so `ids[2]` is valid.
+- **Per-core values:** `renderPerCore` (app.js:224-241) calls `v.toFixed` with no check. `renderMetrics` sets the subtitle at :363-364, calls `renderPerCore` at :375 and only reaches `setText('sys-kernel', …)` later, at :420. So `#sys-kernel` is a valid "the rest still rendered" probe, and the marker-subtitle check really proves the fix: without it, the `catch` at :1641-1648 overwrites "Last updated" with "Connection error".
+- **Guard text checks:** `TestAppJS_PerCoreNoInnerHTML_AC10` and `TestAppJS_PerCoreNoAlerts_AC9` (percore_test.go:277-303) forbid words such as `clear`, `berry`, `alert`, `badge`, `banner` and allow exactly one `setProperty(`. The planned body (`Number.isFinite`, one ternary inside one `setProperty`) meets them.
+- **Expected values in the AC3 test:** the default thresholds are 80/95 (internal/config/config.go:298-299), so 96 gives `crit` and a non-number gives `ok`. `(0).toFixed(1)` gives `"0.0"`.
+- **Test timing:** `__pm.fire` waits for the promise each fired timer returns (testhelpers_test.go:283-287). The async `pollMetrics`, and with it a `fetch` wrapper that reads and rebuilds the response, finishes before `p.fire` returns.
+
+The only gap is in the test helper:
+
+1. **minor** (the AC3 test may give wrong results, but the Dev can fix this inside the helper without a plan change): `pollPatchedMetrics` wraps `window.fetch`, and the AC3 test calls it twice (first the AC's values, then `["97", 96]`). Build the helper so that a second call replaces the patch instead of wrapping the already-wrapped fetch again. Either keep the original `fetch` in a page global and wrap that each time, or store the current patch in a global that one installed wrapper reads. Otherwise stacked patches run in sequence on every later poll, and a later assertion can pass or fail on an earlier patch.
