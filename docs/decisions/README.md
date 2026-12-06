@@ -122,4 +122,5 @@ once in the [area document](../areas/README.md) of the record's area, and the re
 | [0053](0053-cpu-sparkline-caption-in-whole-percent.md) | The CPU sparkline caption shows whole percent, the detail view keeps one decimal | Accepted | 2026-12-06 |
 | [0054](0054-sparkline-canvas-keeps-img-role.md) | The sparkline canvases keep their image role despite SonarQube's role rules | Accepted | 2026-12-06 |
 | [0055](0055-header-polling-state-announced-on-change-only.md) | A change of the polling state is announced through a separate status region, once per change | Accepted | 2026-12-06 |
+| [0056](0056-ok-marker-renders-alert-badge-level-ok.md) | The Console `OK` marker is the alert badge at level `ok`, visual only, and Load Average has none | Proposed | 2026-12-06 |
 <!-- project:end index -->

@@ -1,7 +1,7 @@
 # Spec: Console theme: OK marker on alert-capable cards and a scale line under the load gauges
 
 Source: Issue #224
-Status: Draft
+Status: Approved by Lead
 
 ## Problem
 
