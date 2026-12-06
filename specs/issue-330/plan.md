@@ -190,3 +190,36 @@ No guarantee of `.squad/project.md` is touched: no API key, route or header chan
   `uptime_seconds`; show `–` / `n/a` as the card's rules say.
 - The detail chart's `fmt` functions (lines 1091–1109) read `/api/v1/history` points, not the snapshot; they stay
   out of this issue's scope (`renderMetrics`) and belong in the follow-up above if the Product Manager wants them.
+
+## Challenge notes
+
+Devil's Advocate, plan mode: challenge of /home/user/PiMonitor/specs/issue-330/plan.md
+
+I checked the plan's claims in /home/user/PiMonitor/internal/web/assets/app.js and they hold:
+- **Unguarded `toFixed` calls:** lines 391, 408, 417, 418, 1204, 1210, 1214, 1231 and 1241.
+- **`fmtBytes`:** at lines 285–294 it only checks for `undefined`/`null`, so a string byte value reaches `v.toFixed` and throws.
+- **Why the page shows "Connection error":** in `pollMetrics` (lines 1730–1742) `renderMetrics` and `setPollState('ok', …)` sit inside one `try`, so a throw lands in the `catch`.
+- **Theme switch:** line 112 re-runs `renderMetrics` on a theme change.
+- **Old text literals:** `look_test.go` lines 70 and 93 require the old `toFixed` texts, and the plan already has the Tester adapt them.
+- **AC4 and AC5 values match the test fixture:** /home/user/PiMonitor/internal/web/testhelpers_test.go lines 163–170 give CPU 25, load1 0.5, memory 50 %, disk 25 % and swap 256 MB of 1 GB. So `· – / 1.0 GB` for swap is correct.
+- **`levelName` callers:** guarding inside `levelName` changes nothing for other callers. Its only callers are `levelClass`, the per-core meter (which already guards) and the five metric sites (lines 238, 393, 409, 1202, 1208, 1219).
+- **Spark-caption test:** `sparkcaption_test.go` lines 509–521 forbid `toFixed(` only inside the caption functions. A `numberOrDash` helper in the *Number formats* block does not trip it.
+
+On the plan's choices:
+- **Need:** a change is warranted.
+- **Scope:** `renderGauge` and `fmtBytes` are sibling paths with the same defect and belong in this change. Leaving the openHAB card and the detail chart to a follow-up is reasonable.
+- **Tier:** standard fits.
+- **Approach:** a shared helper plus the guard inside `levelName` is the simplest option that keeps #319's rule. #319's rule is that a numeric string counts as no number.
+
+Objections:
+
+1. **minor: AC4 is wrong for the memory pair, and step 6 alone still shows a fabricated "0 B".** Line 423 derives the used memory as `Math.max(0, (snap.memory.total_bytes || 0) - (snap.memory.available_bytes || 0))`, so the used size depends on the total:
+   - With `total_bytes: null` the used value becomes `max(0, 0 - 2 GiB) = 0`, and the card shows `· 0 B / –`. That breaks the project rule against fabricated readings.
+   - With `"x"` it becomes `NaN`, so the used size also shows `–`, and AC4's "the other size of the pair unchanged" fails.
+   - With `"97"` it is coerced to a negative number and gives `0 B`.
+
+   Instruction for the Dev: compute the used memory only when `memory.total_bytes` and `memory.available_bytes` are both finite numbers. Otherwise pass a non-finite value to `fmtBytes`, so the used size shows `–`.
+
+   Instruction for the Tester: assert "the other size of the pair unchanged" only for the swap and disk pairs. When `memory.total_bytes` or `memory.available_bytes` is a non-number, assert that `#mem-bytes` shows `· – / –` or `· – / 4.0 GB` respectively.
+
+   This is minor because it is a one-line guard at line 423 plus a narrower assertion, not a change to the plan's approach.
