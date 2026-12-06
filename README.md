@@ -69,7 +69,7 @@ The Console Color theme, light and dark:
   metric sampling
 - **Light/dark mode toggle** - follows the OS setting by default, with a
   manual override remembered in the browser
-- **Choosable themes** - Clear, Console (a monospace, outlined look), Berry (soft, one accent colour) and Console Color (Console with a cool accent per card), picked
+- **Choosable themes** - Clear, Console (a monospace, outlined look with an `OK` marker on alert cards and a load scale line), Berry (soft, one accent colour) and Console Color (Console with a cool accent per card), picked
   in the Customize dialog, remembered in the browser
 - **Configurable dashboard layout** - show/hide and reorder metric cards
   from a settings modal, remembered in the browser

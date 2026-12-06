@@ -396,7 +396,8 @@
 
     // CPU details: core count plus model name where the kernel exposes it.
     const cpuModel = snap.system?.cpu_model;
-    setText('cpu-info', lastCPUCount + (lastCPUCount === 1 ? ' core' : ' cores') + (cpuModel ? ' · ' + cpuModel : ''));
+    setText('cpu-info', fmtCores(lastCPUCount) + (cpuModel ? ' · ' + cpuModel : ''));
+    setText('load-scale', 'Scale 0 – ' + lastCPUCount + ' · ' + fmtCores(lastCPUCount));
 
     // Load average gauges
     redrawGauges(snap);
@@ -557,6 +558,10 @@
     disk: 'Disk',
   };
 
+  function fmtCores(n) {
+    return n + (n === 1 ? ' core' : ' cores');
+  }
+
   // Worst level per badge id and per metric name, derived from the current
   // (already debounced) states only — cleared states are simply absent from
   // `metricLevels` once their level returns to "ok". Split out of
@@ -566,12 +571,13 @@
     const metricLevels = {};
     if (!report?.enabled) return { badgeLevels, metricLevels };
     for (const st of report.states || []) {
-      if (st.level === 'ok') continue;
-      if (levelRank(st.level) > levelRank(metricLevels[st.metric] || 'ok')) {
+      const known = st.level === 'ok' || st.level === 'warn' || st.level === 'crit';
+      if (!known) continue;
+      if (st.level !== 'ok' && levelRank(st.level) > levelRank(metricLevels[st.metric] || 'ok')) {
         metricLevels[st.metric] = st.level;
       }
       for (const id of ALERT_BADGE_IDS[st.metric] || []) {
-        if (levelRank(st.level) > levelRank(badgeLevels[id] || 'ok')) {
+        if (badgeLevels[id] === undefined || levelRank(st.level) > levelRank(badgeLevels[id])) {
           badgeLevels[id] = st.level;
         }
       }
@@ -590,20 +596,32 @@
     badgeIds.forEach(id => {
       const el = document.getElementById(id);
       if (!el) return;
-      const level = badgeLevels[id];
-      if (level) {
-        el.textContent = level;
-        el.className = 'alert-badge metric-' + level;
-      } else {
-        el.textContent = '';
-        el.className = 'alert-badge hidden';
-      }
-      updateBadgeAccessibleLabel(el, level);
+      renderBadge(el, badgeLevels[id]);
     });
 
     renderAlertBanner(metricLevels);
     openhabAlertLevels = metricLevels;
     applyOpenHABAlertLevels();
+  }
+
+  // Renders one badge: hidden without a level; the "ok" level is a marker
+  // that CSS shows in Console only and that assistive technology never reads;
+  // warn and crit are the badge as before.
+  function renderBadge(el, level) {
+    if (!level) {
+      el.textContent = '';
+      el.className = 'alert-badge hidden';
+      el.removeAttribute('aria-hidden');
+    } else if (level === 'ok') {
+      el.textContent = 'OK';
+      el.className = 'alert-badge metric-ok';
+      el.setAttribute('aria-hidden', 'true');
+    } else {
+      el.textContent = level;
+      el.className = 'alert-badge metric-' + level;
+      el.removeAttribute('aria-hidden');
+    }
+    updateBadgeAccessibleLabel(el, level === 'ok' ? undefined : level);
   }
 
   // The latest debounced alert level per metric, kept so renderOpenHAB can
