@@ -236,9 +236,18 @@
       const meter = list.children[i];
       const ok = Number.isFinite(v);
       meter.dataset.level = ok ? levelName(v, warn, crit) : 'ok';
-      meter.querySelector('.core-number').textContent = ok ? v.toFixed(0) : '\u2013';
+      meter.querySelector('.core-number').textContent = ok ? wholeNumber(v) : '\u2013';
       meter.querySelector('.core-fill').style.setProperty('--meter-fill', (ok ? Math.min(Math.max(v, 0), 100) : 0).toFixed(1));
     });
+  }
+
+  // Number formats shared by the detail view and the sparkline captions.
+  function celsiusNumber(v) {
+    return v.toFixed(1);
+  }
+
+  function wholeNumber(v) {
+    return v.toFixed(0);
   }
 
   // Severity ordering for alert.Level values ("ok" < "warn" < "crit"), so
@@ -1063,8 +1072,8 @@
     temperature: {
       title: 'Temperature',
       historyKey: 'temperature',
+      fmt: v => `${celsiusNumber(v)} °C`,
       opts: {},
-      fmt: v => `${v.toFixed(1)} °C`,
     },
     memory: {
       title: 'Memory Usage',
@@ -1367,6 +1376,56 @@
     return out;
   }
 
+  // Caption under a card sparkline: the span between the earliest and latest
+  // plotted Pi timestamp and the minimum and maximum of the plotted values.
+  const CPU_CAPTION = { num: wholeNumber, unit: '%' };
+  const TEMP_CAPTION = { num: celsiusNumber, unit: '°C' };
+
+  function sparkSpanText(points) {
+    let earliest = Infinity;
+    let latest = -Infinity;
+    for (const p of points) {
+      const t = pointTime(p);
+      if (!Number.isFinite(t)) return '';
+      if (t < earliest) earliest = t;
+      if (t > latest) latest = t;
+    }
+    const s = Math.round((latest - earliest) / 1000);
+    return s < 60 ? `Last ${s} s` : `Last ${Math.round(s / 60)} min`;
+  }
+
+  function sparkRangeText(points, caption) {
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const p of points) {
+      if (p.v < lo) lo = p.v;
+      if (p.v > hi) hi = p.v;
+    }
+    return `min ${caption.num(lo)} · max ${caption.num(hi)} ${caption.unit}`;
+  }
+
+  function renderSparkCaption(canvas, points, caption) {
+    const box = document.getElementById(canvas.getAttribute('aria-describedby'));
+    const spanEl = box.querySelector('.spark-span');
+    const rangeEl = box.querySelector('.spark-range');
+    if (points.length < 2) {
+      spanEl.textContent = '';
+      rangeEl.textContent = '';
+      box.replaceChildren(spanEl, rangeEl);
+      box.classList.add('hidden');
+      return;
+    }
+    spanEl.textContent = sparkSpanText(points);
+    rangeEl.textContent = sparkRangeText(points, caption);
+    box.replaceChildren(spanEl, ' ', rangeEl);
+    box.classList.remove('hidden');
+  }
+
+  function drawCardSparkline(canvas, points, opts, caption) {
+    drawSparkline(canvas, points, opts);
+    renderSparkCaption(canvas, points, caption);
+  }
+
   // The sparklines draw onto a <canvas> sized from its rendered CSS box (see
   // chart.js's drawSparkline), the same as the load-average gauges (see
   // redrawGauges's comment above) — a card hidden via `display: none`
@@ -1378,8 +1437,8 @@
   // (at least 60s away — 60s at the default poll interval — since
   // pollHistory runs on its own, slower timer).
   function redrawSparklines(hist) {
-    if (hist.cpu_percent) drawSparkline(document.getElementById('cpu-sparkline'), hist.cpu_percent, { min: 0, max: 100 });
-    if (hist.temperature) drawSparkline(document.getElementById('temp-sparkline'), hist.temperature);
+    if (hist.cpu_percent) drawCardSparkline(document.getElementById('cpu-sparkline'), hist.cpu_percent, { min: 0, max: 100 }, CPU_CAPTION);
+    if (hist.temperature) drawCardSparkline(document.getElementById('temp-sparkline'), hist.temperature, undefined, TEMP_CAPTION);
     drawOpenHABChart(hist);
   }
 

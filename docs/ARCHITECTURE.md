@@ -483,7 +483,7 @@ the snapshot carries network data, so a metric disabled server-side never appear
 stored. Revealing a card also re-runs `redrawGauges` and `redrawSparklines`: a `<canvas>` reports a zero-size box
 while hidden via `display: none`, so a gauge or sparkline drawn during that window bakes in a stale, fallback-sized
 bitmap that visibly stretches once the card is shown again — and the sparklines would otherwise stay stretched
-until the next, slower history poll.
+until the next, slower history poll. `redrawSparklines` rewrites each sparkline's caption from the same points in the same step.
 
 ## Configuration (`internal/config`)
 

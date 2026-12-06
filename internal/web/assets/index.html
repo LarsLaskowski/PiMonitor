@@ -69,7 +69,8 @@
       </div>
       <ul class="core-meters hidden" id="cpu-per-core" role="list" aria-label="CPU usage per core"></ul>
     </div>
-    <canvas class="sparkline" id="cpu-sparkline"></canvas>
+    <canvas class="sparkline" id="cpu-sparkline" role="img" aria-label="CPU usage history" aria-describedby="cpu-sparkline-caption"></canvas>
+    <p class="spark-caption hidden" id="cpu-sparkline-caption"><span class="spark-span"></span> <span class="spark-range"></span></p>
   </section>
 
   <section class="card accent-load card-clickable" data-metric="load" id="card-load">
@@ -94,7 +95,8 @@
     <h2><button type="button" class="card-header-btn" aria-label="Open temperature detail"><span class="card-icon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 14.8V4a2 2 0 0 0-4 0v10.8a4 4 0 1 0 4 0z"/></svg></span> Temperature<span class="alert-badge hidden" id="badge-temperature"></span><svg class="icon chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></h2>
     <div class="metric-value" id="temp-value">&ndash;</div>
     <div class="metric-sub" id="temp-gpu"></div>
-    <canvas class="sparkline" id="temp-sparkline"></canvas>
+    <canvas class="sparkline" id="temp-sparkline" role="img" aria-label="Temperature history" aria-describedby="temp-sparkline-caption"></canvas>
+    <p class="spark-caption hidden" id="temp-sparkline-caption"><span class="spark-span"></span> <span class="spark-range"></span></p>
   </section>
 
   <section class="card accent-memory card-clickable" data-metric="memory" id="card-memory">
