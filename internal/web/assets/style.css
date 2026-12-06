@@ -969,6 +969,10 @@ main {
   gap: 0.5rem;
 }
 
+.gauge-scale {
+  display: none;
+}
+
 .gauge {
   flex: 1;
   min-width: 0;
@@ -1452,6 +1456,10 @@ dialog.modal::backdrop {
   color: var(--crit-ink);
 }
 
+.alert-badge.metric-ok {
+  display: none;
+}
+
 .hidden {
   display: none !important;
 }
@@ -1676,6 +1684,45 @@ footer {
   margin-right: 6px;
   background: currentColor;
   vertical-align: middle;
+}
+
+/* OK marker: the ok rendering of the alert badge, a green square and text at the right end */
+
+:root[data-style|="console"] .alert-badge.metric-ok {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--muted);
+  letter-spacing: 0.08em;
+}
+
+:root[data-style|="console"] .alert-badge.metric-ok::before {
+  background: var(--ok);
+}
+
+:root[data-style|="console"] .alert-badge.metric-ok + .chevron {
+  margin-left: 0;
+}
+
+/* Scale line under the load gauges */
+
+:root[data-style|="console"] .gauge-scale {
+  display: block;
+  margin: 10px 0 0;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+  text-align: center;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+:root[data-style|="console"] .gauge-scale:empty {
+  display: none;
 }
 
 /* Cards: the heading is a strip; in a clickable card the whole strip is the button */

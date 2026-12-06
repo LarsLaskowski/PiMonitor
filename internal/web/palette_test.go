@@ -986,7 +986,8 @@ var okInkRE = regexp.MustCompile(`var\(\s*--ok(-ink)?\s*\)`)
 
 // TestStyleCSS_ConsoleColourRule_AC3 guards Console's colour rule: a value in
 // the ok level is drawn in --text, warn and crit keep their ink and base
-// colours, and the only use of the green tokens is the Pi-hole status dot.
+// colours, and the only use of the green tokens is the Pi-hole status dot and
+// the OK marker square (issue #224).
 func TestStyleCSS_ConsoleColourRule_AC3(t *testing.T) {
 	rules := parseCSSRules(readAsset(t, "style.css"))
 
@@ -997,7 +998,7 @@ func TestStyleCSS_ConsoleColourRule_AC3(t *testing.T) {
 			{[]string{".updates-table td.pkg-new"}, "color", "var(--text)"},
 		}, true)
 	})
-	t.Run("AC3 the only green is the Pi-hole status dot", func(t *testing.T) {
+	t.Run("AC3 the only green is the Pi-hole status dot and the OK marker square", func(t *testing.T) {
 		checkOnlyPiholeGreen(t, rules)
 	})
 	t.Run("AC3 the Pi-hole dot is a 6 px square, green when up to date and amber when an update exists", func(t *testing.T) {
@@ -1020,15 +1021,33 @@ func TestStyleCSS_ConsoleColourRule_AC3(t *testing.T) {
 			t.Errorf("greenOutsideDot(fixture) = %v, want the one rule", got)
 		}
 	})
+	t.Run("AC3 the green check allows the marker square and reports green on another badge selector", func(t *testing.T) {
+		allowed := parseCSSRules(consoleScope + " .alert-badge.metric-ok::before { background: var(--ok); }")
+		if got := greenOutsideDot(allowed); len(got) != 0 {
+			t.Errorf("greenOutsideDot(marker square) = %v, want none", got)
+		}
+		for _, css := range []string{
+			consoleScope + " .alert-badge::before { background: var(--ok); }",
+			consoleScope + " .alert-badge.metric-ok { color: var(--ok); }",
+		} {
+			if got := greenOutsideDot(parseCSSRules(css)); len(got) != 1 {
+				t.Errorf("greenOutsideDot(%q) = %v, want the one rule", css, got)
+			}
+		}
+	})
 }
 
-// greenOutsideDot returns the Console declarations that use --ok or --ok-ink outside the Pi-hole dot.
+// markerSquareSelector is the selector tail of the OK marker's square.
+const markerSquareSelector = ".alert-badge.metric-ok::before"
+
+// greenOutsideDot returns the Console declarations that use --ok or --ok-ink outside the Pi-hole dot
+// and the OK marker square.
 func greenOutsideDot(rules []cssRule) []string {
 	var out []string
 	for _, r := range scopedRules(rules, consoleScope) {
 		dot := true
 		for _, s := range r.selectors {
-			dot = dot && strings.Contains(s, "#pihole-status")
+			dot = dot && (strings.Contains(s, "#pihole-status") || strings.HasSuffix(strings.TrimSpace(s), markerSquareSelector))
 		}
 		for _, d := range r.decls {
 			if !dot && okInkRE.MatchString(d.value) {
@@ -1039,14 +1058,14 @@ func greenOutsideDot(rules []cssRule) []string {
 	return out
 }
 
-// checkOnlyPiholeGreen reports every Console use of the green tokens outside the Pi-hole dot.
+// checkOnlyPiholeGreen reports every Console use of the green tokens outside the Pi-hole dot and the OK marker square.
 func checkOnlyPiholeGreen(t *testing.T, rules []cssRule) {
 	t.Helper()
 	if len(scopedRules(rules, consoleScope)) == 0 {
 		t.Fatal("style.css: no Console-scoped rule")
 	}
 	for _, f := range greenOutsideDot(rules) {
-		t.Errorf("style.css: %s: Console draws green only as the Pi-hole status dot", f)
+		t.Errorf("style.css: %s: Console draws green only as the Pi-hole status dot and the OK marker square", f)
 	}
 }
 
