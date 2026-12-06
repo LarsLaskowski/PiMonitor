@@ -67,7 +67,7 @@ func checkRenderBar(t *testing.T, js string) {
 		t.Fatal("app.js: expected a function renderBar(barId, pctId, bytesId, value, warn, crit, bytesText)")
 	}
 	requireContains(t, "renderBar", body,
-		"setText(pctId, value.toFixed(1) + ' %')",
+		"setText(pctId, numberOrDash(value, 1) + ' %')",
 		"'· ' + bytesText",
 		"setText(bytesId,",
 		"metric-ok",
@@ -90,7 +90,7 @@ func checkBarRow(t *testing.T, js string) {
 	requireContains(t, "barRow", body,
 		"'bar-pct'",
 		"'bar-bytes'",
-		"pct.toFixed(1) + '%'",
+		"numberOrDash(pct, 1) + '%'",
 		"'· ' + bytesText",
 		"metric-ok",
 	)
