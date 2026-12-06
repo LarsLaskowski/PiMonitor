@@ -1,12 +1,12 @@
 # Spec: Polling state as a status dot next to "Last updated"
 
 Source: Issue #223
-Status: Draft
+Status: Approved by Lead
 
 ## Problem
 
 The header subtitle (`#header-subtitle`) is the dashboard's only sign of whether its numbers are current. It reads
-`Loading…`, `Last updated <time>`, `Connection error` or `API key required`, always in the same 12 px `--muted`
+`Loading…`, `Last updated <time>`, `Connection error` or `API key required`, always in the same small `--muted`
 text. After a failed metrics poll every card keeps its last values ([Failures](../../docs/areas/dashboard.md#failures)),
 so a stale page looks like a healthy one, especially from a distance (a wall display, a phone at arm's length). The
 subtitle is no live region today (`index.html`), so a screen reader user is not told when the connection drops.
@@ -43,13 +43,13 @@ The binding specification is the issue text; the mockups in `docs/design/v1.5.0/
 - E4: A page loaded hidden sends no request until first shown ([decision 0031](../../docs/decisions/0031-dashboard-loaded-hidden-defers-initial-load.md)),
   so it stays `loading` until then. A page hidden later keeps its last state; on return the immediate metrics poll
   updates it. No `paused` state exists.
+- E5: Without JavaScript the page shows the static `Loading…` with the dot in `loading` (the dot's initial state is
+  in `index.html`).
 - E6: A theme change, a mode change or a change of the OS colour scheme (with no stored mode) repaints the cards
   from the last snapshot. Today that repaint also rewrites the subtitle to `Last updated <time of that snapshot>`
   (`repaintCanvases` → `renderMetrics`), so a `Connection error` or `API key required` silently turns into a stale
   "Last updated". From now on a repaint changes neither the dot nor the subtitle: only a metrics poll outcome (and a
   `401`, E2) sets them, so the page keeps showing `error` or `auth` until a poll succeeds.
-- E5: Without JavaScript the page shows the static `Loading…` with the dot in `loading` (the dot's initial state is
-  in `index.html`).
 
 ## Non-functional requirements
 
