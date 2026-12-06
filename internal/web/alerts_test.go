@@ -128,8 +128,19 @@ func TestAppJS_RenderAlertsSkipsOKStates(t *testing.T) {
 	}
 	body := js[start : start+end]
 
-	if !strings.Contains(body, "st.level === 'ok'") {
-		t.Error("app.js: expected computeAlertLevels to skip states at level 'ok' rather than badging them")
+	skip := strings.Index(body, "st.level === 'ok'")
+	if skip == -1 {
+		t.Fatal("app.js: expected computeAlertLevels to skip states at level 'ok' for the banner's metricLevels")
+	}
+	// The skip guards metricLevels (banner, openHAB highlight) only: the
+	// badges record ok too, for the OK marker (issue #224).
+	if assign := strings.Index(body, "metricLevels[st.metric] = "); assign == -1 || assign < skip {
+		t.Error("app.js: expected the 'ok' skip of computeAlertLevels to come before the metricLevels assignment")
+	}
+	if badge := strings.Index(body, "badgeLevels[id] = "); badge == -1 {
+		t.Error("app.js: expected computeAlertLevels to record badgeLevels")
+	} else if badge > skip && strings.Contains(body[skip:badge], "continue;") && !strings.Contains(body[skip:badge], "badgeLevels") {
+		t.Error("app.js: expected the 'ok' skip not to prevent badgeLevels from recording ok states")
 	}
 	if !strings.Contains(body, "report?.enabled") && !strings.Contains(body, "report.enabled") {
 		t.Error("app.js: expected computeAlertLevels to check report.enabled (alerting disabled server-side means no badges/banner)")
