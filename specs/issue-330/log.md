@@ -17,3 +17,4 @@ are quoted in full.
 | 2026-12-06 21:12 | 7 Gate stamp | Orchestrator | PASS on 3d47daf2efe313e052e1c2748ba19d2e4a83f18d (tier standard): Format check pass; Analyzer gate pass; Test with coverage pass; Coverage gate pass; decision-check.py pass; scope-check.py pass · figure-check.py 0 hit(s) |
 | 2026-12-06 21:14 | 8 Review | Reviewer | VERDICT: APPROVE on 3d47daf2efe313e052e1c2748ba19d2e4a83f18d — no findings (opus/medium · 50,645 tokens · 11 tool uses · 72 s · 22 in · 5,752 out · 393,428 cache read · 44,233 cache write · 207,489 weighted) |
 | 2026-12-06 21:14 | 9 PR approval | Orchestrator | approved by checklist |
+| 2026-12-06 21:14 | 10 Triage | Triage | RESULT: MILESTONES 0 same, 1 existing, 0 new — #340 → v1.7.0 (sonnet/medium · 14,427 tokens · 1 tool uses · 4 s · 2 in · 498 out · 0 cache read · 13,927 cache write · 19,901 weighted) |
