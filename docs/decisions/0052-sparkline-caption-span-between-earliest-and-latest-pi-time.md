@@ -1,6 +1,6 @@
 # 0052: The sparkline caption's span runs from the earliest to the latest Pi timestamp, rounded
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-06
 - **Area:** Dashboard
 - **Source:** Issue #222

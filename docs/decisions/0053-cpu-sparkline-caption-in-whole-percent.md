@@ -1,6 +1,6 @@
 # 0053: The CPU sparkline caption shows whole percent, the detail view keeps one decimal
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-06
 - **Area:** Dashboard
 - **Source:** Issue #222
