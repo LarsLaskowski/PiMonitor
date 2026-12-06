@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -69,14 +70,15 @@ func allOKStates() []alertSt {
 	}
 }
 
-// blockFetchJS is a theme-init.js prefix answering 503 for the API paths of
-// the JSON list (%s) from the page's first call on, before any poll.
+// blockFetchJS is a theme-init.js prefix answering 503 with an empty JSON
+// object body for the API paths of the JSON list (%s) from the page's first
+// call on, before any poll.
 const blockFetchJS = `(() => {
   const blocked = %s;
   const inner = window.fetch;
   window.fetch = (input, init) => {
     const path = new URL(typeof input === 'string' ? input : input.url, location.href).pathname;
-    if (blocked.includes(path)) return Promise.resolve(new Response('', { status: 503 }));
+    if (blocked.includes(path)) return Promise.resolve(new Response('{}', { status: 503, headers: { 'Content-Type': 'application/json' } }));
     return inner(input, init);
   };
 })();
@@ -329,6 +331,16 @@ const failNetworkJS = `(() => {
   };
 })()`
 
+// markersJSON renders a marker snapshot as JSON for a failure message.
+func markersJSON(t *testing.T, v any) string {
+	t.Helper()
+	data, err := json.Marshal(v)
+	if err != nil {
+		t.Fatalf("encode markers: %v", err)
+	}
+	return string(data)
+}
+
 // TestBrowser_OKMarkerKeptOnFailedPoll_AC5: a failed alerts poll changes
 // neither markers nor badges.
 func TestBrowser_OKMarkerKeptOnFailedPoll_AC5(t *testing.T) {
@@ -341,15 +353,15 @@ func TestBrowser_OKMarkerKeptOnFailedPoll_AC5(t *testing.T) {
 
 	p.failAPI(t, pathAlerts)
 	p.fire(t, alertsPollDelay)
-	if after := p.markers(t); fmt.Sprint(after) != fmt.Sprint(before) {
-		t.Errorf("badges after a 503 = %+v, want %+v (unchanged)", after, before)
+	if after := p.markers(t); !reflect.DeepEqual(after, before) {
+		t.Errorf("badges after a 503 = %s, want %s (unchanged)", markersJSON(t, after), markersJSON(t, before))
 	}
 
 	p.do(t, failNetworkJS)
 	p.overrideAPI(t, map[string]apiAnswer{})
 	p.fire(t, alertsPollDelay)
-	if after := p.markers(t); fmt.Sprint(after) != fmt.Sprint(before) {
-		t.Errorf("badges after a network error = %+v, want %+v (unchanged)", after, before)
+	if after := p.markers(t); !reflect.DeepEqual(after, before) {
+		t.Errorf("badges after a network error = %s, want %s (unchanged)", markersJSON(t, after), markersJSON(t, before))
 	}
 }
 
@@ -449,7 +461,7 @@ func TestBrowser_OKMarkerAccessibleName_AC9(t *testing.T) {
 				checkHeadingNames(t, theme, tc.name, names)
 				if first == nil {
 					first = names
-				} else if strings.ToLower(strings.Join(names, "|")) != strings.ToLower(strings.Join(first, "|")) {
+				} else if !strings.EqualFold(strings.Join(names, "|"), strings.Join(first, "|")) {
 					t.Errorf("%s: heading names = %q, want %q (the same as %s)", theme, names, first, markerThemes[0])
 				}
 			})
@@ -469,5 +481,27 @@ func checkHeadingNames(t *testing.T, theme, report string, names []string) {
 		case report == "warn" && i >= 3 && !strings.Contains(strings.ToLower(name), "warn"):
 			t.Errorf("%s: %s name = %q, want it to contain warn", theme, markerHeadings[i], name)
 		}
+	}
+}
+
+// TestAppJS_MarkerCardsFixed_AC7 scans app.js: the values of ALERT_BADGE_IDS
+// are exactly the five marker badge ids, so no other card (Load Average
+// included) can receive a badge.
+func TestAppJS_MarkerCardsFixed_AC7(t *testing.T) {
+	src := readAsset(t, "app.js")
+	m := regexp.MustCompile(`(?s)const ALERT_BADGE_IDS = \{(.*?)\};`).FindStringSubmatch(src)
+	if m == nil {
+		t.Fatal("AC7: ALERT_BADGE_IDS literal not found in app.js")
+	}
+	got := map[string]bool{}
+	for _, id := range regexp.MustCompile(`'(badge-[a-z-]+)'`).FindAllStringSubmatch(m[1], -1) {
+		got[id[1]] = true
+	}
+	want := map[string]bool{}
+	for _, id := range markerBadgeIDs {
+		want[id] = true
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("AC7: ALERT_BADGE_IDS badge ids = %v, want exactly %v", got, want)
 	}
 }
