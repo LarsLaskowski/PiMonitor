@@ -90,7 +90,8 @@ The issue's AC1–AC12; AC1 and AC8 extended by the answers to open questions 3 
 - AC8: In Clear and Berry no `OK` marker is visible under any condition; in Console Color it is shown as in Console
   (S4, E7).
 - AC9: The accessible name of every marker card's heading — the button's `aria-label`, or the plain `<h2>` of
-  Filesystems and openHAB — contains no `ok`/`OK` text and is identical in all themes for the same report; `warn`
+  Filesystems and openHAB — contains no `ok`/`OK` text and is identical in all themes for the same report apart from
+  letter case, which each theme's `text-transform` sets as before this feature; `warn`
   and `crit` are announced as today (S7).
 - AC10: Below the load gauges Console and Console Color show `Scale 0 – <n> · <n> cores` with the core count the gauges use as their
   maximum, singular `1 core`; the line is updated when the count changes (S5, N5).
@@ -143,3 +144,9 @@ The issue's AC1–AC12; AC1 and AC8 extended by the answers to open questions 3 
 - MINOR 2 (0043 and `dashboard-look.md` allow green only for the Pi-hole and header status dots) — accepted: 0043 is
   unreleased, so the Lead amends it in place at plan, and `dashboard-look.md` is updated in the same pull request;
   both are listed under *Area documents*.
+
+## Amendments
+
+| Criterion | Change | Reason | Step | Decided by |
+|---|---|---|---|---|
+| AC9 | "identical in all themes" now allows a difference in letter case only | Chromium puts each theme's `text-transform` into the accessible name (Clear and Console uppercase the plain headings, Berry does not); this predates #224 and is not caused by the marker, which the criterion is about | 8 (review round 1) | Lead |
