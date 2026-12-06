@@ -1173,8 +1173,7 @@
     }
     const vals = points.map(p => p.v);
     const cur = vals.at(-1);
-    const min = Math.min(...vals);
-    const max = Math.max(...vals);
+    const { lo: min, hi: max } = valueRange(vals);
     const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
     stats.textContent =
       'Now ' + meta.fmt(cur) + ' · min ' + meta.fmt(min) +
@@ -1437,12 +1436,7 @@
   }
 
   function sparkRangeText(points, caption) {
-    let lo = Infinity;
-    let hi = -Infinity;
-    for (const p of points) {
-      if (p.v < lo) lo = p.v;
-      if (p.v > hi) hi = p.v;
-    }
+    const { lo, hi } = valueRange(points.map(p => p.v));
     return `min ${caption.num(lo)} · max ${caption.num(hi)} ${caption.unit}`;
   }
 
@@ -1625,7 +1619,7 @@
   function openhabChartSignature(hist) {
     const lines = openhabChartLines(hist);
     if (!lines.length) return '';
-    const largest = Math.max(...lines.flatMap(line => line.points.map(p => p.v)));
+    const largest = valueRange(lines.flatMap(line => line.points.map(p => p.v))).hi;
     return lines.map(line => line.key).join(',') + ':' + largest;
   }
 
@@ -1637,8 +1631,7 @@
     const lines = openhabChartLines(hist);
     if (!canvas || !lines.length) return;
     const times = lines.flatMap(line => line.points.map(p => p.t));
-    const from = Math.min(...times);
-    const to = Math.max(...times);
+    const { lo: from, hi: to } = valueRange(times);
     const intervalSeconds = Math.max(1, latestOpenHAB?.poll_interval_seconds || 60);
     const markers = (hist?.openhab_restarts || []).map(pointTime).filter(t => t >= from && t <= to);
     const colors = { 'openhab_rss_bytes': '--accent', 'openhab_heap_used_bytes': '--muted' };
@@ -1695,7 +1688,7 @@
     if (lines.length) {
       // The block: the largest value shown, the canvas (drawn by
       // drawOpenHABChart below) and a legend of the lines drawn.
-      const largest = Math.max(...lines.flatMap(line => line.points.map(p => p.v)));
+      const largest = valueRange(lines.flatMap(line => line.points.map(p => p.v))).hi;
       const block = document.createElement('div');
       block.className = 'openhab-history';
       const canvas = document.createElement('canvas');
