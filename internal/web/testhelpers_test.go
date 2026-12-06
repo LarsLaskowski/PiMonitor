@@ -154,6 +154,45 @@ func pointsEvery(step time.Duration, values ...float64) []collector.HistoryPoint
 	return out
 }
 
+// largeSeriesN is the point count of the large-series tests (issue #336): above
+// the argument limit of a spread into Math.min (measured between 120,000 and
+// 150,000 in Chrome 158) and below the history capacity of 1,000,000.
+const largeSeriesN = 250000
+
+// Extremes of largeTempSeries, placed away from the newest point; the other
+// points are largeSeriesBase.
+const (
+	largeSeriesLow  = 41.5
+	largeSeriesHigh = 63.5
+	// largeSeriesBase is the value of every other point (and so of the newest).
+	largeSeriesBase = 50.0
+)
+
+// largeTempSeries returns largeSeriesN temperature points 3 ms apart ending at
+// fakeTime (12.5 minutes, so within the 60-minute window and the 15-minute
+// detail range), with the minimum at index 1000 and the maximum at index 2000.
+func largeTempSeries() []collector.HistoryPoint {
+	values := make([]float64, largeSeriesN)
+	for i := range values {
+		values[i] = largeSeriesBase
+	}
+	values[1000] = largeSeriesLow
+	values[2000] = largeSeriesHigh
+	return pointsEvery(3*time.Millisecond, values...)
+}
+
+// requireSpreadThrows fails unless a spread of largeSeriesN numbers into
+// Math.min throws a RangeError in the page's engine, so a large-series test
+// keeps exercising the defect on the browser that runs it.
+func requireSpreadThrows(t *testing.T, p *dashPage) {
+	t.Helper()
+	threw := evalJS[bool](t, p, fmt.Sprintf(
+		"(() => { try { Math.min(...new Array(%d).fill(0)); return false; } catch (e) { return e instanceof RangeError; } })()", largeSeriesN))
+	if !threw {
+		t.Fatalf("Math.min(...) of %d numbers did not throw a RangeError in this browser, want it to: raise largeSeriesN", largeSeriesN)
+	}
+}
+
 func newFakeProvider() *fakeProvider {
 	rssPercent := 12.5
 	return &fakeProvider{

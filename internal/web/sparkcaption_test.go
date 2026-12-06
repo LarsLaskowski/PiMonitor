@@ -486,6 +486,41 @@ func TestBrowser_SparkCaptionMatchesDetail_AC7(t *testing.T) {
 	})
 }
 
+// TestBrowser_SparkCaptionLargeSeries_AC1 checks that a temperature series
+// above the argument limit of a spread (issue #336) is drawn on the initial
+// load: the sparkline strokes, the caption shows the series' minimum and
+// maximum, and the next history poll asks for ?since= (the render completed,
+// so the page did not reset its mark).
+func TestBrowser_SparkCaptionLargeSeries_AC1(t *testing.T) {
+	browser := newBrowser(t)
+	p, _ := openSpark(t, browser, fakeSeries(20, 30, 25), largeTempSeries())
+	requireSpreadThrows(t, p)
+
+	t.Run("AC1 the sparkline is drawn", func(t *testing.T) {
+		if got := len(p.draws(t, "#temp-sparkline").Strokes); got < 1 {
+			t.Errorf("#temp-sparkline strokes = %d, want at least 1", got)
+		}
+	})
+	// (250000 - 1) points 3 ms apart = 749.997 s = 12.49995 min -> 12.
+	t.Run("AC1 the caption range is the minimum and maximum of the series", func(t *testing.T) {
+		requireCaption(t, "temperature caption", p.caption(t, tempCaptionID), "Last 12 min", "min 41.5 · max 63.5 °C")
+	})
+	t.Run("AC1 the next history poll asks for the new points only", func(t *testing.T) {
+		p.fire(t, historyPollDelay)
+
+		urls := p.requestURLs()
+		last := ""
+		for _, u := range urls {
+			if strings.Contains(u, historyAPIPath) {
+				last = u
+			}
+		}
+		if !strings.Contains(last, historyAPIPath+"?since=") {
+			t.Errorf("last history request = %q, want a %s?since=... request", last, historyAPIPath)
+		}
+	})
+}
+
 // sparkCaptionFunctions are the private functions of app.js the caption
 // consists of, by the start of their declarations.
 var sparkCaptionFunctions = []string{
