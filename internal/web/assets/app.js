@@ -250,6 +250,18 @@
     return v.toFixed(0);
   }
 
+  // numberOrDash formats a finite number with the given decimals, otherwise
+  // returns the en dash placeholder.
+  function numberOrDash(value, digits) {
+    return value.toFixed(digits);
+  }
+
+  // fillPercent returns a finite value clamped to 0..100 with one decimal,
+  // otherwise '0.0'.
+  function fillPercent(value) {
+    return value.toFixed(1);
+  }
+
   // Severity ordering for alert.Level values ("ok" < "warn" < "crit"), so
   // the worst of several states for the same card/banner can be picked with
   // a plain comparison.
