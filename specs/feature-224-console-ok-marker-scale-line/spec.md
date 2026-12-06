@@ -17,15 +17,16 @@ maximum; a failed alerts poll leaves badges as they were. Two points differ from
 
 - The issue says the four cards above are "the cards that have alert states today". The openHAB card also has one:
   `#badge-openhab` shows the worst of `openhab_down`, `openhab_rss_percent` and `openhab_things_offline`
-  (`ALERT_BADGE_IDS` in `app.js`; `docs/areas/dashboard.md`, *Alerts*). See open question 3.
+  (`ALERT_BADGE_IDS` in `app.js`; `docs/areas/dashboard.md`, *Alerts*). It gets the marker too (open question 3).
 - Since the issue was written the theme Console Color (`console-color`) was added; it takes every Console rule
   through the id prefix ([0049](../../docs/decisions/0049-console-rules-shared-by-id-prefix.md)). Its mockup
-  (`docs/design/v1.5.0/theme-d-console-color-*.png`) shows neither marker nor scale line. See open question 4.
+  (`docs/design/v1.5.0/theme-d-console-color-*.png`) shows neither marker nor scale line; it gets both, as Console
+  does (open question 4).
 
 ## Scenarios
 
-"Console" below means the Console theme and, per open question 4, its variant Console Color; "the marker cards" are
-CPU Usage, Temperature, Memory & Swap and Filesystems (plus openHAB, per open question 3).
+"Console" below means the Console theme and its variant Console Color (open question 4); "the marker cards" are
+CPU Usage, Temperature, Memory & Swap, Filesystems and openHAB (open question 3).
 
 - S1: Given Console, alerting enabled and an alerts report in which every state of a marker card is `ok`, when the
   report is rendered, then that card's heading shows a small green square and `OK` at its right end (before the
@@ -72,10 +73,11 @@ CPU Usage, Temperature, Memory & Swap and Filesystems (plus openHAB, per open qu
 
 ## Acceptance criteria
 
-The issue's AC1–AC12, unchanged in meaning; AC1 and AC8 depend on open questions 3 and 4, AC13 is added for E6.
+The issue's AC1–AC12; AC1 and AC8 extended by the answers to open questions 3 and 4, AC13 added for E6.
 
-- AC1: In Console, with alerting enabled and an alerts report received, each marker card whose alert level is `ok`
-  shows the `OK` marker in its heading (S1, N5).
+- AC1: In Console and Console Color, with alerting enabled and an alerts report received, each of the cards CPU
+  Usage, Temperature, Memory & Swap, Filesystems and openHAB whose alert level is `ok` shows the `OK` marker in its
+  heading (S1, N5).
 - AC2: A card whose alert level is `warn` or `crit` shows the existing badge with that level and no `OK` marker, in
   every theme (S2, N4).
 - AC3: With alerting disabled, or before the first alerts report, no card shows a marker (E1, E2).
@@ -84,10 +86,11 @@ The issue's AC1–AC12, unchanged in meaning; AC1 and AC8 depend on open questio
 - AC6: The marker follows the alert state only: a value coloured `warn` or `crit` whose alert has not fired does not
   remove or change the `OK` marker (S3).
 - AC7: The Load Average card never shows a marker (E5).
-- AC8: In Clear and Berry no `OK` marker is visible under any condition (S4, E7).
+- AC8: In Clear and Berry no `OK` marker is visible under any condition; in Console Color it is shown as in Console
+  (S4, E7).
 - AC9: A card heading button's accessible name gets no alert suffix for `ok` and is identical in all themes for the
   same report (S7).
-- AC10: Below the load gauges Console shows `Scale 0 – <n> · <n> cores` with the core count the gauges use as their
+- AC10: Below the load gauges Console and Console Color show `Scale 0 – <n> · <n> cores` with the core count the gauges use as their
   maximum, singular `1 core`; the line is updated when the count changes (S5, N5).
 - AC11: In Clear and Berry the scale line is not displayed and not exposed to assistive technology (S6, N3, E7).
 - AC12: No inline style and no non-empty `innerHTML` is added; the existing tests under `internal/web`, among them
@@ -104,22 +107,21 @@ The issue's AC1–AC12, unchanged in meaning; AC1 and AC8 depend on open questio
 
 1. Load Average: no marker, or one derived from value colouring? Answered: no marker (issue #224, part A section 2):
    load has no alert state, so a marker would claim an evaluation that never happened.
-2. Scale line in Console only, or in all themes? Answered: Console only (issue #224, part B section 2).
+2. Scale line in Console only, or in all themes? Answered: Console only (issue #224, part B section 2), Console Color included (question 4).
 3. Does the openHAB card, which has an alert badge (`#badge-openhab`) the issue does not mention, also get the `OK`
-   marker? Open — for the Product Manager. Recommendation: yes, under the same rules; its states are absent while no
-   openHAB is detected (`docs/API.md`, `GET /api/v1/alerts`), so E3 already covers an openHAB-less Pi.
-4. Console Color: both additions as in Console, or neither? Open — for the Product Manager. [0049](../../docs/decisions/0049-console-rules-shared-by-id-prefix.md)
-   makes every Console rule apply to Console Color, but its mockup shows neither marker nor scale line.
-   Recommendation: as in Console, since Console Color shares Console's colour rule for `ok` text that the marker
-   offsets; excluding it would need the first Console rule that does not reach the variant.
+   marker? Answered: yes, under the same rules as the other alert-capable cards (Product Manager); its states are
+   absent while no openHAB is detected (`docs/API.md`, `GET /api/v1/alerts`), so E3 covers an openHAB-less Pi.
+4. Console Color: both additions as in Console, or neither? Answered: both, as in Console (Product Manager), in line
+   with [0049](../../docs/decisions/0049-console-rules-shared-by-id-prefix.md); its mockup, which shows neither, is
+   not followed here.
 
 ## Area documents
 
-- `docs/areas/dashboard.md`, *Alerts*: in Console (and the variants of question 4) an alert-capable card with level
+- `docs/areas/dashboard.md`, *Alerts*: in Console and Console Color an alert-capable card with level
   `ok` shows the `OK` marker; the conditions of AC1, AC3–AC7; the marker cards; no accessible-name suffix for `ok`.
   *Rendering*: the scale line under the load gauges, its text, the empty state before a snapshot, shown only in
-  Console.
-- `docs/areas/dashboard-look.md`, *Look*: the Console appearance of marker and scale line (N5) and that Clear and
+  Console and Console Color.
+- `docs/areas/dashboard-look.md`, *Look*: the Console and Console Color appearance of marker and scale line (N5) and that Clear and
   Berry hide both.
 - Decision record (Lead, at plan): the `OK` marker is the `ok` rendering of the alert badge, not of value colouring;
   Load Average gets none.
