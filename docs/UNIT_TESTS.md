@@ -38,13 +38,14 @@ not be merged; see the checklist in [`.github/pull_request_template.md`](../.git
    the template for any future "this must never appear in committed code" rule that a
    linter doesn't already cover. `internal/web/polling_test.go` extends the same idea to
    the inverse case, "this must appear in committed code": it asserts
-   that each poll function guards and resets its in-flight flag in a `finally` block (issue #111) and
    that no call of its async functions is left floating; `internal/web/thresholds_test.go` likewise
    compares the values of the dashboard's fallback thresholds with `config.Default()`, not
    only their key set. Such a scan guards a static property of the source; behavior of the
    scripts (what they do when the page loads, is clicked or polls) is tested in the browser
-   tier (item 4): the pause of polling on hide (issue #111) and the hidden load of issue #203 are guarded by the
-   `TestBrowser_` tests of `polling_test.go`, not by a scan.
+   tier (item 4): the pause of polling on hide and the in-flight guard of the poll functions (issue #111), the
+   hidden load of issue #203, the colour of the load gauges by the CPU thresholds (issue #67), the style picker
+   and the per-core meters' independence of the alerts and of the theme are guarded by the `TestBrowser_` tests of
+   `polling_test.go`, `gauge_test.go`, `theme_test.go` and `percore_test.go`, not by a scan.
    `internal/web/palette_test.go` pins the dashboard's colour tokens and the contrast ratio of each text and
    background pair, and `internal/web/icons_test.go` scans the assets for emoji, so no symbol stands in for an
    inline SVG icon.
@@ -141,9 +142,9 @@ each: the double, where it lives and what it stands in for; how it behaves is re
   them; `peerOwnerRecorder` and `writeProcNet` (`openhab_linux_test.go`) — a recording `PeerOwnerFunc` and fake
   `/proc/net/tcp*`
 - `fakeProvider` and `openDashboard` with `dashboardInitScript` (`internal/web/testhelpers_test.go`) — the
-  `MetricsProvider` behind a real `httpapi` server for the browser tests, and the dashboard loaded in a headless
-  browser tab with recorded timers, seeded or blocked storage, counted canvas draws and the alpha and colour of each fill,
-  a switchable page visibility, a log of `fetch` calls
+  `MetricsProvider` behind a real `httpapi` server and the dashboard in a headless browser tab, with recorded
+  timers, storage, canvas draws and strokes, page visibility and `fetch` calls; `failAPI` and `dashSetup.ThemeInit`
+  fail API paths and substitute `theme-init.js`
 - `newScriptEnv`, `writeStubCurl`, `writeReleaseArchive` (`internal/packaging/download_latest_test.go`) — a scratch
   PATH of real tools for `download-latest.sh`, a `curl` stub serving files and logging URLs, and a generated
   release archive with its SHA-256

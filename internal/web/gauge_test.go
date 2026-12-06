@@ -8,36 +8,10 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/larslaskowski/pimonitor/internal/collector"
+	"github.com/larslaskowski/pimonitor/internal/config"
 )
-
-// TestAppJS_LoadGaugeUsesCPUThresholds guards against regressing issue #67:
-// the load-average gauge color scale must derive from the configured
-// cpu_warn_percent/cpu_crit_percent thresholds (relative to core count), as
-// documented in packaging/pimonitor.example.yaml, rather than a hardcoded
-// 70 %/100 % of core count.
-func TestAppJS_LoadGaugeUsesCPUThresholds(t *testing.T) {
-	data, err := assetsFS.ReadFile("assets/app.js")
-	if err != nil {
-		t.Fatalf("read app.js: %v", err)
-	}
-	js := string(data)
-
-	if strings.Contains(js, "lastCPUCount * 0.7") || strings.Contains(js, "lastCPUCount * 1.0") {
-		t.Error("app.js: found hardcoded 0.7/1.0 core-count gauge thresholds; the load gauges must use the configured cpu_warn_percent/cpu_crit_percent instead")
-	}
-	if !strings.Contains(js, "lastCPUCount * warnPercent / 100") || !strings.Contains(js, "lastCPUCount * critPercent / 100") {
-		t.Error("app.js: expected renderGauge to scale cpu_warn_percent/cpu_crit_percent by lastCPUCount")
-	}
-	for _, call := range []string{
-		"renderGauge('gauge-load1', 'load1-value', snap.load_average.load1, t.cpu_warn_percent, t.cpu_crit_percent);",
-		"renderGauge('gauge-load5', 'load5-value', snap.load_average.load5, t.cpu_warn_percent, t.cpu_crit_percent);",
-		"renderGauge('gauge-load15', 'load15-value', snap.load_average.load15, t.cpu_warn_percent, t.cpu_crit_percent);",
-	} {
-		if !strings.Contains(js, call) {
-			t.Errorf("app.js: expected call %q", call)
-		}
-	}
-}
 
 // gaugeCanvasHeight is the canvas height of .gauge canvas in style.css.
 const gaugeCanvasHeight = 70.0
@@ -518,5 +492,63 @@ func checkRingFits(t *testing.T, rules []cssRule, w float64) {
 	}
 	if _, outer := ringOuter(w, h, lineWidth); 2*outer != math.Min(w, 88) {
 		t.Errorf("gauge %.0f px: outer diameter %.2f, want %.0f (88 px, smaller only where the gauge is narrower)", w, 2*outer, math.Min(w, 88))
+	}
+}
+
+// gaugeColoursJS reads the colour tokens of the gauges' level through a probe
+// span in the canvas's parent and returns them as the canvas context
+// serialises a stroke style.
+const gaugeColoursJS = `(() => {
+  const scratch = document.createElement('canvas').getContext('2d');
+  const read = (selector, token) => {
+    const parent = document.querySelector(selector).parentElement;
+    const probe = document.createElement('span');
+    probe.style.color = 'var(' + token + ')';
+    parent.appendChild(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    scratch.strokeStyle = colour;
+    return String(scratch.strokeStyle);
+  };
+  return Object.fromEntries(['--ok-fill', '--warn', '--crit'].map(token => [token, read('#gauge-load1', token)]));
+})()`
+
+// lastStroke returns the stroke style of the last stroke of a draw.
+func lastStroke(t *testing.T, where string, d canvasDraws) string {
+	t.Helper()
+	if len(d.Strokes) == 0 {
+		t.Fatalf("%s: no stroke recorded in %d draws, want the track and the value arc", where, d.Draws)
+	}
+	return d.Strokes[len(d.Strokes)-1]
+}
+
+// TestBrowser_LoadGaugeLevels_AC2 guards issue #67 in the browser: each load
+// gauge's value arc takes the colour of --ok-fill, --warn or --crit by the load
+// against cpu_warn_percent and cpu_crit_percent (80 and 95) times the core count.
+func TestBrowser_LoadGaugeLevels_AC2(t *testing.T) {
+	browser := newBrowser(t)
+	provider := newFakeProvider()
+	// Four cores: warn at 3.2, crit at 3.8 (a hard-coded 0.7 / 1.0 of the cores
+	// would give 2.8 and 4.0, so 3.0 and 3.9 tell them apart too).
+	provider.snap.Load = collector.LoadAverage{Load1: 3.0, Load5: 3.5, Load15: 3.9}
+	thresholds := config.Default().Thresholds
+	if thresholds.CPUWarnPercent != 80 || thresholds.CPUCritPercent != 95 || provider.snap.CPUCount != 4 {
+		t.Fatalf("defaults warn %v, crit %v, cores %d, want 80, 95, 4", thresholds.CPUWarnPercent, thresholds.CPUCritPercent, provider.snap.CPUCount)
+	}
+	p := openDashboard(t, browser, provider, dashSetup{})
+	p.idle(t)
+	colours := evalJS[map[string]string](t, p, gaugeColoursJS)
+	if len(colours) != 3 || colours["--ok-fill"] == colours["--warn"] || colours["--warn"] == colours["--crit"] || colours["--ok-fill"] == colours["--crit"] {
+		t.Fatalf("level colours = %v, want three different colours", colours)
+	}
+
+	for _, tc := range []struct{ selector, token string }{
+		{"#gauge-load1", "--ok-fill"}, {"#gauge-load5", "--warn"}, {"#gauge-load15", "--crit"},
+	} {
+		t.Run("AC2 "+tc.selector+" draws its value arc in "+tc.token, func(t *testing.T) {
+			if got := lastStroke(t, tc.selector, p.draws(t, tc.selector)); got != colours[tc.token] {
+				t.Errorf("%s value arc stroke = %q, want %q (%s)", tc.selector, got, colours[tc.token], tc.token)
+			}
+		})
 	}
 }

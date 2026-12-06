@@ -339,18 +339,11 @@ func TestThemeInit_AppliesStoredThemeBeforePaint_AC2(t *testing.T) {
 	})
 }
 
-func TestAppJS_StylePickerFromRegistry_AC4(t *testing.T) {
-	js := readAsset(t, "app.js")
+// TestIndexHTML_StylePickerBeforeHint_AC4 guards the markup order of the layout
+// dialog: the style picker comes before the layout hint. The picker's
+// behavior is proven by TestBrowser_StylePicker_AC3.
+func TestIndexHTML_StylePickerBeforeHint_AC4(t *testing.T) {
 	html := readAsset(t, "index.html")
-
-	t.Run("AC4 buildStylePicker lists the registry and checks the active theme", func(t *testing.T) {
-		requireContains(t, "buildStylePicker", jsFunctionBody(js, "function buildStylePicker("),
-			"PIMONITOR_THEMES", "activeStyle()", "checked", "textContent")
-	})
-
-	t.Run("AC4 the picker is rebuilt when the layout dialog opens", func(t *testing.T) {
-		requireContains(t, "openLayoutModal", jsFunctionBody(js, "function openLayoutModal("), "buildStylePicker()")
-	})
 
 	t.Run("AC4 the picker comes before the layout hint", func(t *testing.T) {
 		picker, hint := strings.Index(html, `id="style-picker"`), strings.Index(html, `class="layout-hint"`)
@@ -358,23 +351,14 @@ func TestAppJS_StylePickerFromRegistry_AC4(t *testing.T) {
 			t.Errorf("index.html: #style-picker at %d, .layout-hint at %d, want the picker first", picker, hint)
 		}
 	})
-
-	t.Run("AC4 activeStyle falls back to the first registered theme", func(t *testing.T) {
-		requireContains(t, "activeStyle", jsFunctionBody(js, "function activeStyle("), "dataset.style", "PIMONITOR_THEMES")
-	})
 }
 
-func TestStylePicker_HiddenWithOneTheme_AC6(t *testing.T) {
-	html := readAsset(t, "index.html")
-	js := readAsset(t, "app.js")
-
+// TestIndexHTML_StylePickerHidden_AC6 guards that the picker is hidden in the
+// markup, before any script ran; its visibility by the registry size is proven
+// by TestBrowser_StylePicker_AC3.
+func TestIndexHTML_StylePickerHidden_AC6(t *testing.T) {
 	t.Run("AC6 the picker is statically hidden by the hidden class", func(t *testing.T) {
-		requireContains(t, "index.html", html, `<fieldset class="style-picker hidden" id="style-picker">`)
-	})
-
-	t.Run("AC6 buildStylePicker toggles the class from the registry size", func(t *testing.T) {
-		requireContains(t, "buildStylePicker", jsFunctionBody(js, "function buildStylePicker("),
-			"classList.toggle('hidden', PIMONITOR_THEMES.length < 2)")
+		requireContains(t, "index.html", readAsset(t, "index.html"), `<fieldset class="style-picker hidden" id="style-picker">`)
 	})
 }
 
@@ -1938,6 +1922,93 @@ func TestBrowser_StylePickerRebuilt_AC1(t *testing.T) {
 				t.Errorf("%s open: radios = %v, checked %q, want %v, checked %q", open, got.Values, got.Checked, ids, ids[0])
 			}
 			p.do(t, "document.getElementById('layout-modal-close').click()")
+		}
+	})
+}
+
+// oneThemeInit returns theme-init.js with a registry cut to its first entry.
+func oneThemeInit(t *testing.T) string {
+	t.Helper()
+	src := readAsset(t, "theme-init.js")
+	loc := themeRegistryRE.FindStringSubmatchIndex(src)
+	if loc == nil {
+		t.Fatal("theme-init.js: expected a PIMONITOR_THEMES registry")
+	}
+	entry := themeEntryRE.FindString(src[loc[2]:loc[3]])
+	if entry == "" {
+		t.Fatal("theme-init.js: expected a registry entry")
+	}
+	out := src[:loc[2]] + "\n  " + entry + ",\n" + src[loc[3]:]
+	if got := parseThemeRegistry(out); len(got) != 1 || got[0] != parseThemeRegistry(src)[0] {
+		t.Fatalf("one-theme registry = %v, want the first entry only", got)
+	}
+	return out
+}
+
+// pickerVisibleJS reports whether the style picker is rendered.
+const pickerVisibleJS = "document.getElementById('style-picker').getClientRects().length > 0"
+
+// pickerLabelsJS lists the texts of the picker's option labels.
+const pickerLabelsJS = "[...document.querySelectorAll('#style-options label span')].map(s => s.textContent)"
+
+// TestBrowser_StylePicker_AC3 runs the style picker of the layout dialog (#322
+// AC3): each radio is labelled with its theme's name, every opening checks the
+// theme in effect, and the picker shows only with at least two themes.
+func TestBrowser_StylePicker_AC3(t *testing.T) {
+	browser := newBrowser(t)
+
+	t.Run("AC3 each radio is labelled with its theme's name", func(t *testing.T) {
+		p := openDashboard(t, browser, newFakeProvider(), dashSetup{})
+		want := evalJS[[]string](t, p, "PIMONITOR_THEMES.map(t => t.name)")
+
+		openLayoutDialog(t, p)
+
+		if got := evalJS[[]string](t, p, pickerLabelsJS); !slices.Equal(got, want) || len(want) < 2 {
+			t.Errorf("picker labels = %v, want the registry names %v (at least two)", got, want)
+		}
+	})
+
+	t.Run("AC3 every opening checks the theme in effect, the first one for an unregistered style", func(t *testing.T) {
+		p := openDashboard(t, browser, newFakeProvider(), dashSetup{})
+		ids := p.themeIDs(t)
+		closeDialog := "document.getElementById('layout-modal-close').click()"
+		openLayoutDialog(t, p)
+		p.do(t, closeDialog)
+
+		p.do(t, fmt.Sprintf("document.documentElement.dataset.style = %q", ids[1]))
+		openLayoutDialog(t, p)
+		if got := readPicker(t, p); got.Checked != ids[1] {
+			t.Errorf("after the style changed to %q: checked %q, want %q", ids[1], got.Checked, ids[1])
+		}
+		p.do(t, closeDialog)
+
+		p.do(t, "document.documentElement.dataset.style = 'unregistered'")
+		openLayoutDialog(t, p)
+		if got := readPicker(t, p); got.Checked != ids[0] {
+			t.Errorf("after an unregistered style: checked %q, want %q", got.Checked, ids[0])
+		}
+	})
+
+	t.Run("AC3 the picker shows with the real registry", func(t *testing.T) {
+		p := openDashboard(t, browser, newFakeProvider(), dashSetup{})
+
+		openLayoutDialog(t, p)
+
+		if !evalJS[bool](t, p, pickerVisibleJS) {
+			t.Error("style picker is not rendered with the registry's themes, want it shown")
+		}
+	})
+
+	t.Run("AC3 the picker is hidden with a one-theme registry", func(t *testing.T) {
+		p := openDashboard(t, browser, newFakeProvider(), dashSetup{ThemeInit: oneThemeInit(t)})
+		if n := evalJS[int](t, p, "PIMONITOR_THEMES.length"); n != 1 {
+			t.Fatalf("PIMONITOR_THEMES.length = %d, want 1 (the substituted theme-init.js)", n)
+		}
+
+		openLayoutDialog(t, p)
+
+		if evalJS[bool](t, p, pickerVisibleJS) {
+			t.Error("style picker is rendered with one theme, want it hidden")
 		}
 	})
 }
