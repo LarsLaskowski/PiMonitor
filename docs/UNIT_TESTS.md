@@ -142,10 +142,9 @@ each: the double, where it lives and what it stands in for; how it behaves is re
   them; `peerOwnerRecorder` and `writeProcNet` (`openhab_linux_test.go`) — a recording `PeerOwnerFunc` and fake
   `/proc/net/tcp*`
 - `fakeProvider` and `openDashboard` with `dashboardInitScript` (`internal/web/testhelpers_test.go`) — the
-  `MetricsProvider` behind a real `httpapi` server for the browser tests, and the dashboard loaded in a headless
-  browser tab with recorded timers, seeded or blocked storage, counted canvas draws and the alpha and colour of each fill and stroke,
-  a switchable page visibility, a log of `fetch` calls, API paths answered `503` on demand (`failAPI`) and a
-  substituted `theme-init.js` (`dashSetup.ThemeInit`)
+  `MetricsProvider` behind a real `httpapi` server and the dashboard in a headless browser tab, with recorded
+  timers, storage, canvas draws and strokes, page visibility and `fetch` calls; `failAPI` and `dashSetup.ThemeInit`
+  fail API paths and substitute `theme-init.js`
 - `newScriptEnv`, `writeStubCurl`, `writeReleaseArchive` (`internal/packaging/download_latest_test.go`) — a scratch
   PATH of real tools for `download-latest.sh`, a `curl` stub serving files and logging URLs, and a generated
   release archive with its SHA-256

@@ -10,3 +10,5 @@ are quoted in full.
 | 2026-12-06 08:41 | 2 Challenge skipped | Orchestrator | challenge skipped — tier tests is never challenged |
 | 2026-12-06 08:54 | 6 Coverage | Tester | RESULT: DONE — AC1-AC5 browser tests, text tests removed/reduced, UNIT_TESTS.md updated, 15 mutations each fail a new test; internal/web -race and analyzer gate pass (sonnet/medium · 164,895 tokens · 31 tool uses · 751 s · 46 in · 23,286 out · 2,752,321 cache read · 312,311 cache write · 782,097 weighted) |
 | 2026-12-06 08:54 | 6 Documentation | Orchestrator | written in 6 Coverage |
+| 2026-12-06 08:55 | 7 Gate stamp | Orchestrator | PASS on fa0d48665b3aa05367bd359612b85d8375c5dbb2 (tier tests): Format check pass; Analyzer gate pass; Test pass; scope-check.py --tier tests pass |
+| 2026-12-06 08:56 | 6 Coverage | Tester | RESULT: DONE — Test doubles entry of UNIT_TESTS.md shortened to a pointer (sonnet/medium · 1,794 tokens · 4 tool uses · 9 s · 10 in · 915 out · 658,453 cache read · 4,902 cache write · 76,558 weighted · continued) |
