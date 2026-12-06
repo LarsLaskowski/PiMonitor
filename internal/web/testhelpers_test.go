@@ -139,11 +139,17 @@ type fakeProvider struct {
 	openhab collector.OpenHABStatus
 }
 
-// fakeSeries returns three points one minute apart ending at fakeTime.
+// fakeSeries returns one point per value, one minute apart, ending at fakeTime.
 func fakeSeries(values ...float64) []collector.HistoryPoint {
+	return pointsEvery(time.Minute, values...)
+}
+
+// pointsEvery returns one point per value, step apart in time order, the last
+// at fakeTime.
+func pointsEvery(step time.Duration, values ...float64) []collector.HistoryPoint {
 	out := make([]collector.HistoryPoint, len(values))
 	for i, v := range values {
-		out[i] = collector.HistoryPoint{Timestamp: fakeTime.Add(time.Duration(i-len(values)+1) * time.Minute), Value: v}
+		out[i] = collector.HistoryPoint{Timestamp: fakeTime.Add(time.Duration(i-len(values)+1) * step), Value: v}
 	}
 	return out
 }
@@ -192,6 +198,17 @@ func (f *fakeProvider) setPerCore(values []float64) {
 	defer f.mu.Unlock()
 	f.snap.CPU.PerCorePercent = values
 	f.snap.CPUCount = max(len(values), 1)
+}
+
+// setSparkSeries replaces the CPU and the temperature series of the history
+// and bumps the generation, so the server serves the new series instead of its
+// cached copy (a nil series is encoded as null, an empty one as []).
+func (f *fakeProvider) setSparkSeries(cpu, temperature []collector.HistoryPoint) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.hist.CPUPercent = cpu
+	f.hist.Temperature = temperature
+	f.gen++
 }
 
 func (f *fakeProvider) Snapshot() collector.Snapshot {
@@ -607,32 +624,59 @@ func (p *dashPage) draws(t *testing.T, selector string) canvasDraws {
 	return evalJS[canvasDraws](t, p, fmt.Sprintf("__pm.draws(%q)", selector))
 }
 
-// failAPIJS wraps the page's fetch once (over __pm's wrapper, so the calls are
-// still logged and closed); a call to a path of __pmFail awaits the real
-// response's json(), which closes __pm's open call, and answers 503.
-const failAPIJS = `(() => {
-  window.__pmFail = %s;
-  if (window.__pmFailWrapped) return;
-  window.__pmFailWrapped = true;
+// apiOverrideJS wraps the page's fetch once (over __pm's wrapper, so the calls
+// are still logged and closed): a call to a path of __pmAnswers awaits the real
+// response's json(), which closes __pm's open call, and answers the status and
+// body the map holds for that path instead. %s is the JSON of the map.
+const apiOverrideJS = `(() => {
+  window.__pmAnswers = %s;
+  if (window.__pmOverrideWrapped) return;
+  window.__pmOverrideWrapped = true;
   const inner = window.fetch;
   window.fetch = async (input, init) => {
     const res = await inner(input, init);
     const path = new URL(typeof input === 'string' ? input : input.url, location.href).pathname;
-    if (!window.__pmFail.includes(path)) return res;
+    const answer = window.__pmAnswers[path];
+    if (!answer) return res;
     await res.json();
-    return new Response('', { status: 503 });
+    return new Response(answer.body, { status: answer.status, headers: { 'Content-Type': 'application/json' } });
   };
 })()`
+
+// apiAnswer is the status and body a path of apiOverrideJS answers.
+type apiAnswer struct {
+	Status int    `json:"status"`
+	Body   string `json:"body"`
+}
+
+// overrideAPI installs the answers of apiOverrideJS; a later call replaces the
+// map, an empty one ends the overriding.
+func (p *dashPage) overrideAPI(t *testing.T, answers map[string]apiAnswer) {
+	t.Helper()
+	data, err := json.Marshal(answers)
+	if err != nil {
+		t.Fatalf("encode answers: %v", err)
+	}
+	p.do(t, fmt.Sprintf(apiOverrideJS, data))
+}
 
 // failAPI makes the page's later calls to the API paths answer 503; a later
 // call replaces the list, none ends the failing.
 func (p *dashPage) failAPI(t *testing.T, paths ...string) {
 	t.Helper()
-	list, err := json.Marshal(append([]string{}, paths...))
-	if err != nil {
-		t.Fatalf("encode paths: %v", err)
+	answers := map[string]apiAnswer{}
+	for _, path := range paths {
+		answers[path] = apiAnswer{Status: http.StatusServiceUnavailable}
 	}
-	p.do(t, fmt.Sprintf(failAPIJS, list))
+	p.overrideAPI(t, answers)
+}
+
+// answerAPI makes the page's later calls to the API path answer 200 with body
+// (JSON) instead of the server's answer, for a response the Go server cannot
+// produce; a later call of failAPI or answerAPI replaces it.
+func (p *dashPage) answerAPI(t *testing.T, path, body string) {
+	t.Helper()
+	p.overrideAPI(t, map[string]apiAnswer{path: {Status: http.StatusOK, Body: body}})
 }
 
 // themeCanvases are the canvas widgets a theme or mode switch redraws.
