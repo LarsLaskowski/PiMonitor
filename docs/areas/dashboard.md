@@ -174,6 +174,9 @@ has no server-side state of its own.
 - CPU usage, temperature, memory, swap and each filesystem are colored `crit` when the value is greater than or
   equal to the matching `*_crit` threshold from `/api/v1/config`, otherwise `warn` when greater than or equal to the
   `*_warn` threshold, otherwise `ok` — the same comparison the alert engine uses. The levels are the same in every theme; only the color of `ok` differs: green in Clear, `--text` in Console, where color marks only `warn` and `crit` ([Look](dashboard-look.md#look), [0043](../decisions/0043-console-colour-only-for-warn-and-crit.md)); Console Color draws `ok` text in `--text` and `ok` fills in the card's accent, and its sparklines take the card accent ([0048](../decisions/0048-console-color-ok-in-per-card-accent.md)); Berry is colored as Clear.
+- A line below the load-average gauges (`#load-scale`) reads `Scale 0 – <n> · <n> cores` (`1 core` for one) with the
+  core count the gauges use as their maximum; it is set with each snapshot and empty before the first one. CSS
+  displays it in Console and Console Color only.
 - The load-average gauges (1, 5 and 15 min) run from 0 to the CPU core count and are colored against the CPU
   thresholds scaled to the core count (`cores × cpu_warn_percent / 100`, `cores × cpu_crit_percent / 100`).
 - Each per-core meter is colored against the CPU thresholds by its unrounded value: the bar `--ok-fill`, `--warn` or
@@ -189,7 +192,15 @@ has no server-side state of its own.
   CPU Usage, `temperature` on Temperature, `memory` and `swap` on Memory & Swap, every `disk` state on Filesystems,
   and `openhab_down`, `openhab_rss_percent` and `openhab_things_offline` on the openHAB card (one badge, the worst of
   the three).
-  A card shows the worst level of its states, and the level is also added to the card button's accessible name.
+  A card shows the worst level of its states, and a `warn` or `crit` level is also added to the card button's accessible name.
+- A state at `ok` gives its card the same badge at level `ok`, rendered as the text `OK` (class `metric-ok`) and
+  hidden from assistive technology (`aria-hidden`), so no heading's accessible name carries `ok` in any theme. A card
+  with at least one `warn` or `crit` state shows that badge instead. CSS shows the `ok` badge in Console and Console
+  Color only (see [Look](dashboard-look.md)). A card none of whose metrics is in the report (no `temperature` state
+  without a thermal zone, no openHAB states while none is detected) has no badge; Memory & Swap without a `swap` state takes the
+  level of the states present. Load Average has no badge. The badge follows the debounced alert state only, never the
+  value color. Alerting disabled, no report yet, or a failed poll: no `ok` badge appears or changes.
+  ([0056](../decisions/0056-ok-marker-renders-alert-badge-level-ok.md))
 - A banner lists every metric with a non-`ok` state and its worst level, worst first, and takes the color of the
   worst level. With no such metric the banner is hidden. The openHAB metrics appear under their raw names.
 - While `openhab_rss_percent` is at `warn` or `crit`, the openHAB card's process-memory value takes that level's color;
@@ -248,6 +259,7 @@ has no server-side state of its own.
 ## Related decisions
 
 - [0043](../decisions/0043-console-colour-only-for-warn-and-crit.md): in Console, colour only for `warn` and `crit`
+- [0056](../decisions/0056-ok-marker-renders-alert-badge-level-ok.md): the `OK` marker is the `ok` rendering of the alert badge
 - [0055](../decisions/0055-header-polling-state-announced-on-change-only.md): the header polling state is announced on change only
 - [0047](../decisions/0047-per-core-list-keeps-explicit-list-role.md): the per-core list keeps its explicit list role
 - [0054](../decisions/0054-sparkline-canvas-keeps-img-role.md): the sparkline canvases keep their image role
