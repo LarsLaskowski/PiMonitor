@@ -1,6 +1,6 @@
 # 0056: The Console `OK` marker is the alert badge at level `ok`, visual only, and Load Average has none
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-06
 - **Area:** Dashboard
 - **Source:** Issue #224
