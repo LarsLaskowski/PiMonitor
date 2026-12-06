@@ -14,7 +14,7 @@ The binding specification is the issue text; the mockups in `docs/design/v1.5.0/
 
 ## Scenarios
 
-- S1: Given the page has just loaded, when no metrics poll has answered yet, then a `--muted` dot in the `loading`
+- S1: Given the page has just loaded, when no metrics poll has answered yet, then a grey (`--muted`) dot in the `loading`
   state stands before `Loading…`.
 - S2: Given any state, when a metrics poll succeeds, then the dot is `ok` (green) and the subtitle reads
   `Last updated <time>`; at each further successful poll only the time changes.
@@ -50,7 +50,7 @@ The binding specification is the issue text; the mockups in `docs/design/v1.5.0/
 - N1: No API, configuration, request or polling change; the subtitle texts and when they appear are unchanged.
 - N2: Appearance by theme CSS only, one DOM, no per-theme branch in `app.js`: Clear and Berry an 8 px circle,
   Console and Console Color (a Console variant, [0049](../../docs/decisions/0049-console-rules-shared-by-id-prefix.md))
-  a 7 px square; 8 px before the subtitle text, vertically centred on it. In Console the `ok` dot stays green
+  a 7 px square; 8 px before the subtitle text, vertically centred on it. Colours per AC8. In Console the `ok` dot stays green (`--ok-ink`)
   (the status-dot exception of [0043](../../docs/decisions/0043-console-colour-only-for-warn-and-crit.md)), and in
   Console Color too: the header is no card, so its per-card accents do not apply.
 - N3: CSP `style-src 'self'; script-src 'self'`: no inline style, no non-empty `innerHTML`; the state is a class or
@@ -70,8 +70,9 @@ The binding specification is the issue text; the mockups in `docs/design/v1.5.0/
 - AC5: A failed history poll, and a failed alerts poll other than `401`, change neither the dot nor the subtitle (E1, N1).
 - AC6: Subtitle text and dot state are set by one function; no code path changes one without the other (S2–S4).
 - AC7: The dot is `aria-hidden` and has no accessible name (S6).
-- AC8: The four states map to `--muted`, `--ok`, `--crit` and `--warn`, and each reaches at least 3:1 against `--bg`
-  in both modes of every existing theme (S6) — not satisfiable as worded, see Open question 1.
+- AC8: The four states `loading`, `ok`, `error` and `auth` map to `--muted`, `--ok-ink`, `--crit-ink` and
+  `--warn-ink`, and each reaches at least 3:1 against `--bg` in both modes of every existing theme (S6; amended from
+  the issue's `--ok`, `--crit`, `--warn` by the Product Manager, Open question 1).
 - AC9: The dot is a circle in Clear and Berry and a square in Console and Console Color (S6, N2, N4).
 - AC10: The outcome of the live-region check is implemented or its rejection is recorded; in either case the
   "Last updated" time is not announced on every poll (S5).
@@ -90,7 +91,9 @@ The binding specification is the issue text; the mockups in `docs/design/v1.5.0/
    `--warn` is 2.90 (Clear), 2.92 (Console), 2.84 (Berry) and `--ok` 3.00 rounded but 2.997 (Clear) and 2.94 (Berry)
    — below 3:1; `--muted` and `--crit` pass everywhere (≥ 4.31), and every dark-mode value passes (≥ 4.90). The
    `-ink` tokens reach at least 4.56 everywhere (`--ok-ink` 4.56, `--warn-ink` 6.33, `--crit-ink` 5.77 at their
-   lowest). AC8 cannot hold with the tokens it names. Unanswered — escalated to the Product Manager.
+   lowest). AC8 cannot hold with the tokens it names. Answered: (Product Manager, option A) the dot uses `--muted` for
+   `loading` and `--ok-ink`, `--crit-ink`, `--warn-ink` for `ok`, `error`, `auth`; AC8 names these tokens. Rejected:
+   keeping the base tokens and waiving 3:1, darkening the base tokens (changes every bar and badge), an outline ring.
 2. Which themes exist (the issue's *Depends on*)? Answered: Clear, Console, Berry and Console Color are all
    registered (`PIMONITOR_THEMES`, [Theme](../../docs/areas/dashboard-look.md#theme)), so AC8 and AC9 apply to all
    four in this change; Console Color takes Console's square by 0049.
