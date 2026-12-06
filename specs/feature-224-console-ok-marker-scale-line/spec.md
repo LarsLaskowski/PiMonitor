@@ -41,8 +41,9 @@ CPU Usage, Temperature, Memory & Swap, Filesystems and openHAB (open question 3)
   (uppercase by CSS; text `Scale 0 – 4 · 4 cores`) for four cores, `Scale 0 – 1 · 1 core` for one; a later snapshot
   with another core count updates it.
 - S6: Given Clear or Berry, then no scale line is displayed or announced.
-- S7: In every theme, a screen reader announces a card heading button with the ` — alert: <level>` suffix for `warn`
-  and `crit` only, never for `ok`.
+- S7: In every theme, a screen reader announces a marker card's heading with its alert level for `warn` and `crit`
+  only, as today (the ` — alert: <level>` suffix of a heading button; the badge text in the plain headings of
+  Filesystems and openHAB), and never with `ok` or `OK`: the marker is visual only.
 
 ## Errors and edge cases
 
@@ -88,8 +89,9 @@ The issue's AC1–AC12; AC1 and AC8 extended by the answers to open questions 3 
 - AC7: The Load Average card never shows a marker (E5).
 - AC8: In Clear and Berry no `OK` marker is visible under any condition; in Console Color it is shown as in Console
   (S4, E7).
-- AC9: A card heading button's accessible name gets no alert suffix for `ok` and is identical in all themes for the
-  same report (S7).
+- AC9: The accessible name of every marker card's heading — the button's `aria-label`, or the plain `<h2>` of
+  Filesystems and openHAB — contains no `ok`/`OK` text and is identical in all themes for the same report; `warn`
+  and `crit` are announced as today (S7).
 - AC10: Below the load gauges Console and Console Color show `Scale 0 – <n> · <n> cores` with the core count the gauges use as their
   maximum, singular `1 core`; the line is updated when the count changes (S5, N5).
 - AC11: In Clear and Berry the scale line is not displayed and not exposed to assistive technology (S6, N3, E7).
@@ -123,5 +125,22 @@ The issue's AC1–AC12; AC1 and AC8 extended by the answers to open questions 3 
   Console and Console Color.
 - `docs/areas/dashboard-look.md`, *Look*: the Console and Console Color appearance of marker and scale line (N5) and that Clear and
   Berry hide both.
+- `docs/areas/dashboard-look.md`, Console colour rule (today: green only as the Pi-hole and header status dots) and
+  the line on `ok` staying green: the `OK` marker's square is added as a third green status dot.
+- [0043](../../docs/decisions/0043-console-colour-only-for-warn-and-crit.md) (unreleased: in no tag of `origin`),
+  amended in place by the Lead at plan: its decision lists the marker's square among the green dots.
 - Decision record (Lead, at plan): the `OK` marker is the `ok` rendering of the alert badge, not of value colouring;
   Load Average gets none.
+
+## Challenge
+
+- MAJOR 1 (AC9/S7 cover heading buttons only; Filesystems and openHAB have plain `<h2>` headings whose badge text is
+  read, so a shown `OK` would be read in Console and not in Clear) — accepted, checked: `index.html` lines 127 and
+  137 have no heading button, and `updateBadgeAccessibleLabel` returns without a `button[aria-label]`. S7 and AC9
+  now cover every marker card's heading: the `ok` marker is kept out of the accessibility tree in every theme, so no
+  heading's accessible name carries `ok`/`OK` and none depends on the theme; `warn`/`crit` are read as today. How it
+  is kept out is the plan's.
+- MINOR 2 (0043 and `dashboard-look.md` allow green only for the Pi-hole and header status dots) — accepted: 0043 is
+  unreleased, so the Lead amends it in place at plan, and `dashboard-look.md` is updated in the same pull request;
+  both are listed under *Area documents*.
+
