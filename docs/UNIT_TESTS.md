@@ -44,8 +44,9 @@ not be merged; see the checklist in [`.github/pull_request_template.md`](../.git
    scripts (what they do when the page loads, is clicked or polls) is tested in the browser
    tier (item 4): the pause of polling on hide and the in-flight guard of the poll functions (issue #111), the
    hidden load of issue #203, the colour of the load gauges by the CPU thresholds (issue #67), the style picker
-   and the per-core meters' independence of the alerts and of the theme are guarded by the `TestBrowser_` tests of
-   `polling_test.go`, `gauge_test.go`, `theme_test.go` and `percore_test.go`, not by a scan.
+   and the per-core meters' independence of the alerts and of the theme, and the captions under the CPU Usage and
+   Temperature sparklines (issue #222), are guarded by the `TestBrowser_` tests of
+   `polling_test.go`, `gauge_test.go`, `theme_test.go`, `percore_test.go` and `sparkcaption_test.go`, not by a scan.
    `internal/web/palette_test.go` pins the dashboard's colour tokens and the contrast ratio of each text and
    background pair, and `internal/web/icons_test.go` scans the assets for emoji, so no symbol stands in for an
    inline SVG icon.
@@ -143,8 +144,9 @@ each: the double, where it lives and what it stands in for; how it behaves is re
   `/proc/net/tcp*`
 - `fakeProvider` and `openDashboard` with `dashboardInitScript` (`internal/web/testhelpers_test.go`) — the
   `MetricsProvider` behind a real `httpapi` server and the dashboard in a headless browser tab, with recorded
-  timers, storage, canvas draws and strokes, page visibility and `fetch` calls; `failAPI` and `dashSetup.ThemeInit`
-  fail API paths and substitute `theme-init.js`
+  timers, storage, canvas draws and strokes, page visibility and `fetch` calls; `pointsEvery` and
+  `setSparkSeries` set a history series, `failAPI` and `answerAPI` (both on `apiOverrideJS`) fail an API path or
+  answer it with a canned body, and `dashSetup.ThemeInit` substitutes `theme-init.js`
 - `newScriptEnv`, `writeStubCurl`, `writeReleaseArchive` (`internal/packaging/download_latest_test.go`) — a scratch
   PATH of real tools for `download-latest.sh`, a `curl` stub serving files and logging URLs, and a generated
   release archive with its SHA-256

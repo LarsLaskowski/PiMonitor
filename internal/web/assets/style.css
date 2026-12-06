@@ -926,6 +926,17 @@ main {
   display: block;
 }
 
+.spark-caption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: 0.75rem;
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .gauge-row {
   display: flex;
   justify-content: space-between;
@@ -1812,6 +1823,12 @@ footer {
   height: 48px;
 }
 
+:root[data-style|="console"] .spark-caption {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
 :root[data-style|="console"] .gauge .gauge-label {
   font-size: 11px;
   text-transform: uppercase;
@@ -1847,6 +1864,10 @@ footer {
 
 /* Berry gauge: the ring canvas and the value box centred in it (the rest of
    Berry's look follows in its own rules). */
+
+:root[data-style="berry"] .spark-caption {
+  margin-top: 8px;
+}
 
 :root[data-style="berry"] .gauge canvas {
   height: 88px;

@@ -126,6 +126,7 @@ sizes and contrast. The user viewing the Pi in a browser relies on it. What the 
   solid baseline with two dashed lines at 25 % and 62.5 % of the height, and no dot. Berry: a 2.5 px line, a fade fill
   and a 10 px dot (`--spark-dot-size`; 8 px in Clear and Console). The plot is inset by the dot's radius plus its 3 px
   ring: 7 px in Clear and Console, 8 px in Berry.
+- The caption under a card sparkline is a flex row (span part left, range part right, wrapping the range part onto a second line in a narrow card), `--muted`, tabular digits, 6 px below the sparkline. Clear 12 px; Console and Console Color 11 px, uppercase by CSS with 0.06em letter spacing (`LAST 5 MIN`); Berry 12 px, 8 px below. The text is the same in every theme.
 - A metric value of CPU usage and temperature is a number element (`.metric-number`) and, when there is a unit, a
   unit element (`.metric-unit`), built by `createElement` and `textContent`. Clear separates them by a space
   (`.metric-unit::before`); Console sets the unit 15 px, muted, 4 px apart without the space.

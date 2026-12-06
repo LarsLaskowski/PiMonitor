@@ -24,13 +24,13 @@ The Console Color theme, light and dark:
 
 ## Features
 
-- **CPU usage** - overall usage and per-core meters, with a trend sparkline
+- **CPU usage** - overall usage and per-core meters, with a trend sparkline and a caption of its time span, minimum and maximum
 - **CPU frequency & governor** (REST API) - per-core clock speed and
   active `cpufreq` scaling governor
 - **Load average** - 1/5/15 minute values shown as gauges, scaled to CPU
   core count
 - **CPU temperature** - auto-detected thermal zone, with optional
-  `vcgencmd`-sourced GPU and PMIC (Pi 4/5) temperatures if available
+  `vcgencmd`-sourced GPU and PMIC (Pi 4/5) temperatures if available; its sparkline carries the same caption
 - **Memory & swap** usage
 - **Filesystem usage** - per mounted filesystem, pseudo filesystems
   (tmpfs, proc, overlay, ...) always excluded; a filesystem bind-mounted
