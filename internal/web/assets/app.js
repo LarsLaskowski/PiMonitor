@@ -435,7 +435,7 @@
     // Memory & swap (show absolute sizes alongside the percentage, like
     // the filesystem rows).
     const memKnown = Number.isFinite(snap.memory.total_bytes) && Number.isFinite(snap.memory.available_bytes);
-    const memUsed = memKnown ? Math.max(0, snap.memory.total_bytes - snap.memory.available_bytes) : NaN;
+    const memUsed = memKnown ? Math.max(0, snap.memory.total_bytes - snap.memory.available_bytes) : Number.NaN;
     renderBar('mem-bar', 'mem-pct', 'mem-bytes', snap.memory.used_percent, t.memory_warn_percent, t.memory_crit_percent,
       fmtBytes(memUsed) + ' / ' + fmtBytes(snap.memory.total_bytes));
     renderBar('swap-bar', 'swap-pct', 'swap-bytes', snap.swap.used_percent, t.swap_warn_percent, t.swap_crit_percent,
