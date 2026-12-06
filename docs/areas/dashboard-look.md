@@ -95,8 +95,9 @@ sizes and contrast. The user viewing the Pi in a browser relies on it. What the 
 - Berry colors status as Clear does (`ok` green, `warn` amber, `crit` red) and only the accent is one color: its
   `--ok-fill` equals `--ok`, and no status value, bar or percentage takes `--accent`
   ([0044](../decisions/0044-berry-one-accent-status-colours-for-values.md)).
-- Console colors `ok` text with `--text` (`.metric-ok` and the new-version column of the update list); color
-  appears only for `warn` and `crit`, plus the Pi-hole status dot (green when up to date, amber with an update), the header status dot (green when `ok`) and the square of the `OK` marker.
+- Console colors `ok` text with `--text` (`.metric-ok` and the new-version column of the update list; the text of
+  the `OK` marker is `--muted`); color appears only for `warn` and `crit`, plus the Pi-hole status dot (green when
+  up to date, amber with an update), the header status dot (green when `ok`) and the square of the `OK` marker.
   The ok fill of the gauge arc and of Console's bars is `--ok-fill`: Clear's green (equal to its `--ok`, which Clear's bars use), Console's `--text`
   ([0043](../decisions/0043-console-colour-only-for-warn-and-crit.md)).
 - Console Color draws `ok` text in `--text` like Console and the `ok` fill, the sparklines and the openHAB RSS line in

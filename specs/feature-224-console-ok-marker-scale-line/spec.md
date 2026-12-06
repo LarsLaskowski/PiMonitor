@@ -143,4 +143,3 @@ The issue's AC1–AC12; AC1 and AC8 extended by the answers to open questions 3 
 - MINOR 2 (0043 and `dashboard-look.md` allow green only for the Pi-hole and header status dots) — accepted: 0043 is
   unreleased, so the Lead amends it in place at plan, and `dashboard-look.md` is updated in the same pull request;
   both are listed under *Area documents*.
-

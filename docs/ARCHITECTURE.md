@@ -452,8 +452,9 @@ the server-side alert engine evaluates against — that coloring is threshold-ba
 two should not be conflated: a card's color follows the raw value on every poll, while the alert engine's own output
 is debounced, so a value can be colored `crit` before the corresponding alert badge lights up. The alert states are
 surfaced as a header banner plus a badge on each affected card (issue #11); `renderAlerts` recomputes both from
-scratch on every poll, so a metric that is back at `ok` or absent from the report simply has nothing recorded for
-it and its badge disappears on the very next render, without separate clear-out logic. When an API key is
+scratch on every poll, so a metric that is back at `ok` leaves the banner and turns its `warn`/`crit` badge into the
+`OK` marker that only Console and Console Color display (issue #224), and a metric absent from the report simply
+has nothing recorded for it, all on the very next render, without separate clear-out logic. When an API key is
 configured, the dashboard keeps it in `localStorage` (see [`SECURITY.md`](../SECURITY.md) for why this is an
 accepted trade-off rather than a gap).
 
