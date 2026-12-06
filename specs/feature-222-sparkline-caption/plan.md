@@ -175,3 +175,19 @@ No guarantee of `.squad/project.md` is touched: no new request, endpoint, key or
   `history_window_minutes` × 60 / `poll_interval_seconds` up to 1,000,000, `Math.min(...values)` in `chart.js:126-127`
   and `app.js:1125-1126` may throw `RangeError` in V8; measure the limit and compute minimum and maximum in a loop.
 - Theme-specific captions for themes added later: their own PRs (spec Q4).
+
+## Challenge notes
+
+Plan challenge for feature #222, sparkline caption (mode `plan`). Work folder: /home/user/PiMonitor/specs/feature-222-sparkline-caption/
+
+The plan holds up. I checked its facts against the code and they are accurate: `redrawSparklines` and its callers (app.js:1380-1384, :877-879, :917-919), `drawSparkline`'s fewer-than-two-points return (chart.js:124-126), the `fmt` functions of `DETAIL_METRICS` (app.js:1050-1068), `pointTime` returning NaN, `.sparkline` being `display: block` (style.css:922-927), Console's `data-style|="console"` prefix scoping, the literal-id scan in layout_test.go:358-392, and decision records 0052 and 0053 being present. `pointsWithinRange` (app.js:1090-1094) measures from the Pi's clock, so the AC7 detail-view test is not affected by the browser clock being ahead. The server always sends the seven scalar series as arrays (`make` in ringbuffer.go:62; documented in docs/API.md:462-465), so keeping the `if (hist.temperature)` guard does not leave a stale caption in production. I found no major objections and two minor ones.
+
+**Minor 1: the two parts run together as text (AC8, S5).** Approach prescribes the markup `<span class="spark-span"></span><span class="spark-range"></span>` with nothing between the spans. The caption's `textContent`, copied text and possibly the accessible description then read `Last 5 minmin 12 · max 31 %`.
+- Instruction to the Dev: put one literal space between the two spans in `index.html`. It renders nothing, because white space between flex items is not rendered.
+- Instruction to the Tester: in `TestBrowser_SparkCaptionAccessible_AC8`, assert that the canvas's description is the span text and the range text joined by one space. Do not compare it with an unspecified "caption text".
+- Why minor: the Dev and Tester can apply this without a plan change. As written, though, the AC8 test's expected value is ambiguous, and Chrome's accessible-name computation for flex items decides whether it passes.
+
+**Minor 2: the AC5 "no thermal zone" case passes without the new code (`TestBrowser_SparkCaptionEmpty_AC5`).** The caption starts with class `hidden` in the static markup, so "caption empty and 0 px" holds even if `renderSparkCaption` never runs. It also holds if `setSparkSeries` gets a nil slice: that is encoded as JSON `null`, and the `if (hist.temperature)` guard at app.js:1382 then skips the temperature path entirely.
+- Instruction to the Tester: pass an empty, non-nil `[]collector.HistoryPoint{}` for the series with no thermal zone, as the real collector sends.
+- Also assert that the temperature path actually ran in that poll, for example that the `#temp-sparkline` draw count rose (`drawCounts`). Better still, run the case after the caption had text.
+- Why minor: this is a test-strength detail and needs no plan change.
