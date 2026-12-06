@@ -184,6 +184,7 @@
   // Level name of a value against its thresholds: "crit" and "warn" from the
   // threshold up (>=), "ok" below. The one comparison for text and meters.
   function levelName(value, warn, crit) {
+    if (!Number.isFinite(value)) return 'ok';
     if (value >= crit) return 'crit';
     if (value >= warn) return 'warn';
     return 'ok';
@@ -237,7 +238,7 @@
       const ok = Number.isFinite(v);
       meter.dataset.level = ok ? levelName(v, warn, crit) : 'ok';
       meter.querySelector('.core-number').textContent = ok ? wholeNumber(v) : '\u2013';
-      meter.querySelector('.core-fill').style.setProperty('--meter-fill', (ok ? Math.min(Math.max(v, 0), 100) : 0).toFixed(1));
+      meter.querySelector('.core-fill').style.setProperty('--meter-fill', fillPercent(v));
     });
   }
 
@@ -248,6 +249,19 @@
 
   function wholeNumber(v) {
     return v.toFixed(0);
+  }
+
+  // numberOrDash formats a finite number with the given decimals, otherwise
+  // returns the en dash placeholder.
+  function numberOrDash(value, digits) {
+    return Number.isFinite(value) ? value.toFixed(digits) : '\u2013';
+  }
+
+  // fillPercent returns a finite value clamped to 0..100 with one decimal,
+  // otherwise '0.0'.
+  function fillPercent(value) {
+    if (!Number.isFinite(value)) return '0.0';
+    return Math.min(Math.max(value, 0), 100).toFixed(1);
   }
 
   // Severity ordering for alert.Level values ("ok" < "warn" < "crit"), so
@@ -283,7 +297,7 @@
   }
 
   function fmtBytes(bytes) {
-    if (bytes === undefined || bytes === null) return '–';
+    if (!Number.isFinite(bytes)) return '\u2013';
     const units = ['B', 'KB', 'MB', 'GB', 'TB'];
     let v = bytes;
     let i = 0;
@@ -388,7 +402,7 @@
     setText('uptime-value', fmtUptime(snap.uptime_seconds));
 
     // CPU
-    setMetricValue('cpu-overall', snap.cpu.overall_percent.toFixed(1), '%');
+    setMetricValue('cpu-overall', numberOrDash(snap.cpu.overall_percent, 1), '%');
     document.getElementById('cpu-overall').className =
       'metric-value ' + levelClass(snap.cpu.overall_percent, t.cpu_warn_percent, t.cpu_crit_percent);
     renderPerCore(snap.cpu.per_core_percent, t.cpu_warn_percent, t.cpu_crit_percent);
@@ -405,7 +419,7 @@
     // Temperature
     const tempEl = document.getElementById('temp-value');
     if (snap.temperature?.zone) {
-      setMetricValue('temp-value', snap.temperature.celsius.toFixed(1), '°C');
+      setMetricValue('temp-value', numberOrDash(snap.temperature.celsius, 1), '°C');
       tempEl.className = 'metric-value ' + levelClass(snap.temperature.celsius, t.temperature_warn_c, t.temperature_crit_c);
     } else {
       setMetricValue('temp-value', 'n/a', '');
@@ -414,13 +428,14 @@
     // Secondary temperature readings, each present only when vcgencmd
     // answered for it: the GPU/SoC die sensor, and the Pi 4/5 PMIC.
     const tempExtras = [];
-    if (snap.gpu_temperature) tempExtras.push(`GPU: ${snap.gpu_temperature.celsius.toFixed(1)} °C`);
-    if (snap.pmic_temperature) tempExtras.push(`PMIC: ${snap.pmic_temperature.celsius.toFixed(1)} °C`);
+    if (snap.gpu_temperature) tempExtras.push(`GPU: ${numberOrDash(snap.gpu_temperature.celsius, 1)} °C`);
+    if (snap.pmic_temperature) tempExtras.push(`PMIC: ${numberOrDash(snap.pmic_temperature.celsius, 1)} °C`);
     setText('temp-gpu', tempExtras.join(' · '));
 
     // Memory & swap (show absolute sizes alongside the percentage, like
     // the filesystem rows).
-    const memUsed = Math.max(0, (snap.memory.total_bytes || 0) - (snap.memory.available_bytes || 0));
+    const memKnown = Number.isFinite(snap.memory.total_bytes) && Number.isFinite(snap.memory.available_bytes);
+    const memUsed = memKnown ? Math.max(0, snap.memory.total_bytes - snap.memory.available_bytes) : Number.NaN;
     renderBar('mem-bar', 'mem-pct', 'mem-bytes', snap.memory.used_percent, t.memory_warn_percent, t.memory_crit_percent,
       fmtBytes(memUsed) + ' / ' + fmtBytes(snap.memory.total_bytes));
     renderBar('swap-bar', 'swap-pct', 'swap-bytes', snap.swap.used_percent, t.swap_warn_percent, t.swap_crit_percent,
@@ -1200,18 +1215,18 @@
   function renderGauge(canvasId, valueId, value, warnPercent, critPercent) {
     const canvas = document.getElementById(canvasId);
     const cls = levelClass(value, lastCPUCount * warnPercent / 100, lastCPUCount * critPercent / 100);
-    drawGauge(canvas, value, Math.max(lastCPUCount, 1), cls);
-    setText(valueId, value.toFixed(2));
+    drawGauge(canvas, Number.isFinite(value) ? value : 0, Math.max(lastCPUCount, 1), cls);
+    setText(valueId, numberOrDash(value, 2));
   }
 
   function renderBar(barId, pctId, bytesId, value, warn, crit, bytesText) {
     const cls = levelClass(value, warn, crit);
     const bar = document.getElementById(barId);
-    bar.style.width = Math.min(value, 100).toFixed(1) + '%';
+    bar.style.width = fillPercent(value) + '%';
     bar.className = 'bar-fill ' + cls;
     const pctEl = document.getElementById(pctId);
     if (pctEl) pctEl.className = 'bar-pct' + (cls === 'metric-ok' ? '' : ' ' + cls);
-    setText(pctId, value.toFixed(1) + ' %');
+    setText(pctId, numberOrDash(value, 1) + ' %');
     setText(bytesId, bytesText ? '· ' + bytesText : '');
   }
 
@@ -1228,7 +1243,7 @@
     nameEl.textContent = name;
     const pctEl = document.createElement('span');
     pctEl.className = 'bar-pct' + (cls === 'metric-ok' ? '' : ' ' + cls);
-    pctEl.textContent = pct.toFixed(1) + '%';
+    pctEl.textContent = numberOrDash(pct, 1) + '%';
     const bytesEl = document.createElement('span');
     bytesEl.className = 'bar-bytes';
     bytesEl.textContent = '· ' + bytesText;
@@ -1238,7 +1253,7 @@
     track.className = 'bar-track';
     const fill = document.createElement('div');
     fill.className = 'bar-fill ' + cls;
-    fill.style.width = Math.min(pct, 100).toFixed(1) + '%';
+    fill.style.width = fillPercent(pct) + '%';
     track.appendChild(fill);
 
     row.append(label, track);
