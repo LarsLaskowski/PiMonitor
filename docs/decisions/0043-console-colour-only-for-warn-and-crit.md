@@ -16,7 +16,7 @@ less than it could. The levels and thresholds are shared by every theme and must
 ## Options considered
 
 1. **`ok` in the text colour, colour only for `warn` and `crit`** — text and fills of the `ok` level take `--text`,
-   `warn` and `crit` keep their ink and base colours; green remains only as the small Pi-hole status dot. Anything
+   `warn` and `crit` keep their ink and base colours; green remains only as the small Pi-hole status dot and the header status dot of the polling state (issue #223), as the header is no card. Anything
    coloured needs attention. Cost: a healthy value no longer says "healthy" by colour, and a fill token of its own
    (`--ok-fill`) is needed, because `--ok` stays green for the dot.
 2. **`ok` in a muted green, as a quieter Clear** — keeps the colour cue. Cost: three hues still compete on every card,

@@ -30,7 +30,7 @@ poll (the time), and announcing it every few seconds would drown everything else
 
 Option 3. The setter of the polling state writes the subtitle text into the status region when the state changes,
 except the first `loading` to `ok` at page load, and writes an empty text otherwise; what is announced is in
-[Dashboard](../areas/dashboard.md#failures).
+[Dashboard](../areas/dashboard.md#rendering).
 
 ## Consequences
 
