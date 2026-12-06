@@ -1,6 +1,6 @@
 # 0055: A change of the polling state is announced through a separate status region, once per change
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-06
 - **Area:** Dashboard
 - **Source:** Issue #223
