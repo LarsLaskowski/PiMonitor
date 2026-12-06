@@ -23,3 +23,5 @@ are quoted in full.
 | 2026-12-06 12:46 | 6 Coverage skipped (G1) | Orchestrator | gate passed per Dev run, no uncovered new lines (assets excluded), no deferred tests; test docs written by Tester in step 5 |
 | 2026-12-06 12:48 | 7 Gate stamp | Orchestrator | PASS on bd848825f730b7b8e075f3a8b873b4bfe2a9c556 (tier standard): Format check pass; Analyzer gate pass; Test with coverage pass; Coverage gate pass; decision-check.py pass; scope-check.py pass · figure-check.py 0 hit(s) |
 | 2026-12-06 12:49 | 8 Review | Reviewer | VERDICT: BLOCKING 0 \| NON-BLOCKING 1 on bd848825f730b7b8e075f3a8b873b4bfe2a9c556 — dashboard.md:171: decision 0052 link on the wrong sentence (move to the span rule); doc-only. (opus/medium · 59,063 tokens · 12 tool uses · 85 s · 24 in · 7,382 out · 452,633 cache read · 56,991 cache write · 261,609 weighted) |
+| 2026-12-06 12:49 | 7 Gate stamp | Orchestrator | PASS on 29b212d7b6e6328dd115c1113be2e3f39ebaa33f (tier standard, verbatim): Format check pass; decision-check.py pass; scope-check.py pass |
+| 2026-12-06 12:49 | 8 Verbatim fix | Orchestrator | verbatim: [NON-BLOCKING, verbatim] docs/areas/dashboard.md:171 (commit 29b212d) |
