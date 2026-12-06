@@ -149,3 +149,26 @@ change; the dashboard still builds text with `textContent` only.
 
 - Drawing cost of very long series (one path segment per point on a ~260 px canvas): a possible downsampling issue,
   not proposed here unless the Product Manager wants it.
+
+## Challenge notes
+
+Devil's Advocate, plan mode: issue #336 (`/home/user/PiMonitor/specs/issue-336/plan.md`)
+
+The plan holds up. I checked its claims in the code and found no major problem. The root cause, the affected lines, the related code paths and the choice of a loop helper over downsampling are all correct.
+
+What I confirmed:
+- **The spreads:** they are at `chart.js:129-130` and `:192`, and at `app.js:1176-1177`, `:1628`, `:1640-1641` and `:1698`. Searching the dashboard scripts for `...`, `.apply(`, `Reflect.` and `push(...` turns up nothing else that spreads a series; the only other spreads pass DOM nodes to `replaceChildren`.
+- **The failure path:** `renderHistory` sets `historySince` at `app.js:1490`, before `redrawSparklines` at `:1498` throws. The `catch` in `pollHistory` (`app.js:1803-1807`) then sets it back to `null`. So AC1's check that the next poll asks for `?since=` does tell the fixed build from the broken one.
+- **AC2 tells the builds apart:** the Temperature detail view has `opts: {}` (`app.js:1114-1119`), so `drawSparkline` spreads the series and throws before the statistics line is written.
+- **AC1's test input:** `pointsEvery` (`testhelpers_test.go:147-154`) ends the series at `fakeTime`. N = 250,000 points 3 ms apart cover 12.5 minutes, so they fit both the 15-minute detail range and the 60-minute window that `trimHistoryWindow` cuts to (`app.js:1398-1403`).
+- **The test to adapt:** `TestChartJS_TimeChart_AC7` requires the pattern `Math\.max\(` in `drawTimeChart` (`chart_test.go:188-191`), as the plan says.
+
+Objections:
+
+1. **minor: Verified fact 5 leaves out the Load detail view.** It says CPU and Memory pass both bounds and "run neither" spread. But Load's detail metric passes only `opts: { min: 0 }` (`app.js:1108-1113`), so today `drawSparkline` runs `Math.max(...values)` over the load1 points in range, and `renderDetailChart` runs both spreads for its statistics.
+   - Why minor: step 2 of the approach already fixes this, so nothing gets built wrong.
+   - Instruction (Dev): in `drawSparkline`, fall back to `valueRange` for each bound on its own (`opts.min` or `opts.max` undefined), not only when both are missing, so Load's one-sided `{ min: 0 }` is covered.
+
+2. **minor: AC3's pattern only catches a spread in the first argument.** `Math\.(min|max)\(\s*\.\.\.` would miss a later spread such as `Math.max(0, ...vals)`.
+   - Why minor: no such call exists today (checked with grep), but the test is meant to keep the defect from coming back.
+   - Instruction (Tester): in `TestChartJS_NoSpreadIntoMinMax_AC3`, match a spread anywhere in the argument list, e.g. `Math\.(min|max)\([^)]*\.\.\.`, alongside the `.apply(` pattern. Also make sure every current `Math.min`/`Math.max` call in `app.js`, `chart.js`, `gauge.js` and `theme-init.js` still passes the scan.
