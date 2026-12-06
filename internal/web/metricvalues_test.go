@@ -19,7 +19,8 @@ const metricDash = "–"
 // strings: the poll state, the cards' numbers, units, classes and bar widths
 // (the rendered width as "0" or "nonzero") and the size texts.
 const metricsViewJS = `(() => {
-  const q = id => document.getElementById(id);
+  __pm.finish();
+  const q =id => document.getElementById(id);
   const num = id => { const n = q(id).querySelector('.metric-number'); return n ? n.textContent : ''; };
   const unit = id => { const u = q(id).querySelector('.metric-unit'); return u ? u.textContent : ''; };
   const rendered = el => el.getBoundingClientRect().width === 0 ? '0' : 'nonzero';
