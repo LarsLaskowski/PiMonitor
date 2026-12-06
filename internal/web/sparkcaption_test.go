@@ -501,9 +501,10 @@ func TestBrowser_SparkCaptionLargeSeries_AC1(t *testing.T) {
 			t.Errorf("#temp-sparkline strokes = %d, want at least 1", got)
 		}
 	})
-	// (250000 - 1) points 3 ms apart = 749.997 s = 12.49995 min -> 12.
+	// (250000 - 1) points 3 ms apart = 749.997 s; sparkSpanText rounds to whole
+	// seconds first (750 s), then 750 / 60 = 12.5 min rounds to 13.
 	t.Run("AC1 the caption range is the minimum and maximum of the series", func(t *testing.T) {
-		requireCaption(t, "temperature caption", p.caption(t, tempCaptionID), "Last 12 min", "min 41.5 · max 63.5 °C")
+		requireCaption(t, "temperature caption", p.caption(t, tempCaptionID), "Last 13 min", "min 41.5 · max 63.5 °C")
 	})
 	t.Run("AC1 the next history poll asks for the new points only", func(t *testing.T) {
 		p.fire(t, historyPollDelay)

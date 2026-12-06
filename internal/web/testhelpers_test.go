@@ -169,7 +169,7 @@ const (
 )
 
 // largeTempSeries returns largeSeriesN temperature points 3 ms apart ending at
-// fakeTime (12.5 minutes, so within the 60-minute window and the 15-minute
+// fakeTime (12.5 minutes, shown as "Last 13 min", within the 60-minute window and the 15-minute
 // detail range), with the minimum at index 1000 and the maximum at index 2000.
 func largeTempSeries() []collector.HistoryPoint {
 	values := make([]float64, largeSeriesN)
