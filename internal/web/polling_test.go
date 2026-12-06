@@ -4,44 +4,11 @@ import (
 	"fmt"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
 )
-
-// TestAppJS_PollFunctionsGuardInFlightRequests guards issue #111: pollMetrics
-// and pollHistory must not let requests pile up when a previous request is
-// still outstanding (a loaded Pi or flaky Wi-Fi can make a response take
-// longer than the poll interval). Each poll function needs its own in-flight
-// flag that is reset in a `finally` block — without `finally`, a single
-// thrown error would latch the flag and stop polling permanently.
-func TestAppJS_PollFunctionsGuardInFlightRequests(t *testing.T) {
-	data, err := assetsFS.ReadFile("assets/app.js")
-	if err != nil {
-		t.Fatalf("read app.js: %v", err)
-	}
-	js := string(data)
-
-	for _, fn := range []string{"pollMetrics", "pollHistory"} {
-		start := strings.Index(js, "async function "+fn+"(")
-		if start == -1 {
-			t.Errorf("app.js: expected an async function %s", fn)
-			continue
-		}
-		end := strings.Index(js[start:], "\n  }\n")
-		if end == -1 {
-			t.Fatalf("app.js: could not find end of function %s", fn)
-		}
-		body := js[start : start+end]
-
-		if !strings.Contains(body, "InFlight") {
-			t.Errorf("app.js: %s should check/set an in-flight guard flag before awaiting its fetch", fn)
-		}
-		if !strings.Contains(body, "finally") {
-			t.Errorf("app.js: %s should reset its in-flight guard flag in a finally block, or a thrown error would latch it and stop polling permanently", fn)
-		}
-	}
-}
 
 // TestAppJS_AsyncCallsAreNotFloating guards issue #168 (SonarCloud
 // javascript:S9383): a call to one of app.js's own async functions written
@@ -249,4 +216,70 @@ func countPath(calls []string, path string) int {
 type loadState struct {
 	Calls []string     `json:"calls"`
 	Armed []armedTimer `json:"armed"`
+}
+
+// sortedCopy returns list sorted, leaving list as it is.
+func sortedCopy(list []string) []string {
+	out := slices.Clone(list)
+	slices.Sort(out)
+	return out
+}
+
+// newCalls returns the API calls of the page after the first have.
+func newCalls(t *testing.T, p *dashPage, have int) []string {
+	t.Helper()
+	all := p.apiCalls(t)
+	if len(all) < have {
+		t.Fatalf("API calls = %v, want at least %d", all, have)
+	}
+	return all[have:]
+}
+
+// TestBrowser_PollInFlight_AC1 guards issue #111 in the browser: while a poll
+// is outstanding a second trigger requests none of the four refresh paths
+// again, and after a round answered 503 the next trigger requests all four.
+func TestBrowser_PollInFlight_AC1(t *testing.T) {
+	browser := newBrowser(t)
+	p := openDashboard(t, browser, newFakeProvider(), dashSetup{})
+	p.idle(t)
+	want := sortedCopy(refreshPaths)
+
+	t.Run("AC1 precondition: one show requests the four refresh paths", func(t *testing.T) {
+		have := len(p.apiCalls(t))
+		p.do(t, "__pm.show()")
+		p.idle(t)
+
+		if got := sortedCopy(newCalls(t, p, have)); !slices.Equal(got, want) {
+			t.Fatalf("calls after one show = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("AC1 a second trigger while the polls are outstanding requests none of them again", func(t *testing.T) {
+		have := len(p.apiCalls(t))
+		p.do(t, "(() => { __pm.show(); __pm.show(); })()")
+		p.idle(t)
+
+		if got := sortedCopy(newCalls(t, p, have)); !slices.Equal(got, want) {
+			t.Errorf("calls after two overlapping shows = %v, want each of %v once", got, want)
+		}
+	})
+
+	t.Run("AC1 after a round answered 503 the next trigger requests all four again", func(t *testing.T) {
+		p.failAPI(t, refreshPaths...)
+		have := len(p.apiCalls(t))
+		p.do(t, "__pm.show()")
+		p.idle(t)
+		if got := sortedCopy(newCalls(t, p, have)); !slices.Equal(got, want) {
+			t.Fatalf("calls of the failing round = %v, want %v", got, want)
+		}
+
+		p.failAPI(t)
+		have = len(p.apiCalls(t))
+		p.do(t, "__pm.show()")
+		p.idle(t)
+
+		if got := sortedCopy(newCalls(t, p, have)); !slices.Equal(got, want) {
+			t.Errorf("calls after the failed round = %v, want %v (a flag latched by the failure blocks a poll)", got, want)
+		}
+	})
 }

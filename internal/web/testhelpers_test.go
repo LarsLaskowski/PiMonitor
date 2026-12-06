@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
@@ -229,8 +231,8 @@ func (f *fakeProvider) OpenHAB() collector.OpenHABStatus {
 // setInterval, which app.js arms last in its initial load. Storage starts with
 // the setup's entries, optionally blocked (reading localStorage throws) or with
 // a throwing setItem. The 2D context counts the draws of each canvas (one per
-// clearRect) and keeps the arc spans and the alpha and fill style of each
-// fill of its latest draw. The page's visibility is a double: own getters for
+// clearRect) and keeps the arc spans, the alpha and fill style of each fill
+// and the stroke style of each stroke of its latest draw. The page's visibility is a double: own getters for
 // document.hidden and document.visibilityState over a state starting as the
 // setup's hidden flag, switched by __pm.hide() and __pm.show(), which dispatch
 // a bubbling visibilitychange event on the document as the browser does (no
@@ -271,7 +273,7 @@ const dashboardInitScript = `(function () {
 
   const canvases = new Map();
   const info = canvas => {
-    if (!canvases.has(canvas)) canvases.set(canvas, { draws: 0, arcs: [], fills: [] });
+    if (!canvases.has(canvas)) canvases.set(canvas, { draws: 0, arcs: [], fills: [], strokes: [] });
     return canvases.get(canvas);
   };
   const proto = CanvasRenderingContext2D.prototype;
@@ -282,9 +284,10 @@ const dashboardInitScript = `(function () {
       return original.apply(this, args);
     };
   };
-  wrap('clearRect', i => { i.draws++; i.arcs = []; i.fills = []; });
+  wrap('clearRect', i => { i.draws++; i.arcs = []; i.fills = []; i.strokes = []; });
   wrap('arc', (i, args) => { i.arcs.push(args[4] - args[3]); });
   wrap('fill', (i, args, ctx) => { i.fills.push({ alpha: ctx.globalAlpha, style: String(ctx.fillStyle) }); });
+  wrap('stroke', (i, args, ctx) => { i.strokes.push(String(ctx.strokeStyle)); });
 
   let hidden = Boolean(setup.hidden);
   Object.defineProperty(document, 'hidden', { configurable: true, get() { return hidden; } });
@@ -345,7 +348,8 @@ const dashboardInitScript = `(function () {
     draws(selector) {
       const canvas = document.querySelector(selector);
       const i = canvas && canvases.get(canvas);
-      return i ? { draws: i.draws, arcs: i.arcs.slice(), fills: i.fills.slice() } : { draws: 0, arcs: [], fills: [] };
+      return i ? { draws: i.draws, arcs: i.arcs.slice(), fills: i.fills.slice(), strokes: i.strokes.slice() }
+        : { draws: 0, arcs: [], fills: [], strokes: [] };
     },
     stored(key) { return storage.getItem(key); },
     finish() { document.getAnimations().forEach(a => a.finish()); },
@@ -362,8 +366,8 @@ const (
 
 // dashSetup is what a page starts with: the stored entries, the storage mode
 // (empty, storageBlocked or storageThrowingSet), the viewport width (1280 when
-// zero), the OS colour scheme (light when empty) and whether the page starts
-// hidden (a hidden page is opened up to its load event and then an idle point,
+// zero), the OS colour scheme (light when empty), a substitute theme-init.js
+// and whether the page starts hidden (a hidden page is opened up to its load event and then an idle point,
 // since it arms no timer).
 type dashSetup struct {
 	Entries map[string]string `json:"entries"`
@@ -371,6 +375,8 @@ type dashSetup struct {
 	Hidden  bool              `json:"hidden"`
 	Width   int64             `json:"-"`
 	Scheme  string            `json:"-"`
+	// ThemeInit, when not empty, is served as /theme-init.js instead of the asset.
+	ThemeInit string `json:"-"`
 }
 
 // dashPage is one dashboard page in a tab of the browser.
@@ -427,11 +433,23 @@ func (p *dashPage) renew(t *testing.T) {
 
 // dashboardServer serves the dashboard and the API of provider like the
 // binary does: the real routes, middleware and Content-Security-Policy.
-func dashboardServer(t *testing.T, provider *fakeProvider) *httptest.Server {
+// themeInit, when not empty, is served as /theme-init.js in place of the asset.
+func dashboardServer(t *testing.T, provider *fakeProvider, themeInit string) *httptest.Server {
 	t.Helper()
 	assets, err := Handler()
 	if err != nil {
 		t.Fatalf("Handler: %v", err)
+	}
+	if themeInit != "" {
+		inner := assets
+		assets = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/theme-init.js" {
+				inner.ServeHTTP(w, r)
+				return
+			}
+			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+			_, _ = io.WriteString(w, themeInit)
+		})
 	}
 	cfg := httpapi.Config{
 		OpenHABEnabled: true,
@@ -452,7 +470,7 @@ func dashboardServer(t *testing.T, provider *fakeProvider) *httptest.Server {
 // setup applied and returns the page once its initial load has finished.
 func openDashboard(t *testing.T, browser context.Context, provider *fakeProvider, setup dashSetup) *dashPage {
 	t.Helper()
-	srv := dashboardServer(t, provider)
+	srv := dashboardServer(t, provider, setup.ThemeInit)
 	p := &dashPage{origin: srv.URL}
 	tab, cancel := chromedp.NewContext(browser, chromedp.WithListener(p.listen))
 	t.Cleanup(cancel)
@@ -566,11 +584,14 @@ func (p *dashPage) fire(t *testing.T, delay int) {
 	}
 }
 
-// canvasDraws is what the instrumented context recorded for a canvas.
+// canvasDraws is what the instrumented context recorded for a canvas: the
+// draw count and, of the latest draw, the arc spans, the fills and the stroke
+// style of each stroke (the last one is the value arc of a gauge).
 type canvasDraws struct {
-	Draws int          `json:"draws"`
-	Arcs  []float64    `json:"arcs"`
-	Fills []canvasFill `json:"fills"`
+	Draws   int          `json:"draws"`
+	Arcs    []float64    `json:"arcs"`
+	Fills   []canvasFill `json:"fills"`
+	Strokes []string     `json:"strokes"`
 }
 
 // canvasFill is the alpha and the fill style (as the context serialises it) of
@@ -584,6 +605,34 @@ type canvasFill struct {
 func (p *dashPage) draws(t *testing.T, selector string) canvasDraws {
 	t.Helper()
 	return evalJS[canvasDraws](t, p, fmt.Sprintf("__pm.draws(%q)", selector))
+}
+
+// failAPIJS wraps the page's fetch once (over __pm's wrapper, so the calls are
+// still logged and closed); a call to a path of __pmFail awaits the real
+// response's json(), which closes __pm's open call, and answers 503.
+const failAPIJS = `(() => {
+  window.__pmFail = %s;
+  if (window.__pmFailWrapped) return;
+  window.__pmFailWrapped = true;
+  const inner = window.fetch;
+  window.fetch = async (input, init) => {
+    const res = await inner(input, init);
+    const path = new URL(typeof input === 'string' ? input : input.url, location.href).pathname;
+    if (!window.__pmFail.includes(path)) return res;
+    await res.json();
+    return new Response('', { status: 503 });
+  };
+})()`
+
+// failAPI makes the page's later calls to the API paths answer 503; a later
+// call replaces the list, none ends the failing.
+func (p *dashPage) failAPI(t *testing.T, paths ...string) {
+	t.Helper()
+	list, err := json.Marshal(append([]string{}, paths...))
+	if err != nil {
+		t.Fatalf("encode paths: %v", err)
+	}
+	p.do(t, fmt.Sprintf(failAPIJS, list))
 }
 
 // themeCanvases are the canvas widgets a theme or mode switch redraws.

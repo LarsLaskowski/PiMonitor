@@ -274,38 +274,14 @@ func TestIndexHTML_PerCoreList_AC8(t *testing.T) {
 	})
 }
 
-func TestAppJS_PerCoreNoAlerts_AC9(t *testing.T) {
-	js := readAsset(t, "app.js")
-	for _, sig := range []string{"function renderPerCore(", "function perCoreMeter(", "function levelName("} {
-		t.Run("AC9 "+sig+" touches no alert element", func(t *testing.T) {
-			body := strings.ToLower(requireJSBody(t, js, sig))
-			requireAbsent(t, sig, body, "badge", "alert", "banner")
-		})
-	}
-}
-
 func TestAppJS_PerCoreNoInnerHTML_AC10(t *testing.T) {
 	js := readAsset(t, "app.js")
 
 	for _, sig := range []string{"function renderPerCore(", "function perCoreMeter("} {
-		t.Run("AC10 "+sig+" builds nodes without innerHTML, inline style or theme branch", func(t *testing.T) {
-			body := requireJSBody(t, js, sig)
-			requireAbsent(t, sig, body,
-				"innerHTML", "outerHTML", "insertAdjacentHTML", "style.width", "style.height", "style.cssText",
-				"setAttribute('style'", `setAttribute("style"`, "data-style", "dataset.style", "documentElement")
-			requireAbsent(t, sig, strings.ToLower(body), "console'", "berry", "clear")
+		t.Run("AC10 "+sig+" parses no markup", func(t *testing.T) {
+			requireAbsent(t, sig, requireJSBody(t, js, sig), "innerHTML", "outerHTML", "insertAdjacentHTML")
 		})
 	}
-	t.Run("AC10 renderPerCore sets exactly one fill value per meter", func(t *testing.T) {
-		body := requireJSBody(t, js, "function renderPerCore(")
-		if n := strings.Count(body, "setProperty("); n != 1 {
-			t.Errorf("renderPerCore calls setProperty %d times, want 1 (--meter-fill)", n)
-		}
-	})
-	t.Run("AC10 the id cpu-per-core stays", func(t *testing.T) {
-		_ = cpuListTag(t)
-		requireContains(t, "app.js", js, "'cpu-per-core'")
-	})
 }
 
 // perCoreValues are the per-core values of TestBrowser_PerCoreMeters_AC2:
@@ -676,3 +652,102 @@ func TestBrowser_PerCoreNonNumber_AC3(t *testing.T) {
 		})
 	})
 }
+
+// alertStateJS reads what the alerts poll renders: the banner's class and
+// text, each badge's id, class and text and each card button's aria-label.
+const alertStateJS = `JSON.stringify({
+  banner: [document.getElementById('alert-banner').className, document.getElementById('alert-banner-text').textContent],
+  badges: [...document.querySelectorAll('.alert-badge')].map(b => [b.id, b.className, b.textContent]),
+  labels: [...document.querySelectorAll('.card-header-btn')].map(b => b.getAttribute('aria-label')),
+})`
+
+// TestBrowser_PerCoreNoAlerts_AC4 guards that the per-core meters touch no
+// alert element (#322 AC4): a poll with every core above crit, the alerts poll
+// failing, leaves every badge, its button's label and the banner as they were.
+func TestBrowser_PerCoreNoAlerts_AC4(t *testing.T) {
+	browser := newBrowser(t)
+	provider := newFakeProvider()
+	p := openDashboard(t, browser, provider, dashSetup{})
+	p.idle(t)
+	if got := evalJS[bool](t, p, "document.getElementById('alert-banner').classList.contains('hidden') && [...document.querySelectorAll('.alert-badge')].every(b => b.classList.contains('hidden'))"); !got {
+		t.Fatal("baseline: the banner or a badge is shown, want all hidden")
+	}
+	before := evalJS[string](t, p, alertStateJS)
+	p.failAPI(t, pathAlerts)
+
+	pollPerCore(t, p, provider, []float64{96, 97, 98, 99})
+
+	if n := evalJS[int](t, p, "document.querySelectorAll('#cpu-per-core .core-meter[data-level=crit]').length"); n != 4 {
+		t.Fatalf("precondition: %d crit meters, want 4", n)
+	}
+	if after := evalJS[string](t, p, alertStateJS); after != before {
+		t.Errorf("alert elements after the poll = %s, want %s (unchanged)", after, before)
+	}
+}
+
+// perCoreMarkupJS reads the per-core list's markup and the inline styles in it.
+const perCoreMarkupJS = `(() => {
+  const list = document.getElementById('cpu-per-core');
+  const styled = [...list.querySelectorAll('[style]')];
+  return {
+    html: list.outerHTML,
+    styled: styled.map(el => [el.className, el.getAttribute('style').trim()]),
+    count: list.querySelectorAll('.core-meter').length,
+  };
+})()`
+
+// perCoreMarkup is what perCoreMarkupJS returns.
+type perCoreMarkup struct {
+	HTML   string     `json:"html"`
+	Styled [][]string `json:"styled"`
+	Count  int        `json:"count"`
+}
+
+// TestBrowser_PerCoreMarkup_AC5 guards that the per-core list's markup is the
+// same in every theme and mode (#322 AC5), with --meter-fill on each .core-fill
+// as its only inline style.
+func TestBrowser_PerCoreMarkup_AC5(t *testing.T) {
+	browser := newBrowser(t)
+	provider := newFakeProvider()
+	p := openDashboard(t, browser, provider, dashSetup{})
+	ids := p.themeIDs(t)
+	var first perCoreMarkup
+	var firstWhere string
+
+	for _, id := range ids {
+		for _, mode := range []string{"light", "dark"} {
+			where := id + " " + mode
+			setLook(t, p, ids[0], id, mode)
+			pollPerCore(t, p, provider, nil)
+			pollPerCore(t, p, provider, []float64{10, 85, 97, 50})
+
+			got := evalJS[perCoreMarkup](t, p, perCoreMarkupJS)
+
+			if got.Count != 4 {
+				t.Fatalf("%s: %d meters, want 4", where, got.Count)
+			}
+			if firstWhere == "" {
+				first, firstWhere = got, where
+			} else if got.HTML != first.HTML {
+				t.Errorf("%s: list markup = %s, want the markup of %s: %s", where, got.HTML, firstWhere, first.HTML)
+			}
+			checkMeterStyles(t, where, got)
+		}
+	}
+}
+
+// checkMeterStyles checks that each inline style of the list is --meter-fill on a .core-fill.
+func checkMeterStyles(t *testing.T, where string, got perCoreMarkup) {
+	t.Helper()
+	if len(got.Styled) != got.Count {
+		t.Errorf("%s: %d elements with a style attribute, want %d (one per meter)", where, len(got.Styled), got.Count)
+	}
+	for _, s := range got.Styled {
+		if s[0] != "core-fill" || !fillStyleRE.MatchString(s[1]) {
+			t.Errorf("%s: styled element class %q, style %q, want a core-fill with only --meter-fill", where, s[0], s[1])
+		}
+	}
+}
+
+// fillStyleRE matches a style attribute holding exactly the --meter-fill declaration.
+var fillStyleRE = regexp.MustCompile(`^--meter-fill:\s*[^;]+;?$`)
