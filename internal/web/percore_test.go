@@ -669,7 +669,7 @@ func TestBrowser_PerCoreNoAlerts_AC4(t *testing.T) {
 	provider := newFakeProvider()
 	p := openDashboard(t, browser, provider, dashSetup{})
 	p.idle(t)
-	if got := evalJS[bool](t, p, "document.getElementById('alert-banner').classList.contains('hidden') && [...document.querySelectorAll('.alert-badge')].every(b => b.classList.contains('hidden'))"); !got {
+	if !evalJS[bool](t, p, "document.getElementById('alert-banner').classList.contains('hidden') && [...document.querySelectorAll('.alert-badge')].every(b => b.classList.contains('hidden'))") {
 		t.Fatal("baseline: the banner or a badge is shown, want all hidden")
 	}
 	before := evalJS[string](t, p, alertStateJS)
