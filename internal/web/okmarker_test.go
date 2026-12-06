@@ -459,6 +459,7 @@ func TestBrowser_OKMarkerAccessibleName_AC9(t *testing.T) {
 				names := headingNames(t, p)
 
 				checkHeadingNames(t, theme, tc.name, names)
+				// case-insensitive (AC9, amended): each theme's text-transform reaches Chromium's accessible name (Clear and Console uppercase the plain headings, Berry does not); this predates issue #224
 				if first == nil {
 					first = names
 				} else if !strings.EqualFold(strings.Join(names, "|"), strings.Join(first, "|")) {
