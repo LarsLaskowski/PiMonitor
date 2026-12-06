@@ -45,6 +45,8 @@ has no server-side state of its own.
   seconds of the server's first finished poll. After an answer of `404` (`openhab.enabled: false`) it stops until the
   page is reloaded. An answer of `401` shows the "API key required" dialog; any other failure leaves the card as it
   was.
+- A page loaded hidden sends no request until first shown and stays in the `loading` state of the header status dot; a
+  page hidden later keeps its last state until the immediate poll on return.
 - Each of the four polls has at most one request outstanding: a timer tick that fires while the previous request
   of the same kind is still open is skipped, not queued.
 - When the page becomes hidden, all timers stop and no further polls are sent. When it becomes visible
@@ -72,7 +74,7 @@ has no server-side state of its own.
 ### API key
 
 - When a metrics, alerts or openHAB poll answers `401`, the dashboard shows the "API key required" dialog and the header
-  shows "API key required". The dialog cannot be dismissed with Escape or by clicking outside it and has no close
+  shows "API key required" with the status dot in the `auth` state. The dialog cannot be dismissed with Escape or by clicking outside it and has no close
   button.
 - The entered key is trimmed of surrounding whitespace; an empty entry does nothing. The key is verified with
   `GET /api/v1/config` before it is kept: a `401` shows "Invalid API key", any other failure shows "Could not verify
@@ -88,8 +90,10 @@ has no server-side state of its own.
 
 ### Failures
 
-- A failed metrics poll (other than `401`) shows "Connection error" in the header and leaves every card showing its
-  last values; the next scheduled poll tries again. A `503` from the API's concurrency limit is handled the same
+- A failed metrics poll (other than `401`) shows "Connection error" in the header, with the status dot in the `error`
+  state, and leaves every card showing its last values; the next scheduled poll tries again. A theme, mode or OS
+  colour-scheme change repaints the cards but leaves "Connection error" and "API key required" and the dot as they
+  were: only the outcome of a metrics poll (or a `401`) sets them. A `503` from the API's concurrency limit is handled the same
   way; `Retry-After` is not read.
 - A failed metrics poll and a `401` leave the host name and the tab title as they were.
 - A failed alerts poll leaves the badges and the banner as they were: a failed request is not taken as "cleared".
@@ -98,6 +102,12 @@ has no server-side state of its own.
 
 ### Rendering
 
+- The header status dot has four states, `loading` (page load until the first metrics poll answers), `ok` (the
+  subtitle reads "Last updated" and the time), `error` and `auth`; one function sets the subtitle text, the dot and
+  a visually hidden `role="status"` region together. The region receives the new subtitle text only when the state
+  changes into `error` or `auth`, or from one of them back to `ok`: not at the first `loading` to `ok`, not for a
+  new time and not for a repeated state, so a screen reader hears a change once
+  ([0055](../decisions/0055-header-polling-state-announced-on-change-only.md)).
 - Text that comes from the server (mountpoints, interface names, package names and versions, Pi-hole versions,
   host name, kernel, distribution, model, openHAB's version and its Thing labels, UIDs and status texts) is inserted only as text nodes; the host name also goes to `document.title`
   and the `title` property of its header element. The page script never assigns non-empty content to `innerHTML`;
@@ -238,6 +248,7 @@ has no server-side state of its own.
 ## Related decisions
 
 - [0043](../decisions/0043-console-colour-only-for-warn-and-crit.md): in Console, colour only for `warn` and `crit`
+- [0055](../decisions/0055-header-polling-state-announced-on-change-only.md): the header polling state is announced on change only
 - [0047](../decisions/0047-per-core-list-keeps-explicit-list-role.md): the per-core list keeps its explicit list role
 - [0054](../decisions/0054-sparkline-canvas-keeps-img-role.md): the sparkline canvases keep their image role
 

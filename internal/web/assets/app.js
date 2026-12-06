@@ -357,6 +357,18 @@
     setText('app-version', raw.replace(/^v(?=\d)/, ''));
   }
 
+  // The header polling state: the one place that writes the subtitle, the
+  // status dot and the status region, so text and dot never disagree. Only a
+  // change of state is announced (not loading -> ok, not a repeated state).
+  let pollState = 'loading';
+  function setPollState(state, text) {
+    const announce = state !== pollState && !(pollState === 'loading' && state === 'ok');
+    pollState = state;
+    setText('header-subtitle', text);
+    document.getElementById('header-status-dot').dataset.state = state;
+    setText('header-status-live', announce ? text : '');
+  }
+
   function renderHostname(name) {
     document.title = name ? name + ' – PiMonitor' : 'PiMonitor';
     document.getElementById('header-hostname').classList.toggle('hidden', !name);
@@ -369,9 +381,6 @@
   function renderMetrics(snap) {
     latestSnapshot = snap;
     const t = config.thresholds;
-
-    document.getElementById('header-subtitle').textContent =
-      'Last updated ' + new Date(snap.timestamp).toLocaleTimeString();
 
     // Uptime (Pi clock comes from the snapshot timestamp, which is set on
     // the Pi at collection time, not from the viewing browser's clock).
@@ -1008,7 +1017,7 @@
   function openAPIKeyModal() {
     const modal = document.getElementById('apikey-modal');
     if (modal.open) return;
-    setText('header-subtitle', 'API key required');
+    setPollState('auth', 'API key required');
     document.getElementById('apikey-error').classList.add('hidden');
     openModal(modal, document.getElementById('apikey-input'));
   }
@@ -1702,6 +1711,7 @@
     try {
       const snap = await fetchJSON('/api/v1/metrics');
       renderMetrics(snap);
+      setPollState('ok', 'Last updated ' + new Date(snap.timestamp).toLocaleTimeString());
     } catch (e) {
       console.error('failed to fetch metrics', e);
       if (e.status === 401) {
@@ -1710,7 +1720,7 @@
         // rotated server-side while the dashboard is open.
         openAPIKeyModal();
       } else {
-        document.getElementById('header-subtitle').textContent = 'Connection error';
+        setPollState('error', 'Connection error');
       }
     } finally {
       metricsInFlight = false;
@@ -1797,7 +1807,7 @@
     if (openhabTimer) clearTimeout(openhabTimer);
     openhabTimer = null;
     if (document.hidden || openhabDisabled) return;
-    openhabTimer = setTimeout(() => { void pollOpenHAB(); }, openhabIntervalMs());
+    openhabTimer = setTimeout(pollOpenHAB, openhabIntervalMs());
   }
 
   let metricsTimer = null;

@@ -657,7 +657,33 @@ header h1 {
 header .subtitle {
   color: var(--muted);
   font-size: 13px;
+}
+
+.header-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin-top: 0.25rem;
+}
+
+.status-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.status-dot[data-state="ok"] {
+  background: var(--ok-ink);
+}
+
+.status-dot[data-state="error"] {
+  background: var(--crit-ink);
+}
+
+.status-dot[data-state="auth"] {
+  background: var(--warn-ink);
 }
 
 /* Header banner reflecting GET /api/v1/alerts: hidden while no metric is in
@@ -1588,6 +1614,12 @@ footer {
 :root[data-style|="console"] header .subtitle {
   font-size: 12px;
   color: var(--muted);
+}
+
+:root[data-style|="console"] .status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 0;
 }
 
 :root[data-style|="console"] .header-buttons .icon {
