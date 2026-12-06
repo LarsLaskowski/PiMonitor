@@ -116,6 +116,13 @@ badges — adapted by the Tester to assert the skip for the banner's `metricLeve
 checked: `percore_test.go` 657-680 (enabled report with no states → still all hidden), `look_test.go` Console and
 Berry badge wants, `palette_test.go` badge colour rules (warn/crit only).
 
+`palette_test.go` `TestStyleCSS_ConsoleColourRule_AC3` (990-1051) is adapted by the Tester: `greenOutsideDot` and
+`checkOnlyPiholeGreen` allow `--ok`/`--ok-ink` in a rule whose every selector is the Pi-hole dot (`#pihole-status`)
+or the marker square (`.alert-badge.metric-ok::before`), as amended 0043 says; the subtest name and the doc comments
+say "the only green is the Pi-hole status dot and the OK marker square". The fixture subtest still reports the green
+text rule, and a further fixture case reports green on another badge selector (`.alert-badge::before` background,
+`.alert-badge.metric-ok` color).
+
 Files no unit test can cover: none.
 
 ## Areas
@@ -152,6 +159,15 @@ one DOM; text by `textContent`; alert semantics unchanged. No `ARCHITECTURE.md` 
 - `docs/decisions/0056-ok-marker-renders-alert-badge-level-ok.md` (Proposed).
 - `docs/decisions/0043-console-colour-only-for-warn-and-crit.md` amended in place (unreleased, fact 13): the marker
   square joins the green status dots.
+
+## Challenge
+
+- MAJOR (tests): `palette_test.go` `TestStyleCSS_ConsoleColourRule_AC3`, subtest "AC3 the only green is the Pi-hole
+  status dot", reports every Console-scoped `var(--ok)` outside `#pihole-status`, so the planned
+  `.alert-badge.metric-ok::before { background: var(--ok) }` fails it and AC12 cannot hold — accepted, checked
+  (`greenOutsideDot` 1025-1040). *Test files* and task 2 now have the Tester adapt the check to allow exactly the
+  Pi-hole dot and the marker square, with the subtest's name and comments, keeping the green-text fixture and adding
+  one for green on another badge selector.
 
 ## Out of scope / follow-ups
 
