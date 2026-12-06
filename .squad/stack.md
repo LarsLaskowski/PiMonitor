@@ -62,10 +62,13 @@ Sonar rules not reported locally, with how to avoid them while writing code:
 - `go:S978` (identifier shadows a predeclared identifier): do not name a parameter or variable `min`, `max`, `len`,
   `cap`, `new`, `copy`, `string`, `error` and the like; use a qualified name such as `minCount`.
 - `Web:S6822` (explicit ARIA role equal to the element's implicit one, e.g. `role="list"` on `ul`): leave the role out.
-- `Web:S6843` (non-interactive role on an interactive element) and `Web:S6819` (`role="img"` instead of `<img>`/`<svg>`): give an element a role only where no native element fits. The deliberate exception, `role="img"` on the two sparkline canvases in `internal/web/assets/index.html` (a run-time drawing that `<img>` cannot hold), is ignored for that file in `sonar-project.properties` (decision 0054).
   The one deliberate exception, `role="list"` on the per-core list in `internal/web/assets/index.html` (WebKit drops
   the list semantics of a list styled `list-style: none`), is ignored for that file in `sonar-project.properties`
   (decision 0047).
+- `Web:S6843` (non-interactive role on an interactive element) and `Web:S6819` (`role="img"` instead of
+  `<img>`/`<svg>`): give an element a role only where no native element fits. The deliberate exception,
+  `role="img"` on the two sparkline canvases in `internal/web/assets/index.html` (a run-time drawing that `<img>`
+  cannot hold), is ignored for that file in `sonar-project.properties` (decision 0054).
 
 Changed shell scripts (`*.sh`), GitHub workflows (`.github/workflows/*.yml`) and Dockerfiles are checked with
 `shellcheck`, `actionlint` and `hadolint`; the SessionStart hook installs the three as pinned, checksum-verified
