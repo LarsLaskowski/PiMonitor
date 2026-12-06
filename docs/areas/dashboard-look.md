@@ -96,7 +96,7 @@ sizes and contrast. The user viewing the Pi in a browser relies on it. What the 
   `--ok-fill` equals `--ok`, and no status value, bar or percentage takes `--accent`
   ([0044](../decisions/0044-berry-one-accent-status-colours-for-values.md)).
 - Console colors `ok` text with `--text` (`.metric-ok` and the new-version column of the update list); color
-  appears only for `warn` and `crit`, plus the Pi-hole status dot (green when up to date, amber with an update).
+  appears only for `warn` and `crit`, plus the Pi-hole status dot (green when up to date, amber with an update) and the header status dot (green when `ok`).
   The ok fill of the gauge arc and of Console's bars is `--ok-fill`: Clear's green (equal to its `--ok`, which Clear's bars use), Console's `--text`
   ([0043](../decisions/0043-console-colour-only-for-warn-and-crit.md)).
 - Console Color draws `ok` text in `--text` like Console and the `ok` fill, the sparklines and the openHAB RSS line in
@@ -145,6 +145,11 @@ sizes and contrast. The user viewing the Pi in a browser relies on it. What the 
   cores, or when the card is too narrow, the block moves below the value.
 - In Clear, Console and Berry a card's own color appears only on its icon chip (28 px in Clear; Console draws a 14 px icon in `--muted` without a chip and sets every card color to `--text`) and on the hover/focus highlight of a clickable card, and cards
   have no colored top border; in Console Color it also appears on the top border, heading strip, icon, chevron, fills, sparklines, tracks, network arrows and Updates border ([0048](../decisions/0048-console-color-ok-in-per-card-accent.md)). Clickable cards end their heading with a chevron.
+- The header status dot stands 8 px before the subtitle text, vertically centred on it, and is hidden from assistive
+  technology. Its fill is `--muted` (`loading`), `--ok-ink` (`ok`), `--crit-ink` (`error`) or `--warn-ink` (`auth`),
+  each at least 3:1 against `--bg` in both modes of every theme; in Console and Console Color `ok` stays green, as
+  the header is no card ([0043](../decisions/0043-console-colour-only-for-warn-and-crit.md)). It is an 8 px circle in
+  Clear and Berry and a 7 px square in Console and Console Color.
 - Icons are inline SVG drawn in `currentColor`, hidden from assistive technology; the page uses no emoji. The mode
   button shows the moon in light mode and the sun in dark mode, chosen by CSS. The network card names its rates
   Download and Upload for screen readers next to the arrow icons.

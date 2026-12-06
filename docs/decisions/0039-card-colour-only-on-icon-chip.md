@@ -25,7 +25,7 @@ and `#d97706` on white reach only about 3.3:1 and 3.2:1, below the 4.5:1 that sm
 ## Decision
 
 Option 1: no coloured card border in Clear (Console Color has one, [0048](0048-console-color-ok-in-per-card-accent.md)); the card colour tints the icon chip and the highlight of clickable cards; text in
-a status colour uses `--ok-ink`, `--warn-ink` or `--crit-ink`, fills use `--ok`, `--warn` or `--crit`. The rules are
+a status colour uses `--ok-ink`, `--warn-ink` or `--crit-ink`, fills use `--ok`, `--warn` or `--crit` — except the header status dot (issue #223), a fill in the ink tokens. The rules are
 in [Dashboard look](../areas/dashboard-look.md#look).
 
 ## Consequences
@@ -35,3 +35,6 @@ in [Dashboard look](../areas/dashboard-look.md#look).
   colour because of that.
 - A contrast test in `internal/web` computes the ratios from the parsed tokens, so a later palette edit cannot drop
   below 4.5:1 unnoticed.
+- The header status dot (issue #223) must reach 3:1 against `--bg` in every theme and mode, which the base tokens miss
+  in light mode (`--warn` 2.84 to 2.92, `--ok` 2.94 in Berry and 2.997 in Clear); the Product Manager chose the ink
+  tokens for it over waiving the ratio, darkening the base tokens for every fill, or an outline ring on the dot.
