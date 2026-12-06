@@ -239,6 +239,7 @@ has no server-side state of its own.
 
 - [0043](../decisions/0043-console-colour-only-for-warn-and-crit.md): in Console, colour only for `warn` and `crit`
 - [0047](../decisions/0047-per-core-list-keeps-explicit-list-role.md): the per-core list keeps its explicit list role
+- [0054](../decisions/0054-sparkline-canvas-keeps-img-role.md): the sparkline canvases keep their image role
 
 ## Not here
 

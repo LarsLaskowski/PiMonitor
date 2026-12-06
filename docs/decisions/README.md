@@ -120,4 +120,5 @@ once in the [area document](../areas/README.md) of the record's area, and the re
 | [0051](0051-console-color-cursor-ends-heading-line-with-fallback.md) | Console Color's header cursor ends the heading line and has a plain-text fallback | Accepted | 2026-12-05 |
 | [0052](0052-sparkline-caption-span-between-earliest-and-latest-pi-time.md) | The sparkline caption's span runs from the earliest to the latest Pi timestamp, rounded | Accepted | 2026-12-06 |
 | [0053](0053-cpu-sparkline-caption-in-whole-percent.md) | The CPU sparkline caption shows whole percent, the detail view keeps one decimal | Accepted | 2026-12-06 |
+| [0054](0054-sparkline-canvas-keeps-img-role.md) | The sparkline canvases keep their image role despite SonarQube's role rules | Accepted | 2026-12-06 |
 <!-- project:end index -->
