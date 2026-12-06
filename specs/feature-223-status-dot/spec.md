@@ -26,7 +26,8 @@ The binding specification is the issue text; the mockups in `docs/design/v1.5.0/
   accepted and the reload's metrics poll succeeds, the dot is `ok`.
 - S5: Given a screen reader, when the state changes into `error` or `auth`, or from one of them back to `ok`, then
   the new subtitle text is announced once, politely; while the state stays `ok`, the new time of each poll is not
-  announced (or, if the plan finds no way to achieve this, nothing is announced and the reason is recorded: AC10).
+  announced, and neither is the same state again (each failing poll rewrites `Connection error`). If the plan finds
+  no way to achieve this, nothing is announced and the reason is recorded (AC10).
 - S6: Given any of the four themes and either mode, the dot looks as its theme says (N2) and tells the same state as
   the text beside it; assistive technology does not see it.
 
@@ -42,12 +43,18 @@ The binding specification is the issue text; the mockups in `docs/design/v1.5.0/
 - E4: A page loaded hidden sends no request until first shown ([decision 0031](../../docs/decisions/0031-dashboard-loaded-hidden-defers-initial-load.md)),
   so it stays `loading` until then. A page hidden later keeps its last state; on return the immediate metrics poll
   updates it. No `paused` state exists.
+- E6: A theme change, a mode change or a change of the OS colour scheme (with no stored mode) repaints the cards
+  from the last snapshot. Today that repaint also rewrites the subtitle to `Last updated <time of that snapshot>`
+  (`repaintCanvases` → `renderMetrics`), so a `Connection error` or `API key required` silently turns into a stale
+  "Last updated". From now on a repaint changes neither the dot nor the subtitle: only a metrics poll outcome (and a
+  `401`, E2) sets them, so the page keeps showing `error` or `auth` until a poll succeeds.
 - E5: Without JavaScript the page shows the static `Loading…` with the dot in `loading` (the dot's initial state is
   in `index.html`).
 
 ## Non-functional requirements
 
-- N1: No API, configuration, request or polling change; the subtitle texts and when they appear are unchanged.
+- N1: No API, configuration, request or polling change; the subtitle texts and when they appear are unchanged, except
+  that a repaint no longer overwrites `Connection error` or `API key required` (E6).
 - N2: Appearance by theme CSS only, one DOM, no per-theme branch in `app.js`: Clear and Berry an 8 px circle,
   Console and Console Color (a Console variant, [0049](../../docs/decisions/0049-console-rules-shared-by-id-prefix.md))
   a 7 px square; 8 px before the subtitle text, vertically centred on it. Colours per AC8. In Console the `ok` dot stays green (`--ok-ink`)
@@ -69,14 +76,18 @@ The binding specification is the issue text; the mockups in `docs/design/v1.5.0/
   is `ok` (S4, E2, E3).
 - AC5: A failed history poll, and a failed alerts poll other than `401`, change neither the dot nor the subtitle (E1, N1).
 - AC6: Subtitle text and dot state are set by one function; no code path changes one without the other (S2–S4).
-- AC7: The dot is `aria-hidden` and has no accessible name (S6).
+- AC7: The dot is `aria-hidden` and has no accessible name, and it is still in the page after a successful and after
+  a failed metrics poll: no subtitle write removes it (S6).
 - AC8: The four states `loading`, `ok`, `error` and `auth` map to `--muted`, `--ok-ink`, `--crit-ink` and
   `--warn-ink`, and each reaches at least 3:1 against `--bg` in both modes of every existing theme (S6; amended from
   the issue's `--ok`, `--crit`, `--warn` by the Product Manager, Open question 1).
 - AC9: The dot is a circle in Clear and Berry and a square in Console and Console Color (S6, N2, N4).
 - AC10: The outcome of the live-region check is implemented or its rejection is recorded; in either case the
-  "Last updated" time is not announced on every poll (S5).
+  "Last updated" time is not announced on every poll, and an unchanged state (`ok` → `ok`, `error` → `error`,
+  `auth` → `auth`) is not announced again (S5).
 - AC11: No inline style and no non-empty `innerHTML` is added (N3).
+- AC12: After a metrics poll failed (`error`) or answered `401` (`auth`), a theme change, a mode change and an OS
+  colour-scheme change each leave the dot state and the subtitle text as they were (E6, N1).
 
 ## Out of scope
 
@@ -106,7 +117,23 @@ The binding specification is the issue text; the mockups in `docs/design/v1.5.0/
 ## Area documents
 
 - `docs/areas/dashboard.md`: *Failures* and *API key* name the dot state beside each subtitle text (`error`,
-  `auth`), *Data sources and polling* that a hidden page keeps the last state; a sentence on what the subtitle
+  `auth`), *Failures* that a theme or mode change does not clear `Connection error` or `API key required`, *Data sources and polling* that a hidden page keeps the last state; a sentence on what the subtitle
   announces to assistive technology (or that it announces nothing, with the reason's record).
 - `docs/areas/dashboard-look.md`: under *Look*, the header status dot — the four states and their tokens, shape and
   size per theme, spacing, the Console exception, its contrast rule and `aria-hidden`.
+
+## Challenge
+
+1. MAJOR — a theme, mode or OS colour-scheme change turns the dot green while the connection is down. Accepted;
+   confirmed in `app.js`: `applyTheme` and `applyStyle` call `repaintCanvases`, which runs
+   `renderMetrics(latestSnapshot)`, and that writes `Last updated <cached time>`; the OS listener reaches
+   `applyTheme` with no user action. Added E6, the exception in N1, AC12 and the *Failures* line under *Area
+   documents*; the plan lets only a metrics poll outcome (and the `401` path) call the setter, never a re-render of
+   a snapshot. No escalation: the overwrite is undocumented today (*Failures* says a failed poll shows
+   `Connection error`), and keeping it would make the dot show exactly the stale-looks-healthy state the issue's
+   *Problem* sets out to end; the subtitle texts themselves are unchanged.
+2. MINOR — the dot must survive every write of `#header-subtitle`. Accepted: AC7 now requires the dot to be in the
+   page after a successful and after a failed metrics poll; where it sits (a sibling outside the subtitle, or a child
+   the setter keeps) is the plan's.
+3. MINOR — a repeated `error` or `auth` must not be announced again. Accepted: S5 and AC10 now say an unchanged
+   state is not announced again, only a change of state is.
