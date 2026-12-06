@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -669,6 +670,12 @@ func captionStyles(t *testing.T, p *dashPage, ids []string, id, mode string) []c
 	return styles
 }
 
+// captionIsConsole reports whether the theme id renders as Console: the
+// console theme itself or one of its variants.
+func captionIsConsole(id string) bool {
+	return id == "console" || isConsoleVariant(id)
+}
+
 // requireCaptionStyle fails for each property of a caption that deviates from
 // what the theme id says (spec S6).
 func requireCaptionStyle(t *testing.T, id string, s captionStyle) {
@@ -677,7 +684,7 @@ func requireCaptionStyle(t *testing.T, id string, s captionStyle) {
 		t.Errorf("%s: no caption element in the page", s.ThemeLabel)
 		return
 	}
-	console := isConsoleVariant(id)
+	console := captionIsConsole(id)
 	wantSize, wantMargin := "12px", "6px"
 	if console {
 		wantSize = "11px"
@@ -702,14 +709,14 @@ func requireCaptionStyle(t *testing.T, id string, s captionStyle) {
 // themes keep the text as written.
 func requireCaptionCase(t *testing.T, id string, s captionStyle) {
 	t.Helper()
-	if !isConsoleVariant(id) {
+	if !captionIsConsole(id) {
 		if s.Transform == "uppercase" {
 			t.Errorf("%s: text-transform = uppercase, want none outside Console", s.ThemeLabel)
 		}
 		return
 	}
-	var spacing float64
-	if _, err := fmt.Sscanf(s.Spacing, "%fpx", &spacing); err != nil || math.Abs(spacing-0.66) > 0.01 {
+	spacing, err := strconv.ParseFloat(strings.TrimSuffix(s.Spacing, "px"), 64)
+	if !strings.HasSuffix(s.Spacing, "px") || err != nil || math.Abs(spacing-0.66) > 0.01 {
 		t.Errorf("%s: letter-spacing = %q, want 0.66px (0.06em of 11px)", s.ThemeLabel, s.Spacing)
 	}
 	if s.Transform != "uppercase" {
