@@ -239,6 +239,34 @@ func sdOpenHABDelay(t *testing.T, p *dashPage) int {
 	return 0
 }
 
+// sdCheckUnauthorizedPoll checks that a 401 of the path shows auth and the key
+// dialog, and that an accepted key makes the dot ok again and closes the dialog.
+func sdCheckUnauthorizedPoll(t *testing.T, browser context.Context, path string) {
+	p := openDashboard(t, browser, newFakeProvider(), dashSetup{})
+	delay := sdPollDelay
+	if path == sdOpenHAB {
+		delay = sdOpenHABDelay(t, p)
+	}
+	sdOrderCalls(t, p, sdMetrics, sdAlerts)
+	sdUnauthorizedAt(t, p, path)
+	p.fire(t, delay)
+	got := sdRead(t, p)
+	sdRequire(t, "after the 401", got, "auth", "API key required", false, "*")
+	if !got.Modal {
+		t.Error("after the 401 the key dialog is closed, want it open")
+	}
+
+	p.overrideAPI(t, map[string]apiAnswer{})
+	p.do(t, `document.getElementById('apikey-input').value = 'secret'; document.getElementById('apikey-form').requestSubmit()`)
+	evalJS[bool](t, p, "__pm.frames()")
+	p.idle(t)
+	got = sdRead(t, p)
+	sdRequire(t, "after the key was accepted", got, "ok", "Last updated ", true, "*")
+	if got.Modal {
+		t.Error("after the key was accepted the key dialog is open, want it closed")
+	}
+}
+
 func TestBrowser_StatusDotPollOutcomes(t *testing.T) {
 	browser := newBrowser(t)
 
@@ -270,29 +298,7 @@ func TestBrowser_StatusDotPollOutcomes(t *testing.T) {
 
 	for _, path := range []string{sdMetrics, sdAlerts, sdOpenHAB} {
 		t.Run("AC4 a 401 of "+path+" shows auth and the key dialog, an accepted key ok", func(t *testing.T) {
-			p := openDashboard(t, browser, newFakeProvider(), dashSetup{})
-			delay := sdPollDelay
-			if path == sdOpenHAB {
-				delay = sdOpenHABDelay(t, p)
-			}
-			sdOrderCalls(t, p, sdMetrics, sdAlerts)
-			sdUnauthorizedAt(t, p, path)
-			p.fire(t, delay)
-			got := sdRead(t, p)
-			sdRequire(t, "after the 401", got, "auth", "API key required", false, "*")
-			if !got.Modal {
-				t.Error("after the 401 the key dialog is closed, want it open")
-			}
-
-			p.overrideAPI(t, map[string]apiAnswer{})
-			p.do(t, `document.getElementById('apikey-input').value = 'secret'; document.getElementById('apikey-form').requestSubmit()`)
-			evalJS[bool](t, p, "__pm.frames()")
-			p.idle(t)
-			got = sdRead(t, p)
-			sdRequire(t, "after the key was accepted", got, "ok", "Last updated ", true, "*")
-			if got.Modal {
-				t.Error("after the key was accepted the key dialog is open, want it closed")
-			}
+			sdCheckUnauthorizedPoll(t, browser, path)
 		})
 	}
 
