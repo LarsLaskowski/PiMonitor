@@ -63,8 +63,8 @@ nothing from the chart.
 ## Acceptance criteria
 
 - AC1: With at least two points in the CPU series, the CPU Usage card shows a caption directly below its sparkline
-  with the span at the left end and `min <a> · max <b> %` at the right end, the unit once at the end, the numbers
-  formatted as Q3 settles (S1).
+  with the span at the left end and `min <a> · max <b> %` at the right end, the unit once at the end, each number
+  the raw value rounded to whole percent (S1).
 - AC2: With at least two points in the temperature series, the Temperature card shows a caption directly below its
   sparkline with the span at the left end and `min <a> · max <b> °C` at the right end, one decimal, the unit once at
   the end (S2, E6).
@@ -76,8 +76,9 @@ nothing from the chart.
   takes no vertical space, also when it had text before (E1, E2, E7).
 - AC6: Every redraw of a sparkline (history poll, theme or mode switch, layout reveal or reset) rewrites its caption
   from the same points, without an additional API request and without a change to the line's scaling (S4, N1, N6).
-- AC7: For the same set of points, the minimum and maximum in the caption are formatted as the detail view's
-  statistics line formats them for that metric, as Q3 settles (S1, S2).
+- AC7: For the same set of points, the caption's minimum and maximum are the same raw values as those of the detail
+  view's statistics line: for temperature formatted identically (one decimal), for CPU each rounded to whole percent
+  where the detail view shows one decimal (Q3) (S1, S2).
 - AC8: Each sparkline canvas is exposed to assistive technology as an image named `CPU usage history` or
   `Temperature history` and described by its caption, which follows it in the reading order (S5).
 - AC9: The caption is styled per theme as S6 says, wraps as E8 says, its text is identical in every theme, its digits
@@ -88,7 +89,7 @@ nothing from the chart.
 
 - Axis labels, grid values or tooltips on the sparkline.
 - The average in the caption (the detail view has it).
-- Captions for the detail chart or the load gauges; the detail view's statistics line is unchanged (subject to Q3).
+- Captions for the detail chart or the load gauges; the detail view's statistics line is unchanged (Q3).
 - Sparklines for further metrics.
 - An hour unit for long spans (E4).
 
@@ -105,7 +106,9 @@ nothing from the chart.
 - Q3: CPU number format. The issue asks for whole percent in the caption (`min 12 · max 31 %`, and its first comment
   calls this compact format binding) and also for the very formatting function of the detail view's statistics
   line (AC7), which today formats CPU with one decimal and the unit on every value (`min 12.4 % · … · max 30.6 %`,
-  shared with Memory). Both cannot hold. Not answered: escalated to the Product Manager.
+  shared with Memory). Both cannot hold. Answered: by the Product Manager, option (a) — the CPU caption shows the
+  raw minimum and maximum rounded to whole percent, the detail view stays unchanged; AC7 holds fully for temperature
+  and for CPU as the same raw values, rounded (13 in the caption beside 12.6 in the detail view).
 - Q4: Which themes does section 4 of the issue cover now? Answered: from the code, Clear, Console with its variant
   Console Color, and Berry all exist on `main`, so every theme's caption styling is built in this feature; Console
   Color takes Console's.
