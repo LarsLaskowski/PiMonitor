@@ -1,7 +1,7 @@
 # Spec: Caption under the CPU Usage and Temperature sparklines
 
 Source: Issue #222
-Status: Draft
+Status: Approved by Lead
 
 ## Problem
 
