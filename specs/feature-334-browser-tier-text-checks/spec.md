@@ -76,3 +76,30 @@ none
   label and value are read in every theme.
 - `docs/UNIT_TESTS.md` (item 3/4, test documentation, not an area document): the per-core meters' accessible text is
   named among the behaviors the browser tier guards.
+
+## Challenge notes
+
+Spec challenge (mode spec) of `/home/user/PiMonitor/specs/feature-334-browser-tier-text-checks/spec.md`, issue #334.
+
+**The spec holds up. I found no major objections.** I checked its factual claims against the code:
+- **The two text checks:** they are as the spec describes. The second subtest of `TestIndexHTML_PerCoreList_AC8` is at `/home/user/PiMonitor/internal/web/percore_test.go:269-274`, and `TestAppJS_StylePickerClear_AC1` is at `/home/user/PiMonitor/internal/web/theme_test.go:1830-1841`. The function bodies they match are `perCoreMeter` at `internal/web/assets/app.js:199-221` and `buildStylePicker` at `app.js:140-160`.
+- **No browser test reads the unit or `aria-hidden` today:** `TestBrowser_PerCoreMeters_AC2` reads only label, number, fill and level (`meterStatesJS`, `percore_test.go:301-306`).
+- **The picker's clear is already covered in the browser:**
+  - `openLayoutModal` (`app.js:1027-1031`) calls `buildStylePicker` on every opening.
+  - `readPicker` (`theme_test.go:1888-1895`) collects every radio.
+  - `TestBrowser_StylePickerRebuilt_AC1` (`theme_test.go:1900-1927`) compares the radios with the theme ids using `slices.Equal`.
+  - So with the clear removed, the second opening lists every theme twice and the test fails. Reducing AC2 rather than adding a test is right.
+- **Berry's percent sign is still read:** Berry hides it with `.sr-only` declarations, not `display: none` (`checkBerryUnitHidden`, `percore_test.go:236-249`). That matches the "exposed in every theme" claim and `docs/areas/dashboard.md:170`.
+- **N1 (no new dependency) holds:** chromedp and cdproto are in `go.mod` (lines 6-7), and `cdproto/accessibility` is already used in two test files.
+
+**Objection 1 (minor):** AC1 says "what assistive technology gets" but does not name how the test reads it. A test that checks the `aria-hidden` attribute and `textContent` would pass a wrong build where the label or unit is hidden another way: `display: none`, `visibility: hidden`, the `hidden` attribute, or a Berry `.core-unit { display: none }` in `style.css`.
+
+Evidence: the repository already reads the real accessibility tree in two helpers:
+- `axIgnored` in `/home/user/PiMonitor/internal/web/gaugescale_test.go:68-76`
+- `axString` / `canvasAccessibility` in `/home/user/PiMonitor/internal/web/sparkcaption_test.go:588-609`
+
+Both use `accessibility.GetPartialAXTree`.
+
+Instruction for the plan and the Tester:
+- For AC1, read each meter through the CDP accessibility tree, reusing or generalising `axIgnored`. Require the label `C<index>` and the number and `%` to be present and not ignored, and the `.core-bar` and `.core-fill` to be ignored. Do not test the `aria-hidden` attribute.
+- In AC3, add one broken `style.css` to the AC1 list: Berry's `.core-unit` set to `display: none`. It shows that AC1 covers what the out-of-scope follow-up would retire from `checkBerryUnitHidden`.
