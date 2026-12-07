@@ -150,6 +150,12 @@ CI (`.squad/routing.md`, *Operator environments and documented procedures*).
 distribution, kernel, PiMonitor version), since collector bugs are often hardware- or OS-specific, and says what
 only real Pi hardware can verify.
 
+**Absence checks in asset tests.** Before a plan states that no existing test is affected by a change to
+`internal/web/assets/`, grep `internal/web/*_test.go` for every construct the change introduces (a CSS property,
+a class or attribute, a JS idiom: `grep -n '<construct>' internal/web/*_test.go`) and read each hit inside an
+absence check (`if strings.Contains`, `requireAbsent`, a reported regexp match); a check the change trips is
+listed in the plan's *Test files* with its owner. How such a check is scoped: `docs/UNIT_TESTS.md`, item 3.
+
 See `docs/UNIT_TESTS.md`: the standard `testing` package, table-driven tests with `t.Run`, `t.Helper()` in
 helpers, `t.TempDir()` for files, failure messages that state got and want.
 

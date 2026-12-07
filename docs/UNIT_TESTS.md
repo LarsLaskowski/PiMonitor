@@ -54,6 +54,12 @@ not be merged; see the checklist in [`.github/pull_request_template.md`](../.git
    background pair, and `internal/web/icons_test.go` scans the assets for emoji, so no symbol stands in for an
    inline SVG icon.
 
+   An absence assertion ("this must not appear") is scoped to the function body, CSS rule or markup element
+   it protects, through a helper that returns its findings and is table-tested on fixtures (see
+   `mainGridSelectors`, `temperatureGateProblems`). It covers a whole file only when its rule holds for the
+   whole file (CSP, XSS, a removed name), and its doc comment says so. A scoped check fails when its scope is
+   missing, so a renamed function cannot make it pass silently.
+
 4. **Browser tests**
 
    The `TestBrowser_` tests of `internal/web` run `index.html` with `theme-init.js`, `app.js`, `chart.js`,
@@ -405,6 +411,8 @@ excluded from its coverage measure.
       `/proc`/`/sys` path.
 - [ ] No third-party test/assertion/mocking library introduced (chromedp, the browser tests' driver, is the
       one exception).
+- [ ] An absence assertion is scoped to the function, rule or element it protects, fails when that scope is
+      missing, and covers a whole file only for a file-wide rule, stated in its doc comment (item 3).
 - [ ] Passes with `-race`; no real network or clock (a time bound only as a ratio of two durations).
 - [ ] *Format*, the *Analyzer gate* and the *Coverage gate* (at least 80 % on new/changed production code and
       overall) from `.squad/stack.md` pass.

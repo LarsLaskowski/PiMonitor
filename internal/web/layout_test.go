@@ -30,19 +30,64 @@ func TestIndexHTML_HasLayoutToggleAndModal(t *testing.T) {
 	}
 }
 
+// cardSectionRe matches one card <section>; cards do not nest.
+var cardSectionRe = regexp.MustCompile(`(?s)<section\b.*?</section>`)
+
+// mainColumnWrappers returns the class="column" occurrences in <main> outside
+// its card sections, or a single "no <main>" entry when <main> is missing.
+func mainColumnWrappers(html string) []string {
+	start := strings.Index(html, "<main")
+	end := strings.Index(html, "</main>")
+	if start < 0 || end < start {
+		return []string{"no <main>"}
+	}
+	outside := cardSectionRe.ReplaceAllString(html[start:end], "")
+	var found []string
+	for i := strings.Count(outside, `class="column"`); i > 0; i-- {
+		found = append(found, `class="column"`)
+	}
+	return found
+}
+
+// TestMainColumnWrappers_AC5 checks the helper of the column wrapper test on
+// fixtures: a wrapper around cards is found, the same class inside a card is
+// not, and a missing <main> is a finding.
+func TestMainColumnWrappers_AC5(t *testing.T) {
+	tests := []struct {
+		name string
+		html string
+		want int
+	}{
+		{"AC5 flat cards", "<main><section class=\"card\"></section></main>", 0},
+		{"AC5 wrapper around cards", "<main><div class=\"column\"><section class=\"card\"></section></div></main>", 1},
+		{"AC5 column inside a card", "<main><section class=\"card\"><div class=\"column\"></div></section></main>", 0},
+		{"AC5 column outside main", "<div class=\"column\"></div><main></main>", 0},
+		{"AC5 no main", "<div class=\"column\"></div>", 1},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := mainColumnWrappers(tc.html)
+
+			if len(got) != tc.want {
+				t.Errorf("mainColumnWrappers(%q) = %v, want %d finding(s)", tc.html, got, tc.want)
+			}
+		})
+	}
+}
+
 // TestIndexHTML_MainHasNoColumnWrappers guards the flat single-list layout
 // (issue #10): cards must be direct children of <main> so app.js can
 // reorder/hide them by manipulating plain siblings, rather than nested
-// inside fixed three-column wrapper <div>s.
+// inside fixed three-column wrapper <div>s. Scoped to <main> outside the
+// cards.
 func TestIndexHTML_MainHasNoColumnWrappers(t *testing.T) {
 	data, err := assetsFS.ReadFile("assets/index.html")
 	if err != nil {
 		t.Fatalf("read index.html: %v", err)
 	}
-	html := string(data)
 
-	if strings.Contains(html, `class="column"`) {
-		t.Error(`index.html: found class="column"; cards must be flat children of <main> so they can be reordered/hidden individually (issue #10)`)
+	for _, found := range mainColumnWrappers(string(data)) {
+		t.Errorf("index.html: <main> has %s; cards must be flat children of <main> so they can be reordered/hidden individually (issue #10)", found)
 	}
 }
 
