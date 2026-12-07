@@ -251,6 +251,8 @@ has no server-side state of its own.
 - The dashboard needs JavaScript; without it the page shows only its static placeholders and no data.
 - The dashboard shows at most `history_window_minutes` of history and at most 1 h in the detail view; the openHAB
   memory chart shows up to `openhab.history_window_hours`.
+- The charts, the sparkline captions and the detail statistics render a series of any length the history holds, up to
+  its 1,000,000-point capacity.
 - After a server restart or configuration change, values from `/api/v1/config` (interval, thresholds,
   `network_enabled`, window) in an open page stay those of the page load until it is reloaded or a key is accepted.
 - A stored API key is readable by anyone with access to the browser profile, and without TLS it travels in clear

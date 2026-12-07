@@ -107,6 +107,19 @@ function drawSparkDot(ctx, last, color, style) {
   ctx.fill();
 }
 
+// valueRange returns { lo, hi }, the smallest and the largest of the numbers
+// values in one pass, without spreading them into an argument list (a series
+// may hold up to 1,000,000 points); { lo: Infinity, hi: -Infinity } for none.
+function valueRange(values) {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const v of values) {
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  }
+  return { lo, hi };
+}
+
 function drawSparkline(canvas, points, opts) {
   opts = opts || {};
   const color = opts.color || themeColor('--accent', canvas);
@@ -126,8 +139,9 @@ function drawSparkline(canvas, points, opts) {
   }
 
   const values = points.map(p => p.v);
-  let min = opts.min !== undefined ? opts.min : Math.min(...values);
-  let max = opts.max !== undefined ? opts.max : Math.max(...values);
+  const range = valueRange(values);
+  let min = opts.min !== undefined ? opts.min : range.lo;
+  let max = opts.max !== undefined ? opts.max : range.hi;
   if (max - min < 1e-9) {
     // Flat line: pad the range so it renders as a straight line at
     // mid-height instead of collapsing to zero height.
@@ -189,7 +203,7 @@ function drawTimeChart(canvas, lines, opts) {
     return;
   }
   const yMin = 0;
-  let yMax = Math.max(...values);
+  let yMax = valueRange(values).hi;
   if (yMax - yMin < 1e-9) {
     yMax = yMin + 1;
   }

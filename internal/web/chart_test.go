@@ -188,12 +188,66 @@ func TestChartJS_TimeChart_AC7(t *testing.T) {
 	patterns := []struct{ name, re string }{
 		{"a break where neighbors are more than opts.gapMs apart", `>\s*(opts\.)?gapMs`},
 		{"a y scale starting at 0", `\b\w*[mM]in\w*\s*=\s*0\b`},
-		{"a y scale ending at the largest value", `Math\.max\(`},
+		{"a y scale ending at the largest value", `valueRange\([^)]*\)\.hi\b`},
 	}
 	for _, p := range patterns {
 		if !regexp.MustCompile(p.re).MatchString(body) {
 			t.Errorf("chart.js drawTimeChart: expected %s (pattern %s)", p.name, p.re)
 		}
+	}
+}
+
+// TestBrowser_DetailChartLargeSeries_AC2 checks that the Temperature detail view
+// of a series above the argument limit of a spread (issue #336) draws the chart
+// and reads the series' minimum, average and maximum.
+func TestBrowser_DetailChartLargeSeries_AC2(t *testing.T) {
+	browser := newBrowser(t)
+	prov := newFakeProvider()
+	prov.setSparkSeries(fakeSeries(20, 30, 25), largeTempSeries())
+	p := openDashboard(t, browser, prov, dashSetup{})
+	requireSpreadThrows(t, p)
+
+	p.do(t, "document.getElementById('card-temperature').click()")
+
+	if got := len(p.draws(t, "#detail-chart").Strokes); got < 1 {
+		t.Errorf("#detail-chart strokes = %d, want at least 1", got)
+	}
+	// Average: 50 + (41.5 - 50 + 63.5 - 50) / 250000 = 50.00002 -> 50.0.
+	want := "Now 50.0 °C · min 41.5 °C · avg 50.0 °C · max 63.5 °C · 250000 samples"
+	if got := evalJS[string](t, p, "document.getElementById('detail-stats').textContent"); got != want {
+		t.Errorf("detail statistics = %q, want %q", got, want)
+	}
+}
+
+// spreadIntoMinMax matches a spread anywhere in the argument list of
+// Math.min / Math.max, and an .apply call on either.
+var spreadIntoMinMax = regexp.MustCompile(`Math\.(min|max)\([^)]*\.\.\.|Math\.(min|max)\.apply\(`)
+
+// TestChartJS_NoSpreadIntoMinMax_AC3 guards issue #336: a series may hold up to
+// 1,000,000 points, more than an engine accepts as arguments, so no dashboard
+// script spreads values into Math.min or Math.max.
+func TestChartJS_NoSpreadIntoMinMax_AC3(t *testing.T) {
+	t.Run("AC3 the scan matches the forbidden forms", func(t *testing.T) {
+		for _, in := range []string{"Math.min(...v)", "Math.max( ...v)", "Math.max(0, ...v)", "Math.min(a, b, ...v.map(x => x))", "Math.max.apply(null, v)", "Math.min.apply(Math, v)"} {
+			if !spreadIntoMinMax.MatchString(in) {
+				t.Errorf("scan on %q: no match, want a match", in)
+			}
+		}
+	})
+	t.Run("AC3 the scan passes the calls the scripts keep", func(t *testing.T) {
+		for _, in := range []string{"Math.min(Math.max(value, 0), 100)", "Math.max(0, Math.floor(seconds || 0))", "Math.max(1, Math.min(ring.width, ring.height) / 2)"} {
+			if spreadIntoMinMax.MatchString(in) {
+				t.Errorf("scan on %q: match, want none", in)
+			}
+		}
+	})
+	for _, name := range []string{"app.js", "chart.js", "gauge.js", "theme-init.js"} {
+		t.Run("AC3 "+name+" has no spread into Math.min or Math.max", func(t *testing.T) {
+			js := readAsset(t, name)
+			if m := spreadIntoMinMax.FindString(js); m != "" {
+				t.Errorf("%s: found %q, want no spread or .apply into Math.min or Math.max", name, m)
+			}
+		})
 	}
 }
 
