@@ -46,7 +46,7 @@ Three asset tests still assert a construct absent from a whole file although the
 | AC3 | `TestTemperatureGateProblems_AC3` (gate in `renderMetrics`; only elsewhere; no `renderMetrics`); asset test rescoped | `internal/web/temperature_test.go` |
 | AC4 | `TestManualKeyHandlingProblems_AC4` (Enter in `wireDetailModal`; Space in `wireLayoutModal`; Enter elsewhere; one function missing); asset test rescoped | `internal/web/dialog_test.go` |
 | AC5 | `TestMainColumnWrappers_AC5` (wrapper around cards; inside a card; no `<main>`); asset test rescoped | `internal/web/layout_test.go` |
-| AC6 | `go test ./internal/web -race` | — |
+| AC6 | check: `go test ./internal/web -race` passes | — |
 
 ## Approach
 
