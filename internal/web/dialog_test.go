@@ -97,11 +97,79 @@ func TestIndexHTML_ClickableCardHeadersUseButtons(t *testing.T) {
 	}
 }
 
+// keyHandlingFunctions are the functions that wire card headers and modals;
+// a manual Enter/Space handler would be added in one of them.
+var keyHandlingFunctions = []string{
+	"function wireDetailModal(", "function wireModalFocusReturn(", "function wireBackdropDismiss(",
+	"function wireLayoutModal(", "function wireAPIKeyModal(", "function wireUpdatesModal(",
+}
+
+// manualKeyHandlingProblems reports a manual Enter/Space key test in one of
+// keyHandlingFunctions, and a function of the list that is missing. Other
+// functions are not scanned.
+func manualKeyHandlingProblems(js string) []string {
+	var problems []string
+	for _, sig := range keyHandlingFunctions {
+		body := jsFunctionBody(js, sig)
+		if body == "" {
+			problems = append(problems, sig+" is missing")
+			continue
+		}
+		if strings.Contains(body, `e.key === 'Enter'`) || strings.Contains(body, `e.key === ' '`) {
+			problems = append(problems, sig+" has manual Enter/Space key handling")
+		}
+	}
+	return problems
+}
+
+// keyHandlingFixture builds an app.js with every function of
+// keyHandlingFunctions, the body of each given by bodies (empty by default).
+func keyHandlingFixture(bodies map[string]string, omit string) string {
+	var b strings.Builder
+	for _, sig := range keyHandlingFunctions {
+		if sig == omit {
+			continue
+		}
+		b.WriteString(sig + ") { " + bodies[sig] + " }\n")
+	}
+	return b.String()
+}
+
+// TestManualKeyHandlingProblems_AC4 checks the helper of the key handling
+// test on fixtures: Enter and Space in a scoped function are found, the same
+// text in another function is not, and a missing function is a finding.
+func TestManualKeyHandlingProblems_AC4(t *testing.T) {
+	enter := map[string]string{keyHandlingFunctions[0]: `if (e.key === 'Enter') {}`}
+	space := map[string]string{keyHandlingFunctions[3]: `if (e.key === ' ') {}`}
+	tests := []struct {
+		name string
+		js   string
+		want int
+	}{
+		{"AC4 clean", keyHandlingFixture(nil, ""), 0},
+		{"AC4 Enter in wireDetailModal", keyHandlingFixture(enter, ""), 1},
+		{"AC4 Space in wireLayoutModal", keyHandlingFixture(space, ""), 1},
+		{"AC4 Enter elsewhere", keyHandlingFixture(nil, "") + "function other(e) { if (e.key === 'Enter') {} }\n", 0},
+		{"AC4 one function missing", keyHandlingFixture(nil, keyHandlingFunctions[5]), 1},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := manualKeyHandlingProblems(tc.js)
+
+			if len(got) != tc.want {
+				t.Errorf("manualKeyHandlingProblems(%q) = %v, want %d finding(s)", tc.js, got, tc.want)
+			}
+		})
+	}
+}
+
 // TestAppJS_NoManualModalKeyHandling guards against the hand-rolled Tab
 // trap / Escape routing (focusablesIn, trapTab, dismissModal, visibleModal,
 // wireModalKeys) and the manual Enter/Space keydown handler on card
 // headers coming back now that native <dialog> and <button> provide the
-// same behavior for free.
+// same behavior for free. The removed helper names are checked in the whole
+// file, because a name must not exist anywhere; the Enter/Space check is
+// scoped to the functions that wire headers and modals.
 func TestAppJS_NoManualModalKeyHandling(t *testing.T) {
 	data, err := assetsFS.ReadFile("assets/app.js")
 	if err != nil {
@@ -114,7 +182,7 @@ func TestAppJS_NoManualModalKeyHandling(t *testing.T) {
 			t.Errorf("app.js: found %q; native <dialog> handles focus trapping and Escape-to-dismiss, this hand-rolled helper shouldn't come back", banned)
 		}
 	}
-	if strings.Contains(js, `e.key === 'Enter'`) || strings.Contains(js, `e.key === ' '`) {
-		t.Error("app.js: found manual Enter/Space key handling; a real <button> gets keyboard activation for free")
+	for _, problem := range manualKeyHandlingProblems(js) {
+		t.Errorf("app.js: %s; a real <button> gets keyboard activation for free", problem)
 	}
 }
