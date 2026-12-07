@@ -941,17 +941,26 @@ def growth_count(line, match):
 ATTACHED = re.compile(r"^[`*_\s]*+(?:[(|][`*_\s]*+)?$")
 
 
+# A break between two statements of a plan line (`;` or the end of a sentence): a count before it belongs to the path
+# before it, whatever the line goes on to name (#525).
+BREAK = re.compile(r";|[.!?]\s")
+
+
 def unassigned_count(line, match):
     """The words of a count that stands between another path and the matched name without belonging to that path
     (`Pointer in docs/areas/x.md; +250 words to .squad/project.md`), or None: such a count can be either file's, so
-    the plan writes it as `path (+N words)` after the name it belongs to (#502)."""
+    the plan writes it as `path (+N words)` after the name it belongs to (#502). A count followed by a `;` or the end of
+    a sentence before the name is the earlier path's (`docs/areas/x.md gains a section (+300 words); .squad/project.md:
+    a pointer`), and a line that says the name stays unchanged has no count of it (#525)."""
+    if UNCHANGED.match(line[match.end():]):
+        return None
     before = line[:match.start()]
     paths = list(LINE_PATH.finditer(before))
     if not paths:
         return None
     segment = before[paths[-1].end():]
     count = AREA_ADDS.search(segment)
-    if count is None or ATTACHED.match(segment[:count.start()]):
+    if count is None or ATTACHED.match(segment[:count.start()]) or BREAK.search(segment, count.end()):
         return None
     return count.group(0)
 

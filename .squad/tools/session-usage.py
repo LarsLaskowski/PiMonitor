@@ -368,7 +368,8 @@ class Rounds:
 
 def new_round():
     return {"usage": collections.Counter(), "models": collections.Counter(), "effort": None, "tool_uses": 0,
-            "start": None, "end": None, "context": 0, "responses": 0, "report": None, "notified": False}
+            "start": None, "end": None, "context": 0, "responses": 0, "report": None, "notified": False,
+            "messages": 0}
 
 
 def add_response(current, record, found, tools):
@@ -413,6 +414,16 @@ def opened_by_notification(record):
     return any(isinstance(text, str) and text.lstrip().startswith("<task-notification>") for text in texts)
 
 
+def note_notification(current, record):
+    """Record on a round without a response whether every message before its first response is a task notification:
+    one message with a task, before or after a notification, makes it a round of its own (#524)."""
+    if current["responses"] or not is_message_to_agent(record):
+        return
+    notified = opened_by_notification(record)
+    current["notified"] = notified and (current["notified"] or not current["messages"])
+    current["messages"] += 1
+
+
 def merged_repeats(rounds):
     """The rounds with each one that a task notification opened folded into the previous one: a notification carries
     no new task, so the agent's work after it — a report re-sent after a background wait of its own
@@ -440,15 +451,16 @@ def agent_rounds(path):
     """The rounds of a subagent's transcript, oldest first (see the module description), each a dict with "usage"
     (a counter of the token kinds), "models" (responses per model), "effort", "tool_uses", "start" and "end"
     (datetimes), "context" (the four kinds of its last response), "responses" and "report" (the text it handed back
-    last); rounds without a response are left out, and a round a task notification opened is part of the one
-    before it (`merged_repeats`)."""
+    last); rounds without a response are left out, and a round whose messages before its first response are all task
+    notifications is part of the one before it (`merged_repeats`; template #524: a task before or after the
+    notification makes it a round of its own)."""
     rounds, seen, tools, splitter = [], set(), set(), Rounds()
     current = None
     for record in records(path):
         if splitter.starts(record, current is not None and current["responses"] > 0) or current is None:
             current = new_round()
-            current["notified"] = opened_by_notification(record)
             rounds.append(current)
+        note_notification(current, record)
         stamp = timestamp(record)
         if stamp is not None:
             current["start"] = current["start"] or stamp

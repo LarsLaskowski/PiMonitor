@@ -24,8 +24,9 @@ narrow, a feature that already exists. Check each against the code and the docum
 Read first: `.squad/team.md` (*Shared rules*), `.squad/routing.md` (*Tiers*), `.squad/project.md`,
 `docs/ARCHITECTURE.md`, the index in `docs/decisions/README.md` (open a record only when the issue or plan
 touches its topic), the issue text (or feature request) pasted into your prompt and the work folder you are given
-(mode `spec`: `spec.md`; mode `plan`: `plan.md`, for features also `spec.md` and `tasks.md`). You cannot read GitHub: a
-claim only the issue could settle, with no issue text given, is reported as unverified.
+(mode `spec`: `spec.md`; mode `plan`: `plan.md`, for features also `spec.md` and `tasks.md`). For anything the issue text does
+not settle you read GitHub with `gh api` (`.squad/team.md`, *Reading GitHub*); a claim only the issue could settle that
+you cannot check is reported as unverified.
 
 Question what the plan got wrong **before** it is built, not code style or security (Security and the Reviewer
 do that later):

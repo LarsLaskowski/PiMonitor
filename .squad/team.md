@@ -78,7 +78,8 @@ rules bind all the same where an interpreter or a shell redirect gets past them.
 **Reporting against a SHA.** The orchestrator may commit your edits as work in progress while
 you work (`orchestration.md`, *The stop hook*), so a clean `git status` at hand-back is expected: report your
 changes against the head SHA you were given (`git diff <sha>`). Your report is one final reply (or one
-`SubagentHandback` call where the harness offers it), sent once and never split: finish within your turn, with no
+`SubagentHandback` call where the harness offers it, which carries the complete final report, never a placeholder
+word), sent once and never split: finish within your turn, with no
 build, test or format process of yours still running (a background job is waited for, never left to notify later). A
 test you report as passing is one you ran by name in this launch, the run quoted; a test the Tester deferred is not
 written before its coverage pass, so it is reported as deferred, never as green.

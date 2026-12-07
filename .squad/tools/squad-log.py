@@ -1175,9 +1175,13 @@ def refused_row(root, path, args):
     """The reason an Orchestrator row cannot be written as given, or None (Censio#244): a verbatim row that names no
     finding by its tag (`squad-next.py` would count it as one blocking finding), and a step-6 coverage skip while the
     group's step-5 Tester row names deferred tests (only the Tester's pass ends that coverage step)."""
+    step = cell(args.step)
+    if re.match(r"7\b", step) and re.search(r"manual test", step, re.I) and not SKIPPED.search(step) \
+            and args.member not in ("Product Manager", "Orchestrator"):
+        return (f"a `7 Manual test` row is the Product Manager's: write it with the member cell `Product Manager`, not "
+                f"`{args.member}` (a wrong member cell cannot be replaced later, `squad-next.py` reads this one)")
     if args.member != "Orchestrator":
         return None
-    step = cell(args.step)
     # Only a review round's findings have tags: a step-7 shortening of `.squad/project.md` entries has none.
     verbatim = re.match(r"(?:8|11)\b", step) and not SKIPPED.search(step) and (
         re.search(r"verbatim", step, re.I) or VERBATIM_FIX.search(args.result))

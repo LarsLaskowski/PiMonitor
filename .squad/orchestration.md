@@ -39,7 +39,8 @@ and a correction has the comment drafted again from the revised spec.
 
 ## New milestones
 
-When Triage recommends a new milestone (`routing.md`, *Milestones of follow-up issues*), the orchestrator asks the
+A new milestone is never proposed between two existing ones when a higher one already has closed issues
+(`routing.md`, *Milestones of follow-up issues*). When Triage recommends a new milestone, the orchestrator asks the
 Product Manager one question for all of that launch's new milestones: per milestone the proposed title, description
 and place among the open ones, the issues it would hold and Triage's reason. Only after the Product Manager agrees does
 it create the milestone (`gh api --method POST repos/<owner>/<repo>/milestones -f title=<title> -f
@@ -99,7 +100,8 @@ At intake `squad-next.py` warns when the orchestrating session itself runs on a 
 model before the first launch, or state in `log.md` why the run continues on it.
 
 A launch "with the issue text" carries the issue's title, body and the comments that change its scope, pasted into the
-prompt, never just its number or link: a read-only member has no `gh` or GitHub tool.
+prompt, never just its number or link, so every member works from the same text; a read-only member can read GitHub
+with `gh api` (`.squad/team.md`, *Reading GitHub*), which Triage does when it is given issue numbers only.
 
 ## Continuing a member
 
