@@ -17,8 +17,8 @@ import (
 // markup of the list, the page-script functions levelName, perCoreMeter and
 // renderPerCore, and the three theme renderings in the stylesheet. The
 // TestBrowser_ tests run the assets in headless Chrome (testhelpers_test.go) for
-// the meters' content, levels, colours, reuse and layout; the other tests guard
-// the markup and the stylesheet's static rules as text.
+// the meters' content, levels, colours, reuse, layout and accessible text (#334);
+// the other tests guard the markup and the stylesheet's static rules as text.
 
 // requireJSBody returns the body of the function starting with signature,
 // failing the test when app.js does not define it.

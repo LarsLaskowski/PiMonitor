@@ -45,8 +45,9 @@ not be merged; see the checklist in [`.github/pull_request_template.md`](../.git
    tier (item 4): the pause of polling on hide and the in-flight guard of the poll functions (issue #111), the
    hidden load of issue #203, the colour of the load gauges by the CPU thresholds (issue #67), the style picker
    and the per-core meters' independence of the alerts and of the theme and their accessible text, the captions
-   under the CPU Usage and Temperature sparklines (issue #222), the header status dot with its announcements and its look per theme
-   (issue #223), and the OK marker of the alert-capable cards and the scale line under the load gauges per theme
+   under the CPU Usage and Temperature sparklines (issue #222), the header status dot with its announcements and
+   its look per theme (issue #223), and the OK marker of the alert-capable cards and the scale line under the load
+   gauges per theme
    (issue #224), are guarded by the `TestBrowser_` tests of `polling_test.go`, `gauge_test.go`, `theme_test.go`,
    `percore_test.go`, `sparkcaption_test.go`, `statusdot_test.go`, `okmarker_test.go` and `gaugescale_test.go`, not
    by a scan.
