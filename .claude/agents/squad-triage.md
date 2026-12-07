@@ -29,6 +29,10 @@ numbers are given). Recommend for each issue exactly one of:
   for a fix that should not wait for the next theme. Give the title in the repository's own scheme, a one-sentence
   description in the style of the existing ones, and its place among them (after which milestone).
 
+A milestone that `milestone-list.py` marks as passed by finished work of a higher one is none of these: never `same`,
+never `existing`, and a `new` title goes only where its last line, `New milestones: only above …`, allows; recommend the next open
+milestone above the released ones, and say in the reason that the passed one was skipped.
+
 Each recommendation carries a one-sentence reason that names what of the issue and of the milestone decided it. Judge
 only the issues you are given: existing issues and the backlog are not yours to sort.
 

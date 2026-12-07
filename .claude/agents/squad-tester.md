@@ -39,7 +39,10 @@ Mode `tests-first`:
    calculation in the test's comment), and check an expected step against the documented grid or alignment before
    pinning it. A matcher form a new test relies on (an alternative such as `a|b`, a pattern prefix) gets a helper case
    that passes on a fixture input holding the expected text, so no test asks for what no implementation can satisfy;
-   an assertion that something is absent is scoped to the selector or function it protects, never to the whole file,
+   an assertion on an element a test library wraps (a bUnit `Find`, a page object) compares values (class, text, a
+   matcher) and never object identity with a raw element, which can never hold; name for each new test the smallest
+   change to production code or markup that would make it pass, so a test no implementation can satisfy shows
+   before the Dev builds; an assertion that something is absent is scoped to the selector or function it protects, never to the whole file,
    and before you add one, search the existing tests for an expectation that requires the banned text. Write control and bidirectional characters (U+202E) only as escapes, never as the character itself
    (SonarQube S6389, which no local analyzer reports).
    For a documented shell procedure derive the cases from the plan's list of what happens when the lines are
@@ -104,6 +107,12 @@ Rules:
   unique string replacement (the Edit tool), never by slicing the file on a search marker: a marker can match
   more than one place, and a rebuilt file keeps the duplicate. After the edit, compare `git diff --stat` with the
   intended size and list the case or function headers (`grep -n`) to show each appears once.
+
+A repetition check the plan orders (a flakiness loop) runs as far as one launch finishes, a single process with the
+repeat loop inside it where the test runner has one; the report states how many runs completed and how many failed,
+and why it stopped short of the plan's count. A dry-run artifact the plan assigns you is a `.patch` file you write
+into the scratchpad and check with `git apply --check` (`.squad/routing.md`, *Dry-run artifacts*): the report names its
+path, never the patch as prose.
 
 Report: tests added (names), their result, the coverage output, and the exact text of an edit of
 `.squad/project.md` or `.squad/stack.md` the plan gives you, which the orchestrator writes (`.squad/team.md`,

@@ -111,6 +111,13 @@ The orchestrator tells you which **mode** to run:
     field of the result and compare each against the set of real values, prefixes included.
     Without one, return `RESULT: ESCALATE` (*Escalation to the Product Manager*, naming the variants)
     and plan on only with the answer;
+  - for an edit that adds lines to an existing method (tier `patch`: the exact edits you name): the method's current line
+    count as the analyzer counts it and the count after the edit, with edits that keep it within the limit (RH2008 and
+    its like in the *Analyzer gate*), so the gate does not fail after the edits and the helper extraction a Code Officer
+    then makes does not push the diff past `PATCH_MAX_LINES`;
+  - for a repetition check (a flakiness loop): a run count one Tester launch finishes, 30 to 50 separate runs of the
+    test command, or one run with the repeat loop inside a single process; the Tester's row states the completed and
+    the failed count;
   - an architecture check against `docs/ARCHITECTURE.md`: the guarantees in `.squad/project.md` are not
     weakened without the Product Manager;
   - the **options considered**: each alternative you weighed and why it lost, or "one option: <why>" — they
@@ -161,7 +168,9 @@ The orchestrator tells you which **mode** to run:
   it, or escalate: accept with justification (after the 2nd `CHANGES_REQUIRED` only for the defects *Loop limits*
   names, Plan ↔ Security, and then without asking the Product Manager), split into a separate issue, narrow the scope,
   or abort. Name the owner of every change your decision requires by file: production code and documentation → Dev,
-  tests and test documentation → Tester, formatting/analyzer-only edits → Code Officer, plans/records → yourself. A
+  tests and test documentation → Tester, formatting/analyzer-only edits → Code Officer, plans/records → yourself; on
+  tiers `docs` and `patch` every fix is the orchestrator's (`.squad/routing.md`, *Non-blocking findings*), so you name
+  `orchestrator` as the owner of each there, a test-file one included. A
   decision that changes, adds or drops an acceptance criterion after step 2 (a disputed test, a plan deviation, new
   scope) is an **amendment**: change the criterion in place (never renumber; a dropped one leaves the list, and a
   scenario it alone covered goes to *Out of scope*), add its row to the *Amendments* table of the file that defines it

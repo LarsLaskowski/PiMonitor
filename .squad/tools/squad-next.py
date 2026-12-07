@@ -205,7 +205,12 @@ DECIDE_FORMAT = ("`RESULT: DECIDED — <option>`; on review findings `FIX: <Dev|
 FIX_OWNER = re.compile(r"^\s*(?:FIX:\s*)?(dev|tester|orchestrator|code officer)\b", re.I)
 # An item of a `FIX:` line addressed to a member who reviews rather than changes (Censio#45: "Reviewer re-applies AC7
 # in the delta round"): a note for that round, owned by no one.
-FIX_NOTE = re.compile(r"^\s*(?:FIX:\s*)?(reviewer|security|lead|devil'?s advocate)\b", re.I)
+# Any item that opens with a reviewing member's name is a note, as in v2026.12.1, except one that opens with the source of a
+# finding (`Security finding 2 — escape the path`, `Reviewer's R2 — add the test`): it orders work and needs its owner
+# (#531). `Security — escape the path` stays a note, an open case of the heuristic (template issue).
+FIX_NOTE = re.compile(r"^\s*(?:FIX:\s*)?(?:reviewer|security|lead|devil'?s advocate)\b", re.I)
+FINDING_SOURCE = re.compile(r"^\s*(?:FIX:\s*)?(?:reviewer|security|lead|devil'?s advocate)(?:'s\b|\s+findings?\b|\s+R\d)",
+                            re.I)
 # A member who changes code, named later in an item: an item that opens with a reviewing member but names one of them
 # ("Security finding 2 — the Dev escapes the path") orders work, so it is no note.
 FIX_WORKER = re.compile(r"\b(?:dev|tester)\b", re.I)
@@ -547,6 +552,9 @@ def orchestrator_log(run, step, result):
 # The follow-up issues of a run get a milestone recommendation before the PR opens and in step 12 (.squad/routing.md,
 # *Milestones of follow-up issues*); lesson issues are left out.
 TRIAGE_ROW = re.compile(r"\btriage\b", re.I)
+# Orchestrator rows of step 10 that do not complete it: Triage's and its skip rows, and a row for follow-up issues
+# (`10 Follow-ups`, PiMonitor#313); every other one (`10 Pull request`, `10 PR opened`) does.
+NOT_PR_ROW = re.compile(r"\btriage\b|\bfollow.?ups?\b|\bissues?\b", re.I)
 TRIAGE_DUE = ("  Triage (only for follow-up issues {}, lesson issues left out): run python3 "
               ".squad/tools/milestone-list.py --issue <n>, then hand its output and the issues to squad-triage")
 
@@ -901,6 +909,8 @@ EMPHASIS = re.compile(r"[*_`]")
 LOOSE_FIX_NOW = re.compile(r"\bfix now\b", re.I)
 RECOMMENDATION = re.compile(r"\bRecommendation:", re.I)
 LOOSE_NONBLOCKING = re.compile(r"\bnon-blocking\b", re.I)
+# A negated `non-blocking` (`no non-blocking findings`, `zero further non-blocking findings`) is no note (#529).
+NEGATED_NONBLOCKING = re.compile(r"\b(?:no|not|none|zero|nothing|without)\b(?:\s+\w+)?\s+non-blocking\b", re.I)
 
 
 def fix_now_asked(notes):
@@ -920,7 +930,7 @@ def plan_notes_count(row):
     count = re.match(r"[ \t]*(?:\\?\|[ \t]*)?NON-BLOCKING[ \t]+(\d+)", row.result[found.end():], re.I) if found else None
     if count:
         return int(count.group(1))
-    loose = LOOSE_FIX_NOW.search(row.result) and LOOSE_NONBLOCKING.search(row.result)
+    loose = LOOSE_FIX_NOW.search(row.result) and LOOSE_NONBLOCKING.search(NEGATED_NONBLOCKING.sub("", row.result))
     return len(NONBLOCKING_FINDING.findall(row.result)) or int(bool(loose))
 
 
@@ -1000,13 +1010,18 @@ def security_verdict(row):
     return found.group(1).upper() if found else None
 
 
+# A *Signatures* section that says step 4 is due although the plan adds no API (a module requirement the Tester's tests
+# need before they compile; PiMonitor#313).
+STEP4_DUE = re.compile(r"(?<!\bno )(?<!\bnot )\bstep 4 (?:is )?due\b(?!\s*:\s*(?:no|none|not)\b)", re.I)
+
+
 def groups(run):
     """[(group, has a skeleton row, documentation rows alone)] of tasks.md in table order, group `PM` left out (steps
     4–6 launch no member for it); one unnamed group for a bug fix."""
     check = plan_check()
     if not run.feature:
-        api = check.signature_names(check.signatures_section(run.plan or ""))
-        return [("", bool(api), False)]
+        signatures = check.signatures_section(run.plan or "")
+        return [("", bool(check.signature_names(signatures) or STEP4_DUE.search(signatures)), False)]
     found, no_code = {}, False
     for name, task, files in task_rows(run.tasks):
         if name == check.NO_CODE_GROUP:
@@ -1388,7 +1403,7 @@ def unowned_items(result):
 def is_fix_note(item):
     """Whether an item of a `FIX:` line is a note for a reviewing member (`Reviewer — re-checks AC7`) rather than work
     it orders the Dev or the Tester by naming them later (`Security finding 2 — the Dev escapes the path`)."""
-    return bool(FIX_NOTE.match(item)) and not FIX_WORKER.search(item)
+    return bool(FIX_NOTE.match(item)) and not FINDING_SOURCE.match(item) and not FIX_WORKER.search(item)
 
 
 def fix_owners(fix):
@@ -2091,16 +2106,18 @@ def review_outcome(run, rows, blocking, nonblocking):
             "  All others in one Lead launch, before the round's fix round:"] + launch(
             run, LEAD, "decide", run.step_cell("8", "Decide"), "the round's non-blocking findings (and, for context, "
             "its blocking ones)")
-    ordered = bool(decided) and fix_ordered(decided[-1].result)
+    ordered = bool(decided) and fix_ordered(decided[-1].result) and orders_work(decided[-1])
     if not blocking and not ordered:
         return None
-    fixed = [row for row in run.rows if row.index > last and row.who in (DEV, TESTER)]
-    if fixed:
+    if fix_logged(run, last):
         return None
     what = "blocking findings" if blocking else "the fixes the Lead ordered"
+    if ordered and not blocking and run.base_tier not in ("docs", "patch") and orchestrator_only(decided[-1]):
+        return orchestrator_only_fixes(run)
     if run.base_tier in ("docs", "patch"):
         return heading(f"step 8 — {what} (tiers docs and patch)") + [
-            DO + "fix them yourself, commit and run the gate stamp again; then a delta round"]
+            DO + "fix them yourself whichever member the Lead names, commit and run the gate stamp again; then a delta "
+            "round (.squad/routing.md, *Non-blocking findings*)"]
     verbatim = ["  A fix marked verbatim: apply it yourself (*Verbatim documentation fixes*), then " + verbatim_row(run)]
     if not blocking:
         return heading("step 8 — the Lead ordered fixes: their owner, then steps 6–7 and a mandatory delta round") + \
@@ -2111,6 +2128,38 @@ def review_outcome(run, rows, blocking, nonblocking):
         purpose="code and documentation") + launch(
         run, TESTER, "coverage", run.step_cell("8", FIX_TESTS), "the blocking findings on tests, the head SHA",
         purpose="tests") + verbatim
+
+
+def fix_logged(run, last):
+    """True when a Dev or Tester row, or an orchestrator `8 Fix` or `11 Fix` row (never a verbatim row: other findings
+    may be open), follows the review row `last`."""
+    return any(row.index > last and (row.who in (DEV, TESTER) or (
+        row.who == ORCHESTRATOR and re.match(r"(?:8|11) Fix\b", row.step, re.I)))
+               for row in run.rows)
+
+
+def orchestrator_only_fixes(run):
+    """The step-8 lines for a Lead decision whose fixes are the orchestrator's or the Code Officer's alone (#535)."""
+    return heading("step 8 — the Lead ordered fixes for the orchestrator or the Code Officer alone: no Dev or Tester "
+                   "launch") + [
+        DO + "make them yourself (the Code Officer's only through its launch), commit, log the row below, run the gate "
+        "stamp again, then a delta round", orchestrator_log(run, run.step_cell("8", "Fix"), "<what was changed>")]
+
+
+def orders_work(decision):
+    """False when a Lead decision's `FIX:` holds only notes for a reviewing member (`Reviewer re-checks AC7`): no fix to
+    make, as in step 6 (`decided_fix`)."""
+    return any(FIX_OWNER.match(item) for item in fix_items(decision.result)) or bool(unowned_items(decision.result))
+
+
+def orchestrator_only(decision):
+    """True when every item of a Lead decision's `FIX:` that orders work names the orchestrator or the Code Officer:
+    no Dev or Tester launch (#535). An item without an owner is the Dev's, and a `FIX:` of notes for a reviewing member
+    alone orders no work at all, so neither is orchestrator-only."""
+    owned = [item for item in fix_items(decision.result) if FIX_OWNER.match(item)]
+    if not owned or unowned_items(decision.result):
+        return False
+    return not any(fix_owners(";".join(owned)))
 
 
 def verbatim_row(run):
@@ -2182,7 +2231,7 @@ def approval_verdict(row):
 
 
 def pull_request(run):
-    if run.after_pr or [row for row in run.of(ORCHESTRATOR, {"10"}) if not TRIAGE_ROW.search(row.step)]:
+    if run.after_pr or [row for row in run.of(ORCHESTRATOR, {"10"}) if not NOT_PR_ROW.search(row.step)]:
         return None
     lines = []
     if run.plan is not None and os.path.isdir(run.folder):
@@ -2193,7 +2242,7 @@ def pull_request(run):
                 run, TESTER, "coverage", "6 Coverage (matrix)", f"the MISSING criteria, {BASE_HANDOVER}")
         lines.append("  Matrix: plan-check.py --matrix passes; fill in each result still to record")
     early = run.of(ORCHESTRATOR, {"7"}, word="draft")
-    lines += [TRIAGE_DUE.format("this run created")] + triage_launch(run, "10 Triage")
+    lines += triage_lines(run, "10 Triage", "this run created")
     return heading("step 10 — Pull request") + lines + [
         DO + "post the working record (the matrix, plan.md, log.md; a feature also spec.md and tasks.md) as one comment "
         "(a part too long for it as a permalink, the log table then from this row on: squad-issue step 10), "
@@ -2217,18 +2266,34 @@ def after_pr(run):
         orchestrator_log(run, "11 Ready for review", "marked ready for review")] + due
 
 
+def triage_done(run, step):
+    """True when the step has a Triage row or an Orchestrator `… Triage skipped` row: its launch is no longer due
+    (#526)."""
+    number = step.split(" ", 1)[0]
+    return bool(run.of(TRIAGE, {number}) or run.of(ORCHESTRATOR, {number}, word=TRIAGE_ROW.pattern))
+
+
+def triage_lines(run, step, created):
+    """The lines that ask for Triage's launch for the follow-up issues of the step, none once `triage_done`."""
+    if triage_done(run, step):
+        return []
+    return [TRIAGE_DUE.format(created)] + triage_launch(run, step)
+
+
 def triage_launch(run, step):
-    """Triage's launch for the follow-up issues, or the skip row when `milestone-list.py` says `Milestones ever: no`."""
+    """Triage's launch for the follow-up issues, or a skip row: when `milestone-list.py` says `Milestones ever: no`,
+    or when the run created no follow-up issues (#526)."""
     return [f"  Launch: python3 .squad/tools/squad-next.py {run.name} --launch {TRIAGE} follow-up"
             + (" --stdin" if run.after_pr else "") + " prints it; Milestones ever: no instead: "
-            + orchestrator_log(run, f"{step} skipped", "no milestone ever (milestone-list.py)").strip()]
+            + orchestrator_log(run, f"{step} skipped", "no milestone ever (milestone-list.py)").strip(),
+            "  No follow-up issues created: "
+            + orchestrator_log(run, f"{step} skipped", "no follow-up issues").strip()]
 
 
 def wrap_up(run):
     if squad_log().lessons_rows(run.raw):
         return None
-    return heading("step 12 — Wrap-up") + [TRIAGE_DUE.format("created since step 10")] + \
-        triage_launch(run, "12 Triage") + [
+    return heading("step 12 — Wrap-up") + triage_lines(run, "12 Triage", "created since step 10") + [
         DO + "check the log for the lesson candidates (.squad/orchestration.md, *Squad lessons*), file the lessons as "
         "one issue per label, link them from the working record",
         orchestrator_log(run, "12 Wrap-up", "<URL of every lesson issue> | no lessons")]
