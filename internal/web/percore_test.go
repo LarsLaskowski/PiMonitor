@@ -8,14 +8,17 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/chromedp/cdproto/accessibility"
+	"github.com/chromedp/chromedp"
 )
 
 // This file guards the per-core CPU meters of the dashboard (issue #221): the
 // markup of the list, the page-script functions levelName, perCoreMeter and
 // renderPerCore, and the three theme renderings in the stylesheet. The
 // TestBrowser_ tests run the assets in headless Chrome (testhelpers_test.go) for
-// the meters' content, levels, colours, reuse and layout; the other tests guard
-// the markup and the stylesheet's static rules as text.
+// the meters' content, levels, colours, reuse, layout and accessible text (#334);
+// the other tests guard the markup and the stylesheet's static rules as text.
 
 // requireJSBody returns the body of the function starting with signature,
 // failing the test when app.js does not define it.
@@ -265,12 +268,6 @@ func TestIndexHTML_PerCoreList_AC8(t *testing.T) {
 		tag := cpuListTag(t)
 		requireMatch(t, "the list tag", tag, `^<ul\b`)
 		requireContains(t, "the list tag", tag, `role="list"`, `aria-label="CPU usage per core"`)
-	})
-	t.Run("AC8 the meter text is DOM text and the bar is hidden from assistive technology", func(t *testing.T) {
-		body := requireJSBody(t, readAsset(t, "app.js"), "function perCoreMeter(")
-		requireMatch(t, "perCoreMeter", body, `setAttribute\('aria-hidden',\s*'true'\)`)
-		requireMatch(t, "perCoreMeter", body, `\.textContent\s*=\s*'C'\s*\+\s*index`)
-		requireMatch(t, "perCoreMeter", body, `\.textContent\s*=\s*'%'`)
 	})
 }
 
@@ -751,3 +748,100 @@ func checkMeterStyles(t *testing.T, where string, got perCoreMarkup) {
 
 // fillStyleRE matches a style attribute holding exactly the --meter-fill declaration.
 var fillStyleRE = regexp.MustCompile(`^--meter-fill:\s*[^;]+;?$`)
+
+// axHidden is whether the accessibility tree leaves an element out and the
+// reasons it names.
+type axHidden struct {
+	Ignored bool
+	Reasons []string
+}
+
+// meterAX is what the accessibility tree exposes of one per-core meter: the
+// names of its text nodes that are not ignored, and the state of its bar and fill.
+type meterAX struct {
+	Exposed   []string
+	Bar, Fill axHidden
+}
+
+// hiddenState reads an element's accessibility node; a missing node is ignored.
+func hiddenState(t *testing.T, p *dashPage, selector string) axHidden {
+	t.Helper()
+	n := axNode(t, p.ctx, selector)
+	if n == nil {
+		return axHidden{Ignored: true}
+	}
+	h := axHidden{Ignored: n.Ignored}
+	for _, r := range n.IgnoredReasons {
+		h.Reasons = append(h.Reasons, string(r.Name))
+	}
+	return h
+}
+
+// meterAccessibility reads the accessibility tree of the index-th per-core
+// meter: the names of the StaticText nodes in its subtree that are not ignored
+// (document order), and the bar's and the fill's state.
+func meterAccessibility(t *testing.T, p *dashPage, index int) meterAX {
+	t.Helper()
+	selector := fmt.Sprintf("#cpu-per-core .core-meter:nth-child(%d)", index+1)
+	nodes, err := chromedp.Run(p.ctx, chromedp.Nodes(chromedp.CSS(selector)))
+	if err != nil || len(nodes) == 0 {
+		t.Fatalf("find %s: %v (%d nodes)", selector, err, len(nodes))
+	}
+	res, err := chromedp.Call(p.ctx, accessibility.QueryAXTree,
+		accessibility.QueryAXTreeParams{BackendNodeID: nodes[0].BackendNodeID, Role: "StaticText"})
+	if err != nil {
+		t.Fatalf("Accessibility.queryAXTree(%s): %v", selector, err)
+	}
+	var got meterAX
+	for _, n := range res.Nodes {
+		if !n.Ignored {
+			got.Exposed = append(got.Exposed, axString(t, n.Name))
+		}
+	}
+	got.Bar = hiddenState(t, p, selector+" .core-bar")
+	got.Fill = hiddenState(t, p, selector+" .core-fill")
+	return got
+}
+
+// checkMeterAccessible checks one meter: label, number and percent sign are
+// exposed in this order and the bar and fill are ignored for the stated reason.
+func checkMeterAccessible(t *testing.T, where string, index int, number string, got meterAX) {
+	t.Helper()
+	want := []string{fmt.Sprintf("C%d", index), number, "%"}
+	if !slices.Equal(got.Exposed, want) {
+		t.Errorf("%s meter %d: exposed text %q, want %q", where, index, got.Exposed, want)
+	}
+	if !got.Bar.Ignored || !slices.Contains(got.Bar.Reasons, "ariaHiddenElement") {
+		t.Errorf("%s meter %d: bar ignored = %v, reasons %q, want ignored with ariaHiddenElement", where, index, got.Bar.Ignored, got.Bar.Reasons)
+	}
+	fillReason := slices.Contains(got.Fill.Reasons, "ariaHiddenElement") || slices.Contains(got.Fill.Reasons, "ariaHiddenSubtree")
+	if !got.Fill.Ignored || !fillReason {
+		t.Errorf("%s meter %d: fill ignored = %v, reasons %q, want ignored with ariaHiddenElement or ariaHiddenSubtree", where, index, got.Fill.Ignored, got.Fill.Reasons)
+	}
+}
+
+// TestBrowser_PerCoreAccessible_AC1 reads the browser's accessibility tree of
+// the per-core meters (#334 AC1): in every theme and mode each meter exposes
+// its label, number and percent sign, and its bar and fill are hidden.
+func TestBrowser_PerCoreAccessible_AC1(t *testing.T) {
+	browser := newBrowser(t)
+	provider := newFakeProvider()
+	p := openDashboard(t, browser, provider, dashSetup{})
+	ids := p.themeIDs(t)
+	numbers := []string{"37", "85"}
+
+	for _, id := range ids {
+		for _, mode := range []string{"light", "dark"} {
+			t.Run("AC1 "+id+" "+mode, func(t *testing.T) {
+				setLook(t, p, ids[0], id, mode)
+				pollPerCore(t, p, provider, nil)
+				pollPerCore(t, p, provider, []float64{37.4, 85})
+
+				for i, number := range numbers {
+					got := meterAccessibility(t, p, i)
+					checkMeterAccessible(t, id+" "+mode, i, number, got)
+				}
+			})
+		}
+	}
+}

@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chromedp/cdproto/accessibility"
 	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/cdproto/page"
@@ -892,4 +893,24 @@ func containsPrefix(list []string, prefix string) bool {
 		}
 	}
 	return false
+}
+
+// axNode returns the accessibility node of the first element matching selector,
+// nil when the browser reports none, and fails the test when no element matches.
+func axNode(t *testing.T, ctx context.Context, selector string) *accessibility.Node {
+	t.Helper()
+	nodes, err := chromedp.Run(ctx, chromedp.Nodes(chromedp.CSS(selector)))
+	if err != nil || len(nodes) == 0 {
+		t.Fatalf("find %s: %v (%d nodes)", selector, err, len(nodes))
+	}
+	relatives := false
+	res, err := chromedp.Call(ctx, accessibility.GetPartialAXTree,
+		accessibility.GetPartialAXTreeParams{BackendNodeID: nodes[0].BackendNodeID, FetchRelatives: &relatives})
+	if err != nil {
+		t.Fatalf("Accessibility.getPartialAXTree(%s): %v", selector, err)
+	}
+	if len(res.Nodes) == 0 {
+		return nil
+	}
+	return res.Nodes[0]
 }

@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/chromedp/cdproto/accessibility"
-	"github.com/chromedp/chromedp"
 
 	"github.com/larslaskowski/pimonitor/internal/collector"
 )
@@ -600,17 +599,10 @@ func axString(t *testing.T, v *accessibility.Value) string {
 // canvasAccessibility reads the accessibility node of the element by CDP.
 func canvasAccessibility(t *testing.T, p *dashPage, selector string) canvasAX {
 	t.Helper()
-	nodes, err := chromedp.Run(p.ctx, chromedp.Nodes(chromedp.CSS(selector)))
-	if err != nil || len(nodes) == 0 {
-		t.Fatalf("find %s: %v (%d nodes)", selector, err, len(nodes))
+	n := axNode(t, p.ctx, selector)
+	if n == nil {
+		t.Fatalf("Accessibility.getPartialAXTree(%s): no node", selector)
 	}
-	relatives := false
-	res, err := chromedp.Call(p.ctx, accessibility.GetPartialAXTree,
-		accessibility.GetPartialAXTreeParams{BackendNodeID: nodes[0].BackendNodeID, FetchRelatives: &relatives})
-	if err != nil || len(res.Nodes) == 0 {
-		t.Fatalf("Accessibility.getPartialAXTree(%s): %v (%d nodes)", selector, err, len(res.Nodes))
-	}
-	n := res.Nodes[0]
 	return canvasAX{role: axString(t, n.Role), name: axString(t, n.Name), description: axString(t, n.Description)}
 }
 
