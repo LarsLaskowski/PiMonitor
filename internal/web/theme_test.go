@@ -1825,18 +1825,13 @@ func TestBrowser_ThemeNumber_AC5(t *testing.T) {
 	})
 }
 
-// TestAppJS_StylePickerClear_AC1 checks that buildStylePicker empties the
-// picker without innerHTML (#319 AC1).
+// TestAppJS_StylePickerClear_AC1 guards the static property of #319 AC1 that
+// buildStylePicker does not use innerHTML. That the picker is emptied on every
+// opening is run in the browser by TestBrowser_StylePickerRebuilt_AC1.
 func TestAppJS_StylePickerClear_AC1(t *testing.T) {
-	t.Run("AC1 buildStylePicker clears with replaceChildren, not innerHTML", func(t *testing.T) {
-		body := jsFunctionBody(readAsset(t, "app.js"), "function buildStylePicker(")
-		if body == "" {
-			t.Fatal("app.js defines no function buildStylePicker(")
-		}
-		requireContains(t, "buildStylePicker", body, "options.replaceChildren()")
-		if strings.Contains(body, "innerHTML") {
-			t.Errorf("buildStylePicker contains innerHTML, want the picker emptied with replaceChildren()")
-		}
+	t.Run("AC1 buildStylePicker uses no innerHTML", func(t *testing.T) {
+		body := requireJSBody(t, readAsset(t, "app.js"), "function buildStylePicker(")
+		requireAbsent(t, "buildStylePicker", body, "innerHTML")
 	})
 }
 

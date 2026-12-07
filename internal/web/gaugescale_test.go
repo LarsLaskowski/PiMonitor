@@ -3,9 +3,6 @@ package web
 import (
 	"context"
 	"testing"
-
-	"github.com/chromedp/cdproto/accessibility"
-	"github.com/chromedp/chromedp"
 )
 
 // The tests of the scale line under the load gauges (issue #224,
@@ -67,17 +64,8 @@ func TestBrowser_GaugeScaleText_AC10(t *testing.T) {
 // axIgnored reports whether the accessibility tree leaves the element out.
 func axIgnored(t *testing.T, ctx context.Context, selector string) bool {
 	t.Helper()
-	nodes, err := chromedp.Run(ctx, chromedp.Nodes(chromedp.CSS(selector)))
-	if err != nil || len(nodes) == 0 {
-		t.Fatalf("find %s: %v (%d nodes)", selector, err, len(nodes))
-	}
-	relatives := false
-	res, err := chromedp.Call(ctx, accessibility.GetPartialAXTree,
-		accessibility.GetPartialAXTreeParams{BackendNodeID: nodes[0].BackendNodeID, FetchRelatives: &relatives})
-	if err != nil {
-		t.Fatalf("Accessibility.getPartialAXTree(%s): %v", selector, err)
-	}
-	return len(res.Nodes) == 0 || res.Nodes[0].Ignored
+	n := axNode(t, ctx, selector)
+	return n == nil || n.Ignored
 }
 
 // TestBrowser_GaugeScaleHiddenPerTheme_AC11: Clear and Berry neither display
