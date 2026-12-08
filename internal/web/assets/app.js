@@ -1683,9 +1683,9 @@
     }
     const memoryRow = openhabRow('Process memory', memory);
     memoryRow.dataset.alertMetric = 'openhab_rss_percent';
-    rows.push(memoryRow);
-    rows.push(openhabHeapRow(st));
     rows.push(
+      memoryRow,
+      openhabHeapRow(st),
       openhabRow('Uptime', st.uptime_seconds !== undefined ? fmtUptime(st.uptime_seconds) : openhabMissing(st, 'systeminfo')),
       openhabRow('Items', st.items_count !== undefined ? numberOrDash(st.items_count, 0) : openhabMissing(st, 'items')),
       openhabRow('Add-ons', st.addons_installed !== undefined ? numberOrDash(st.addons_installed, 0) : openhabMissing(st, 'addons')),
