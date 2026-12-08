@@ -1595,13 +1595,13 @@
   // openhabHeapRow builds the JVM heap row; the bar fills only when both
   // sizes are finite numbers.
   function openhabHeapRow(st) {
-    if (!(st.jvm && st.jvm.heap_total_bytes > 0)) {
-      return openhabRow('JVM heap', openhabMissing(st, 'systeminfo'));
+    if (st.jvm && st.jvm.heap_total_bytes > 0) {
+      const used = st.jvm.heap_used_bytes;
+      const total = st.jvm.heap_total_bytes;
+      const fraction = Number.isFinite(used) && Number.isFinite(total) ? used / total : 0;
+      return openhabRow('JVM heap', fmtBytes(used) + ' / ' + fmtBytes(total), fraction);
     }
-    const used = st.jvm.heap_used_bytes;
-    const total = st.jvm.heap_total_bytes;
-    const fraction = Number.isFinite(used) && Number.isFinite(total) ? used / total : 0;
-    return openhabRow('JVM heap', fmtBytes(used) + ' / ' + fmtBytes(total), fraction);
+    return openhabRow('JVM heap', openhabMissing(st, 'systeminfo'));
   }
 
   function openhabThingsText(things) {
