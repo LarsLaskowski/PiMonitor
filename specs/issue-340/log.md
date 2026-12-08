@@ -19,3 +19,4 @@ are quoted in full.
 | 2026-12-08 07:56 | 7 Gate stamp | Orchestrator | PASS on cef2d1cc83fd827815e289c56038ce964433b99a (tier standard): Format check pass; Analyzer gate pass; Test with coverage pass; Coverage gate pass; decision-check.py pass; scope-check.py pass · figure-check.py 0 hit(s) |
 | 2026-12-08 07:57 | 8 Review delta | Reviewer | VERDICT: APPROVE on cef2d1cc83fd827815e289c56038ce964433b99a (opus/medium · 3,217 tokens · 2 tool uses · 9 s · 6 in · 1,016 out · 87,709 cache read · 4,143 cache write · 29,300 weighted · continued) |
 | 2026-12-08 07:57 | 9 PR approval | Orchestrator | approved by checklist |
+| 2026-12-08 07:57 | 10 Triage | Triage | RESULT: MILESTONES 0 same, 1 existing, 0 new — #346 to v1.7.0 (sonnet/medium · 16,540 tokens · 2 tool uses · 6 s · 4 in · 499 out · 14,034 cache read · 16,178 cache write · 24,125 weighted) |
