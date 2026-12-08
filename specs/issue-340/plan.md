@@ -178,3 +178,29 @@ the dashboard stays a client of `/api/v1/openhab` and `/api/v1/metrics` only.
 
 - A non-array `things.not_online` or a non-object `things.by_status`, and a negative uptime: not a number formatting
   case; the server's types exclude them.
+
+## Challenge notes
+
+Plan challenge for issue #340 (`/home/user/PiMonitor/specs/issue-340/plan.md`).
+
+I checked the plan's claims in the code and they hold:
+- **Line references are right.** `fmtUptime` (`internal/web/assets/app.js:315-326`) guards only `undefined`/`null`. `rss_percent_of_ram.toFixed(1)` is at `app.js:1668`. `String(items_count/addons_installed)` is at `:1682-1683`. The start-level test `st.start_level !== undefined && st.start_level < 100` is at `:1546`. `openhabThingsText` uses `if (counts.ONLINE)` and `counts[k] > 0` (`:1595-1602`).
+- **The bar fraction becomes `NaN%`.** `openhabRow` turns a NaN fraction into `"NaN%"` through `Math.min/Math.max(...).toFixed(1)` (`:1533`).
+- **`pollOpenHAB` handles the throw as the plan says.** The catch only logs (`:1822`).
+- **`numberOrDash` exists and fits.** It is at `:256-258`.
+- **The AC4 values match the fake.** In `internal/web/testhelpers_test.go:229-230` the fake has RSS `420<<20`, heap `210<<20 / 512<<20` and `PollIntervalSeconds: 120`, so `220200960`, `536870912`, `420 MB` and the 120000 ms timer (`app.js:1716-1721`) are right.
+- **AC4's `"97"` case works as written.** `"97" > 0` is true, so the row is drawn and `fmtBytes("97")` gives `–`. Today the coerced fraction clamps to a full bar, so this case fails before the fix.
+
+The approach, the scope (the whole openHAB card plus both `fmtUptime` callers, `:402` and `:1681`) and the tier are sound.
+
+Objections:
+
+1. **minor:** The Uptime card's sibling, the Updates card, is not mentioned. `renderUpdates` (`app.js:483`) does `setText('updates-count', String(updates.count))`, so a `null` or string count from the metrics poll shows `null`/`x`. That is the same class of defect in the same metrics poll that AC7 covers, and #330's list in `docs/areas/dashboard.md` (lines 182-183) does not include it. The fix is outside the issue's two named sites. The Dev should add one line under *Out of scope / follow-ups*: "`updates.count` (`app.js:483`) renders a non-number verbatim; follow-up issue", so the orchestrator files it. Do not widen this change.
+
+2. **minor:** Some AC subtests already pass on the unfixed head, so their red run will not fail. I traced each value through today's code:
+   - AC2 openHAB uptime `null`: `null !== undefined`, then `fmtUptime(null)` gives `–`.
+   - AC7 `null` and absent: `fmtUptime` already gives `–`.
+   - AC6 `{"ONLINE": 5, "OFFLINE": null}`: `null > 0` is false, so it already reads `5 ONLINE`.
+   - AC4 `heap_total_bytes` `null`/`"x"`: already `n/a`, as the plan says.
+
+   The Tester should expect red only for the string values (`"x"`, `"97"`) of AC2, AC6 and AC7, and for every value of AC1, AC3, AC4 (used non-number, total `"97"`) and AC5 (`null`, `"x"`, `"97"`). The green subtests guard against regressions; they are not evidence of the defect. Each subtest's body must keep `poll_interval_seconds: 120` so the next fire still hits the 120000 ms timer (`openhabIntervalMs`, `app.js:1716-1721`).

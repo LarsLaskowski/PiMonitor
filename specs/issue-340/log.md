@@ -7,3 +7,5 @@ are quoted in full.
 | ---- | ---- | ------ | ------ |
 | 2026-12-08 07:43 | 1 Intake | Orchestrator | Bug (label robustness), open; branch ccr-929b351e-8fc3cx off main 70c2ba7 |
 | 2026-12-08 07:48 | 2 Plan | Lead | RESULT: DONE, tier standard, no security areas, AC1-AC7 (opus/medium · 98,329 tokens · 27 tool uses · 280 s · 54 in · 28,596 out · 1,587,874 cache read · 96,701 cache write · 686,608 weighted) |
+| 2026-12-08 07:49 | 2 Plan challenge | Devil's Advocate | VERDICT: OBJECTIONS 0 major, 2 minor (updates.count same class, follow-up; some AC subtests already green on head) (opus/medium · 36,692 tokens · 8 tool uses · 46 s · 16 in · 4,570 out · 192,055 cache read · 30,114 cache write · 140,222 weighted) |
+| 2026-12-08 07:49 | 2 Challenge notes | Orchestrator | minor objections appended verbatim to plan.md |
