@@ -313,7 +313,7 @@
   }
 
   function fmtUptime(seconds) {
-    if (seconds === undefined || seconds === null) return '–';
+    if (!Number.isFinite(seconds)) return '–';
     const s = Math.floor(seconds);
     const days = Math.floor(s / 86400);
     const hours = Math.floor((s % 86400) / 3600);
@@ -1543,7 +1543,7 @@
       text = 'Not running';
     } else if (st.state === 'running_unreachable') {
       text = 'Not reachable';
-    } else if (st.start_level !== undefined && st.start_level < 100) {
+    } else if (Number.isFinite(st.start_level) && st.start_level < 100) {
       text = 'Starting (start level ' + st.start_level + ')';
     } else {
       text = 'Running · ' + (st.version || 'n/a');
@@ -1592,11 +1592,24 @@
     return details;
   }
 
+  // openhabHeapRow builds the JVM heap row; the bar fills only when both
+  // sizes are finite numbers.
+  function openhabHeapRow(st) {
+    if (!(st.jvm && st.jvm.heap_total_bytes > 0)) {
+      return openhabRow('JVM heap', openhabMissing(st, 'systeminfo'));
+    }
+    const used = st.jvm.heap_used_bytes;
+    const total = st.jvm.heap_total_bytes;
+    const fraction = Number.isFinite(used) && Number.isFinite(total) ? used / total : 0;
+    return openhabRow('JVM heap', fmtBytes(used) + ' / ' + fmtBytes(total), fraction);
+  }
+
   function openhabThingsText(things) {
     const parts = [];
     const counts = things.by_status || {};
-    if (counts.ONLINE) parts.push(counts.ONLINE + ' ONLINE');
-    Object.keys(counts).filter(k => k !== 'ONLINE' && counts[k] > 0).sort((a, b) => a.localeCompare(b))
+    const shown = k => Number.isFinite(counts[k]) && counts[k] > 0;
+    if (shown('ONLINE')) parts.push(counts.ONLINE + ' ONLINE');
+    Object.keys(counts).filter(k => k !== 'ONLINE' && shown(k)).sort((a, b) => a.localeCompare(b))
       .forEach(k => parts.push(counts[k] + ' ' + k));
     return parts.length ? parts.join(' · ') : '0 Things';
   }
@@ -1665,22 +1678,17 @@
     if (st.process) {
       memory = fmtBytes(st.process.rss_bytes);
       if (st.process.rss_percent_of_ram !== undefined) {
-        memory += ' (' + st.process.rss_percent_of_ram.toFixed(1) + ' % of RAM)';
+        memory += ' (' + numberOrDash(st.process.rss_percent_of_ram, 1) + ' % of RAM)';
       }
     }
     const memoryRow = openhabRow('Process memory', memory);
     memoryRow.dataset.alertMetric = 'openhab_rss_percent';
     rows.push(memoryRow);
-    if (st.jvm && st.jvm.heap_total_bytes > 0) {
-      rows.push(openhabRow('JVM heap', fmtBytes(st.jvm.heap_used_bytes) + ' / ' + fmtBytes(st.jvm.heap_total_bytes),
-        st.jvm.heap_used_bytes / st.jvm.heap_total_bytes));
-    } else {
-      rows.push(openhabRow('JVM heap', openhabMissing(st, 'systeminfo')));
-    }
+    rows.push(openhabHeapRow(st));
     rows.push(
       openhabRow('Uptime', st.uptime_seconds !== undefined ? fmtUptime(st.uptime_seconds) : openhabMissing(st, 'systeminfo')),
-      openhabRow('Items', st.items_count !== undefined ? String(st.items_count) : openhabMissing(st, 'items')),
-      openhabRow('Add-ons', st.addons_installed !== undefined ? String(st.addons_installed) : openhabMissing(st, 'addons')),
+      openhabRow('Items', st.items_count !== undefined ? numberOrDash(st.items_count, 0) : openhabMissing(st, 'items')),
+      openhabRow('Add-ons', st.addons_installed !== undefined ? numberOrDash(st.addons_installed, 0) : openhabMissing(st, 'addons')),
       openhabRow('Things', st.things ? openhabThingsText(st.things) : openhabMissing(st, 'things')));
 
     const lines = openhabChartLines(latestHistory);

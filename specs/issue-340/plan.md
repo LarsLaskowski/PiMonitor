@@ -178,6 +178,7 @@ the dashboard stays a client of `/api/v1/openhab` and `/api/v1/metrics` only.
 
 - A non-array `things.not_online` or a non-object `things.by_status`, and a negative uptime: not a number formatting
   case; the server's types exclude them.
+- `updates.count` (`app.js:483`) renders a non-number verbatim; follow-up issue.
 
 ## Challenge notes
 
