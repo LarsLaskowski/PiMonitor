@@ -480,7 +480,7 @@
   function renderUpdates(updates) {
     const ok = updates.check_status === 'ok';
     if (ok) {
-      setText('updates-count', String(updates.count));
+      setText('updates-count', numberOrDash(updates.count, 0));
     } else {
       setText('updates-count', updates.check_status === 'not_checked' ? 'Not checked yet' : 'Check failed');
     }
