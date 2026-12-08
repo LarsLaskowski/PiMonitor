@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -39,7 +40,7 @@ func TestAppJS_UpdatesCardFollowsCheckStatus(t *testing.T) {
 		body := appFunction(t, "renderUpdates")
 		requireAll(t, "renderUpdates", body,
 			"updates.check_status === 'ok'",
-			"setText('updates-count', String(updates.count));")
+			"setText('updates-count', numberOrDash(updates.count, 0));")
 	})
 
 	t.Run("AC4 state texts", func(t *testing.T) {
@@ -73,4 +74,37 @@ func TestAppJS_UpdatesCardFollowsCheckStatus(t *testing.T) {
 			"dialog.close()",
 			"renderUpdatesTable()")
 	})
+}
+
+// TestBrowser_UpdatesCountNonNumber polls an updates.count that is not a
+// finite number or absent while check_status is ok (#346 AC1): the Updates
+// count shows a dash and the rest of the poll renders; 0 and 7 show their
+// number. The smallest production change: renderUpdates sets the count with
+// numberOrDash(updates.count, 0) instead of String(updates.count).
+func TestBrowser_UpdatesCountNonNumber(t *testing.T) {
+	browser := newBrowser(t)
+	p := openDashboard(t, browser, newFakeProvider(), dashSetup{})
+	cases := []struct{ name, patch, want string }{
+		{"null", `j.updates.count = null;`, metricDash},
+		{"string", `j.updates.count = "x";`, metricDash},
+		{"numeric string", `j.updates.count = "3";`, metricDash},
+		{"absent", `delete j.updates.count;`, metricDash},
+		{"zero", `j.updates.count = 0;`, "0"},
+		{"finite", `j.updates.count = 7;`, "7"},
+	}
+	for i, c := range cases {
+		t.Run("AC1 "+c.name, func(t *testing.T) {
+			kernel := fmt.Sprintf("probe-346-%d", i)
+			pollPatchedMetrics(t, p, c.patch+` j.system.kernel_version = "`+kernel+`";`)
+			if got := pageText(t, p, "updates-count"); got != c.want {
+				t.Errorf("#updates-count = %q, want %q", got, c.want)
+			}
+			if got := pageText(t, p, "sys-kernel"); !strings.Contains(got, kernel) {
+				t.Errorf("#sys-kernel = %q, want it to show %q (the rest of the poll rendered)", got, kernel)
+			}
+			if got := pageText(t, p, "header-subtitle"); !strings.HasPrefix(got, "Last updated ") {
+				t.Errorf("#header-subtitle = %q, want it to start with %q", got, "Last updated ")
+			}
+		})
+	}
 }
