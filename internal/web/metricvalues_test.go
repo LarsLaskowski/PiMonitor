@@ -3,6 +3,7 @@ package web
 import (
 	"fmt"
 	"maps"
+	"strings"
 	"testing"
 )
 
@@ -310,4 +311,34 @@ func TestBrowser_MetricValueFinite_AC5(t *testing.T) {
 		requireView(t, got, want, viewLevelKeys...)
 		requireView(t, got, want, viewStyleKeys...)
 	})
+}
+
+// TestBrowser_UptimeNonNumber polls an uptime_seconds that is not a finite
+// number or absent (#340 AC7): the Uptime card shows a dash and the rest of
+// the poll renders; 3600 shows 1h 0m.
+func TestBrowser_UptimeNonNumber(t *testing.T) {
+	browser := newBrowser(t)
+	p := openDashboard(t, browser, newFakeProvider(), dashSetup{})
+	cases := []struct{ name, patch, want string }{
+		{"null", `j.uptime_seconds = null;`, metricDash},
+		{"string", `j.uptime_seconds = "x";`, metricDash},
+		{"numeric string", `j.uptime_seconds = "3600";`, metricDash},
+		{"absent", `delete j.uptime_seconds;`, metricDash},
+		{"finite", `j.uptime_seconds = 3600;`, "1h 0m"},
+	}
+	for i, c := range cases {
+		t.Run("AC7 "+c.name, func(t *testing.T) {
+			kernel := fmt.Sprintf("probe-340-%d", i)
+			pollPatchedMetrics(t, p, c.patch+` j.system.kernel_version = "`+kernel+`";`)
+			if got := pageText(t, p, "uptime-value"); got != c.want {
+				t.Errorf("#uptime-value = %q, want %q", got, c.want)
+			}
+			if got := pageText(t, p, "sys-kernel"); !strings.Contains(got, kernel) {
+				t.Errorf("#sys-kernel = %q, want it to show %q (the rest of the poll rendered)", got, kernel)
+			}
+			if got := pageText(t, p, "header-subtitle"); !strings.HasPrefix(got, "Last updated ") {
+				t.Errorf("#header-subtitle = %q, want it to start with %q", got, "Last updated ")
+			}
+		})
+	}
 }

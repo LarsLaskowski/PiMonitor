@@ -1,6 +1,8 @@
 package web
 
 import (
+	"encoding/json"
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -212,5 +214,178 @@ func TestAppJS_OpenHABChart_AC7(t *testing.T) {
 	// changes, not only when the chart appears or disappears.
 	if !strings.Contains(strings.ToLower(history), "signature") {
 		t.Error("renderHistory: expected a comparison of the chart signature (line keys and largest value) before and after the new history, so the label and legend never disagree with the drawn chart")
+	}
+}
+
+// openhabRowView is what one row of the openHAB card renders: its value text
+// and its fill ("" without a bar, "0" or "nonzero" by the rendered width).
+type openhabRowView struct {
+	Text string `json:"text"`
+	Fill string `json:"fill"`
+}
+
+// openhabView is the openHAB card as rendered: the state line and the rows by
+// name.
+type openhabView struct {
+	State string                    `json:"state"`
+	Rows  map[string]openhabRowView `json:"rows"`
+}
+
+const openhabViewJS = `(() => {
+  __pm.finish();
+  const body = document.getElementById('openhab-body');
+  const rows = {};
+  body.querySelectorAll('.bar-row').forEach(row => {
+    const fill = row.querySelector('.bar-fill');
+    rows[row.querySelector('.bar-name').textContent] = {
+      text: row.querySelector('.bar-pct').textContent,
+      fill: fill ? (fill.getBoundingClientRect().width === 0 ? '0' : 'nonzero') : '',
+    };
+  });
+  return { state: body.firstElementChild.textContent, rows };
+})()`
+
+// ohAbsent marks a key a test removes from the openHAB answer.
+type ohAbsent struct{}
+
+// openhabBody returns the openHAB answer of the fake (with its 120 s poll
+// interval and a state line marker as version) after edit changed it.
+func openhabBody(t *testing.T, marker string, edit func(m map[string]any)) string {
+	t.Helper()
+	m := map[string]any{
+		"state":                 "ok",
+		"poll_interval_seconds": 120,
+		"history_window_hours":  24,
+		"api_token_configured":  true,
+		"version":               marker,
+		"uptime_seconds":        3600,
+		"items_count":           42,
+		"addons_installed":      7,
+		"process":               map[string]any{"pid": 812, "rss_bytes": 420 << 20, "rss_percent_of_ram": 12.5},
+		"jvm":                   map[string]any{"heap_used_bytes": 210 << 20, "heap_total_bytes": 512 << 20},
+		"things":                map[string]any{"total": 5, "by_status": map[string]any{"ONLINE": 5}, "not_online": []any{}},
+	}
+	edit(m)
+	for k, v := range m {
+		if _, ok := v.(ohAbsent); ok {
+			delete(m, k)
+		}
+	}
+	data, err := json.Marshal(m)
+	if err != nil {
+		t.Fatalf("encode openHAB answer: %v", err)
+	}
+	return string(data)
+}
+
+// ohCase is one subtest: the edit of the answer and the expected rows.
+type ohCase struct {
+	name  string
+	edit  func(m map[string]any)
+	state string // expected state line; empty for "Running · <marker>"
+	rows  map[string]openhabRowView
+}
+
+// ohSet edits the key of the object at path (a top-level key when sub is
+// empty); a value of ohAbsent{} removes it.
+func ohSet(key, sub string, v any) func(m map[string]any) {
+	return func(m map[string]any) {
+		if sub == "" {
+			m[key] = v
+			return
+		}
+		obj := m[key].(map[string]any)
+		if _, ok := v.(ohAbsent); ok {
+			delete(obj, sub)
+			return
+		}
+		obj[sub] = v
+	}
+}
+
+// ohNonNumbers are the values of a key that is not a finite number.
+var ohNonNumbers = []struct {
+	name string
+	v    any
+}{{"null", nil}, {"string", "x"}, {"numeric string", "97"}}
+
+// runOpenHABCase answers the openHAB poll with the edited answer, fires it and
+// compares the card with the case.
+func runOpenHABCase(t *testing.T, p *dashPage, n int, c ohCase) {
+	t.Helper()
+	marker := fmt.Sprintf("probe-340-%d", n)
+	p.answerAPI(t, pathOpenHAB, openhabBody(t, marker, c.edit))
+	p.fire(t, 120000)
+	got := evalJS[openhabView](t, p, openhabViewJS)
+	wantState := c.state
+	if wantState == "" {
+		wantState = "Running · " + marker
+	}
+	if got.State != wantState {
+		t.Errorf("state line = %q, want %q", got.State, wantState)
+	}
+	for name, want := range c.rows {
+		if g := got.Rows[name]; g != want {
+			t.Errorf("row %q = %+v, want %+v", name, g, want)
+		}
+	}
+}
+
+// ohRow returns the expected rows map of one row.
+func ohRow(name, text, fill string) map[string]openhabRowView {
+	return map[string]openhabRowView{name: {Text: text, Fill: fill}}
+}
+
+// openhabCases builds the cases of every criterion.
+func openhabCases() []ohCase {
+	const dash = "\u2013"
+	var cases []ohCase
+	for _, nn := range ohNonNumbers {
+		cases = append(cases,
+			ohCase{name: "AC1 rss_percent_of_ram " + nn.name, edit: ohSet("process", "rss_percent_of_ram", nn.v), rows: ohRow("Process memory", "420 MB ("+dash+" % of RAM)", "")},
+			ohCase{name: "AC2 uptime_seconds " + nn.name, edit: ohSet("uptime_seconds", "", nn.v), rows: ohRow("Uptime", dash, "")},
+			ohCase{name: "AC3 items_count " + nn.name, edit: ohSet("items_count", "", nn.v), rows: ohRow("Items", dash, "")},
+			ohCase{name: "AC3 addons_installed " + nn.name, edit: ohSet("addons_installed", "", nn.v), rows: ohRow("Add-ons", dash, "")},
+			ohCase{name: "AC4 heap_used_bytes " + nn.name, edit: ohSet("jvm", "heap_used_bytes", nn.v), rows: ohRow("JVM heap", dash+" / 512 MB", "0")},
+			ohCase{name: "AC5 start_level " + nn.name, edit: ohSet("start_level", "", nn.v)},
+			ohCase{name: "AC6 OFFLINE count " + nn.name, edit: ohThings(map[string]any{"ONLINE": 5, "OFFLINE": nn.v}), rows: ohRow("Things", "5 ONLINE", "")},
+			ohCase{name: "AC6 ONLINE count " + nn.name, edit: ohThings(map[string]any{"ONLINE": nn.v}), rows: ohRow("Things", "0 Things", "")},
+		)
+	}
+	return append(cases,
+		ohCase{name: "AC1 rss_percent_of_ram absent", edit: ohSet("process", "rss_percent_of_ram", ohAbsent{}), rows: ohRow("Process memory", "420 MB", "")},
+		ohCase{name: "AC1 rss_percent_of_ram 12.5", edit: ohSet("process", "rss_percent_of_ram", 12.5), rows: ohRow("Process memory", "420 MB (12.5 % of RAM)", "")},
+		ohCase{name: "AC2 uptime_seconds absent", edit: ohSet("uptime_seconds", "", ohAbsent{}), rows: ohRow("Uptime", "n/a", "")},
+		ohCase{name: "AC2 uptime_seconds 3600", edit: ohSet("uptime_seconds", "", 3600), rows: ohRow("Uptime", "1h 0m", "")},
+		ohCase{name: "AC3 items_count absent", edit: ohSet("items_count", "", ohAbsent{}), rows: ohRow("Items", "n/a", "")},
+		ohCase{name: "AC3 items_count 42", edit: ohSet("items_count", "", 42), rows: ohRow("Items", "42", "")},
+		ohCase{name: "AC3 addons_installed absent", edit: ohSet("addons_installed", "", ohAbsent{}), rows: ohRow("Add-ons", "n/a", "")},
+		ohCase{name: "AC3 addons_installed 42", edit: ohSet("addons_installed", "", 42), rows: ohRow("Add-ons", "42", "")},
+		ohCase{name: "AC4 heap_total_bytes numeric string", edit: ohSet("jvm", "heap_total_bytes", "97"), rows: ohRow("JVM heap", "210 MB / "+dash, "0")},
+		ohCase{name: "AC4 heap_total_bytes null", edit: ohSet("jvm", "heap_total_bytes", nil), rows: ohRow("JVM heap", "n/a", "")},
+		ohCase{name: "AC4 heap_total_bytes string", edit: ohSet("jvm", "heap_total_bytes", "x"), rows: ohRow("JVM heap", "n/a", "")},
+		ohCase{name: "AC4 both heap sizes finite", edit: ohSet("jvm", "heap_used_bytes", 210<<20), rows: ohRow("JVM heap", "210 MB / 512 MB", "nonzero")},
+		ohCase{name: "AC5 start_level 80", edit: ohSet("start_level", "", 80), state: "Starting (start level 80)"},
+		ohCase{name: "AC6 both counts finite", edit: ohThings(map[string]any{"ONLINE": 5, "OFFLINE": 2}), rows: ohRow("Things", "5 ONLINE \u00b7 2 OFFLINE", "")},
+	)
+}
+
+// ohThings sets things.by_status.
+func ohThings(byStatus map[string]any) func(m map[string]any) {
+	return ohSet("things", "by_status", byStatus)
+}
+
+// TestBrowser_OpenHABNonNumber answers the openHAB poll with values that are
+// not finite numbers (#340 AC1 to AC6): the whole card renders, a dash stands
+// for the value, and absent and finite values render as before. Every subtest
+// keeps the poll interval of 120 s, so the next one fires the same timer.
+func TestBrowser_OpenHABNonNumber(t *testing.T) {
+	browser := newBrowser(t)
+	p := openDashboard(t, browser, newFakeProvider(), dashSetup{})
+	p.idle(t)
+	for i, c := range openhabCases() {
+		t.Run(c.name, func(t *testing.T) {
+			runOpenHABCase(t, p, i, c)
+		})
 	}
 }
