@@ -1,9 +1,10 @@
 """Helpers shared by the profiles' analyzer gates (`analyzer-check*.py`): git access with a fixed base, and the
 lint pass over changed files no stack analyzer covers — shell scripts (shellcheck), GitHub workflows
 (actionlint) and Dockerfiles (hadolint), plus two SonarQube Cloud shell rules shellcheck does not report
-(`shelldre:S7679`, `shelldre:S7688`), and the control-character check `scope-check.py` and `plan-check.py`
-share. The SessionStart hook installs the three linters
-(`.claude/hooks/install-linters.sh`); a missing one is reported as NOT RUN, never as a pass.
+(`shelldre:S7679`, `shelldre:S7688`), the control-character check `scope-check.py` and `plan-check.py`
+share, and the line ending a tool writes a file with so Git stores it like the repository's other text files. The
+SessionStart hook installs the three linters (`.claude/hooks/install-linters.sh`); a missing one is reported as NOT
+RUN, never as a pass.
 
 Written by adopt-template. The gates accept one flag, `--lint-only`, and no value: it runs this lint pass alone,
 without the stack's build and analyzers, for a `patch` that touches only scripts, workflows or Dockerfiles
@@ -56,6 +57,53 @@ def merge_base():
         sys.exit(f"Cannot find the merge base with {BASE_REF}: fetch it (git fetch origin <branch>) or set BASE_REF "
                  "in .squad/tools/squad_settings.py to the base branch of this repository")
     return result.stdout.strip()
+
+
+def _git_lines(*args):
+    """The output lines of a git command, or None outside a repository or when git fails."""
+    try:
+        done = subprocess.run(["git", *args], capture_output=True, text=True, check=False)
+    except OSError:
+        return None
+    return done.stdout.splitlines() if done.returncode == 0 else None
+
+
+def _attributes(path):
+    """{attribute: value} of `text` and `eol` as Git resolves them for the path, or None outside a repository."""
+    lines = _git_lines("check-attr", "text", "eol", "--", path)
+    if lines is None:
+        return None
+    return {parts[1].strip(): parts[2].strip() for parts in (line.rsplit(":", 2) for line in lines) if len(parts) == 3}
+
+
+def _index_majority(path):
+    """CRLF when more text files of the index than not are stored with CRLF (the path itself left out), None when
+    the index holds no text file or there is no repository."""
+    lines = _git_lines("ls-files", "--eol")
+    if lines is None:
+        return None
+    endings = [line.split()[0] for line in lines if line.split() and line.split("\t")[-1] != path]
+    crlf, lf = endings.count("i/crlf"), endings.count("i/lf")
+    return None if crlf + lf == 0 else crlf > lf
+
+
+def stored_newline(path, text):
+    """The line ending to write a text file with, so Git stores it like the repository's other text files. A file Git
+    normalizes on commit (a `text` or `eol` attribute, or `core.autocrlf` without a `text` attribute) is stored with
+    LF whatever it is written with: it keeps the one the working copy `text` has. A file Git stores byte for byte gets
+    the majority line ending of the index. Outside a repository, the one of `text` (LF for an empty one)."""
+    own = "\r\n" if "\r\n" in text else "\n"
+    attributes = _attributes(path)
+    if attributes is None:
+        return own
+    text_attribute = attributes.get("text", "unspecified")
+    autocrlf = (_git_lines("config", "core.autocrlf") or ["false"])[0].strip().lower()
+    normalized = text_attribute in ("set", "auto") or attributes.get("eol") in ("crlf", "lf") \
+        or (text_attribute == "unspecified" and autocrlf in ("true", "yes", "on", "1", "input"))
+    majority = None if normalized else _index_majority(path)
+    if majority is None:
+        return own
+    return "\r\n" if majority else "\n"
 
 
 def changed_line_map(base, pathspecs=()):

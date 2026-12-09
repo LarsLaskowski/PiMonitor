@@ -78,10 +78,11 @@ Each alternative weighed and why it lost — or "one option: <why the fix is the
 
 Every new or changed API member (one a test or another type calls), with its full signature in backticks — or
 "none". Each backticked declaration here is one the Dev's skeleton adds (step 4), so a private member is described
-in *Approach*, and a plan without API writes this section in plain prose. A member the change deletes stands on a
-line of its own that starts with "Deleted:" or says it "is deleted" or "is removed": no declaration the skeleton
-adds. Name the pieces the skeleton already holds for real (a registration, a route, a nav entry), so the Tester
-knows which of the plan's tests it defers.
+in *Approach*, and a plan without API writes this section in plain prose. Saying that there is none stands only for
+the whole change: the plan check then lists nothing for the skeleton, so a part without API beside a listed member
+is left unsaid. A member the change deletes stands on a line of its own that starts with "Deleted:" or says it "is
+deleted" or "is removed": no declaration the skeleton adds. Name the pieces the skeleton already holds for real (a
+registration, a route, a nav entry), so the Tester knows which of the plan's tests it defers.
 
 ## Test files
 

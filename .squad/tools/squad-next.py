@@ -553,8 +553,11 @@ def orchestrator_log(run, step, result):
 # *Milestones of follow-up issues*); lesson issues are left out.
 TRIAGE_ROW = re.compile(r"\btriage\b", re.I)
 # Orchestrator rows of step 10 that do not complete it: Triage's and its skip rows, and a row for follow-up issues
-# (`10 Follow-ups`, PiMonitor#313); every other one (`10 Pull request`, `10 PR opened`) does.
-NOT_PR_ROW = re.compile(r"\btriage\b|\bfollow.?ups?\b|\bissues?\b", re.I)
+# (`10 Follow-ups`, PiMonitor#313) or one that names issues and no pull request (`10 Issues filed`); every other one
+# (`10 Pull request`, `10 PR opened`, `10 Draft PR for issue #5`) does (#544).
+NOT_PR_ROW = re.compile(r"\btriage\b|\bfollow.?ups?\b", re.I)
+ISSUES_WORD = re.compile(r"\bissues?\b", re.I)
+PR_WORD = re.compile(r"\b(?:PR|pull\s+request)\b", re.I)
 TRIAGE_DUE = ("  Triage (only for follow-up issues {}, lesson issues left out): run python3 "
               ".squad/tools/milestone-list.py --issue <n>, then hand its output and the issues to squad-triage")
 
@@ -909,8 +912,10 @@ EMPHASIS = re.compile(r"[*_`]")
 LOOSE_FIX_NOW = re.compile(r"\bfix now\b", re.I)
 RECOMMENDATION = re.compile(r"\bRecommendation:", re.I)
 LOOSE_NONBLOCKING = re.compile(r"\bnon-blocking\b", re.I)
-# A negated `non-blocking` (`no non-blocking findings`, `zero further non-blocking findings`) is no note (#529).
-NEGATED_NONBLOCKING = re.compile(r"\b(?:no|not|none|zero|nothing|without)\b(?:\s+\w+)?\s+non-blocking\b", re.I)
+# A negated `non-blocking` (`no non-blocking findings`, `zero further non-blocking findings`) is no note (#529);
+# `nothing but non-blocking notes` and `none except non-blocking ones` are notes (#545).
+NEGATED_NONBLOCKING = re.compile(r"\b(?:no|not|none|zero|nothing|without)\b(?:\s+(?!(?:but|except)\b)\w+)?"
+                                 r"\s+non-blocking\b", re.I)
 
 
 def fix_now_asked(notes):
@@ -2230,8 +2235,14 @@ def approval_verdict(row):
     return "APPROVED" if row.who == ORCHESTRATOR and CHECKLIST.match(row.result) else None
 
 
+def is_pr_row(step):
+    """Whether an orchestrator row of step 10 completes it: no Triage or follow-up row, and no row that names issues
+    but no pull request (`NOT_PR_ROW`)."""
+    return not NOT_PR_ROW.search(step) and not (ISSUES_WORD.search(step) and not PR_WORD.search(step))
+
+
 def pull_request(run):
-    if run.after_pr or [row for row in run.of(ORCHESTRATOR, {"10"}) if not NOT_PR_ROW.search(row.step)]:
+    if run.after_pr or [row for row in run.of(ORCHESTRATOR, {"10"}) if is_pr_row(row.step)]:
         return None
     lines = []
     if run.plan is not None and os.path.isdir(run.folder):

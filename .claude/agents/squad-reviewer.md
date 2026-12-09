@@ -39,7 +39,8 @@ areas, guarantees, integration surface), `AGENTS.md` and
   acceptance criterion or a guarantee in `.squad/project.md` relies on: the Lead decides. Every wording finding on a
   decision record (a stale name, link, number or sentence) is stated this way; only one that changes a record's decision
   (the option it takes or why) goes to the Lead without a verbatim fix. Trailing whitespace or a blank line at the end
-  of any file (`git diff --check`) is marked `verbatim` too, with file and line. On tiers `docs` and `patch` a wrong or
+  of any file (`git -c core.whitespace=cr-at-eol diff --check`, so the carriage return of a CRLF line is none) is
+  marked `verbatim` too, with file and line. On tiers `docs` and `patch` a wrong or
   stale comment in a code or test file is stated the same way (the whole comment as it stands and as it should read), so
   no Lead launch is spent on it (`.squad/routing.md`, *Non-blocking findings*).
 
