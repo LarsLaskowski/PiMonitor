@@ -39,7 +39,7 @@ and a correction has the comment drafted again from the revised spec.
 
 ## New milestones
 
-A new milestone is never proposed between two existing ones when a higher one already has closed issues
+A new milestone is never proposed between two existing ones when a higher one already has finished work
 (`routing.md`, *Milestones of follow-up issues*). When Triage recommends a new milestone, the orchestrator asks the
 Product Manager one question for all of that launch's new milestones: per milestone the proposed title, description
 and place among the open ones, the issues it would hold and Triage's reason. Only after the Product Manager agrees does
@@ -243,8 +243,8 @@ reviewer cannot state verbatim, is an ordinary fix for its owner with a delta ro
 fixed this way too, without a Lead launch, but a fix that changes a behavior statement an acceptance criterion or a
 guarantee in `.squad/project.md` relies on, or a record's decision (the option it takes or why), is not applied: the
 reviewer says so, and the Lead decides (mode `decide`). Trailing whitespace and a blank line at the end of a file
-that `git diff --check` reports are verbatim fixes in any file: the orchestrator removes exactly what it names,
-confirms that `git diff --check` is clean, and stamps with `gate-stamp.py --verbatim`, which refuses any other change
+that `git -c core.whitespace=cr-at-eol diff --check` reports are verbatim fixes in any file: the orchestrator removes
+exactly what it names, confirms that the same check is clean, and stamps with `gate-stamp.py --verbatim`, which refuses any other change
 to a file outside the documentation.
 
 ## A denied measurement

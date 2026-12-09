@@ -10,10 +10,12 @@ the remote sessions, `.squad/team.md`, *Reading GitHub*),
 - the milestone of the run's issue (`--issue N`), or `none`;
 - every open milestone with its title, its description on one line and its open and closed issue counts, ordered by
   title with numbers compared as numbers (`1.4` < `1.4.1` < `1.5` < `1.10`), so an intermediate version's place shows;
-  a milestone below one, open or closed (released), that already has closed issues is marked as passed by that
-  finished work (no recommendation, `.squad/routing.md`, *Milestones of follow-up issues*), and a last line says where
-  a new milestone may go: only above the highest milestone with closed issues. A title without a dotted version
-  (`Backlog`, `M9 – Later`) takes no part in that order.
+  a milestone below one, open or closed (released), that already has finished work is marked as passed by it (no
+  recommendation, `.squad/routing.md`, *Milestones of follow-up issues*), and a last line says where a new milestone
+  may go: only above the highest milestone with finished work. Finished work is an issue closed as completed or a
+  merged pull request, read with one more call per milestone that has closed issues: an issue closed as a duplicate or
+  as not planned finished nothing. A title without a dotted version (`Backlog`, `M9 – Later`) takes no part in that
+  order.
   Due dates are left out: milestones are matched by theme, never by date.
 
 The repository is `--repo owner/name`, else the `origin` remote's (a github.com URL or the session proxy's
@@ -79,6 +81,37 @@ def issue_milestone(repository, number, fetch=gh):
     return milestone.get("title") if milestone else None
 
 
+def finished_count(repository, milestone, fetch=gh):
+    """The milestone's issues closed as completed and its merged pull requests, page by page; its `closed_issues`
+    when it has no number to ask by."""
+    number = milestone.get("number")
+    if number is None:
+        return milestone.get("closed_issues", 0)
+    count, page = 0, 1
+    while True:
+        batch = fetch(f"repos/{repository}/issues?milestone={number}&state=closed&per_page={PER_PAGE}&page={page}") or []
+        count += sum(1 for item in batch if is_finished(item))
+        if len(batch) < PER_PAGE:
+            return count
+        page += 1
+
+
+def is_finished(item):
+    """Whether a closed issue or pull request of the issues list is finished work: an issue closed as completed or a
+    merged pull request, not one closed as a duplicate or as not planned."""
+    if item.get("pull_request") is not None:
+        return bool(item["pull_request"].get("merged_at"))
+    return item.get("state_reason") == "completed"
+
+
+def with_finished_work(repository, found, fetch=gh):
+    """`found` with `finished` set on every milestone that has closed issues and a dotted version in its title."""
+    for milestone in found:
+        if milestone.get("closed_issues", 0) and version_key(milestone.get("title", "")) is not None:
+            milestone["finished"] = finished_count(repository, milestone, fetch)
+    return found
+
+
 def natural_key(title):
     """A sort key that compares the numbers in a title as numbers (`1.4.1` before `1.10`)."""
     return [(0, int(part), "") if part.isdigit() else (1, 0, part.lower()) for part in NUMBER_PART.split(title) if part]
@@ -88,10 +121,12 @@ def one_line(text):
     return " ".join((text or "").split())
 
 
-# A dotted version counts only where a title names its own release: at its start (`1.4`, `v0.9.0`), in parentheses (`M8 –
-# Analysis features (v1.1.0)`) or after `Release`/`Version`; one elsewhere (`After 1.0`, `Go 1.24 upgrade`, `Post-v1.5
-# ideas`) belongs to a parking lot or a theme.
-VERSION_AT_START = re.compile(r"[^\w(]{0,5}v?(\d{1,9}(?:\.\d{1,9})+)", re.I)
+# A dotted version counts only where a title names its own release: at its start (`1.4`, `v0.9.0`), after a leading
+# `M<n>` or `Sprint <n>` and a dash or colon (`M3 - v1.2`, `Sprint 4 – 1.3`, #550), in parentheses (`M8 – Analysis
+# features (v1.1.0)`) or after `Release`/`Version`; one elsewhere (`After 1.0`, `Go 1.24 upgrade`, `Post-v1.5 ideas`)
+# belongs to a parking lot or a theme.
+VERSION_AT_START = re.compile(r"[^\w(]{0,5}(?:(?:M|Sprint\s*)\d{1,9}\s*[-\u2013\u2014:]\s*)?v?(\d{1,9}(?:\.\d{1,9})+)",
+                              re.I)
 VERSION_NAMED = re.compile(r"(?:\(\s*|\b(?:release|version)\s+)v?(\d{1,9}(?:\.\d{1,9})+)", re.I)
 
 
@@ -105,9 +140,9 @@ def version_key(title):
 
 
 def finished_work(found):
-    """The milestones, open or closed, that have closed issues and a dotted version in their title, in version order: a
-    title without one has no place among the releases and passes none of them."""
-    done = [m for m in found if m.get("closed_issues", 0) and version_key(m.get("title", "")) is not None]
+    """The milestones, open or closed, that have finished work (`with_finished_work`) and a dotted version in their
+    title, in version order: a title without one has no place among the releases and passes none of them."""
+    done = [m for m in found if m.get("finished", 0) and version_key(m.get("title", "")) is not None]
     return sorted(done, key=lambda m: version_key(m.get("title", "")))
 
 
@@ -121,11 +156,11 @@ def passed_by(milestone, done):
 
 def new_milestone_floor(done):
     """The line that says where a new milestone may go: only above the highest milestone, open or closed, that has
-    closed issues, since a new one below finished work would ship in a smaller release than that work."""
+    finished work, since a new one below it would ship in a smaller release than that work."""
     if not done:
-        return "New milestones: any place (no milestone with a dotted version has closed issues yet)"
+        return "New milestones: any place (no milestone with a dotted version has finished work yet)"
     top = done[-1].get("title", "")
-    return f"New milestones: only above \"{top}\" (the highest with closed issues); never between two existing ones below it"
+    return f"New milestones: only above \"{top}\" (the highest with finished work); never between two existing ones below it"
 
 
 def report(repository, found, issue=None, issue_title=None):
@@ -160,7 +195,7 @@ def main(argv=None, fetch=gh):
         print("Cannot tell the repository from the origin remote: pass --repo owner/name", file=sys.stderr)
         return 1
     try:
-        found = milestones(repository, fetch)
+        found = with_finished_work(repository, milestones(repository, fetch), fetch)
         title = issue_milestone(repository, options.issue, fetch) if options.issue is not None and found else None
     except (GitHubError, ValueError, AttributeError) as error:
         print(f"Cannot read the milestones: {error}", file=sys.stderr)
