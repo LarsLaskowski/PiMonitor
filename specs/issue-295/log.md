@@ -7,3 +7,5 @@ are quoted in full.
 | ---- | ---- | ------ | ------ |
 | 2026-12-13 17:07 | 1 Intake | Orchestrator | Docs issue #295 (README screenshot, Clear light/dark); user supplied the two screenshots (taken on a Pi, v1.4.1-40-g65a7d42), stored as docs/dashboard-clear-{light,dark}.png; branch claude/awesome-cori-wsuix2 prescribed by session |
 | 2026-12-13 17:08 | 2 Plan | Lead | RESULT: DONE, tier trivial (PNG add/delete excludes docs/patch); README line 8 replaced by Clear light+dark pair, docs/dashboard.png removed (opus/medium · 48,205 tokens · 14 tool uses · 70 s · 22 in · 7,194 out · 354,259 cache read · 47,005 cache write · 224,922 weighted) |
+| 2026-12-13 17:08 | 2 Challenge skipped | Orchestrator | challenge skipped — tier trivial is never challenged |
+| 2026-12-13 17:08 | 4-5 Skipped | Orchestrator | no production or test code: see *Verification without tests* |
