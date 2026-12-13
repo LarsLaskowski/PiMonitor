@@ -423,10 +423,7 @@ func TestBrowser_OpenHABThingsNotOnlineMalformed(t *testing.T) {
 	browser := newBrowser(t)
 	p := openDashboard(t, browser, newFakeProvider(), dashSetup{})
 	p.idle(t)
-	cases := []struct {
-		name, notOnline string
-		lines           []string
-	}{
+	cases := []ohThingsCase{
 		{"null only", `[null]`, nil},
 		{"mixed", `[null, "x", 5, true, [], {"uid":"zwave:a","label":"Lamp"}, {"uid":"zwave:b","label":""}]`, []string{"Lamp", "zwave:b"}},
 		{"string", `"abc"`, nil},
@@ -441,23 +438,38 @@ func TestBrowser_OpenHABThingsNotOnlineMalformed(t *testing.T) {
 			raw := json.RawMessage(c.notOnline)
 			p.answerAPI(t, pathOpenHAB, openhabBody(t, marker, ohSet("things", "not_online", raw)))
 			p.fire(t, 120000)
-			got := evalJS[ohThingsView](t, p, ohThingsViewJS)
-			if want := "Running · " + marker; got.State != want {
-				t.Errorf("state line = %q, want %q", got.State, want)
-			}
-			wantToggles := 0
-			if c.lines != nil {
-				wantToggles = 1
-			}
-			if got.Toggles != wantToggles || got.Warn != (wantToggles == 1) {
-				t.Errorf("toggles = %d, card-warn = %v, want %d and %v", got.Toggles, got.Warn, wantToggles, wantToggles == 1)
-			}
-			if c.lines != nil && got.Summary != fmt.Sprintf("Things offline: %d", len(c.lines)) {
-				t.Errorf("summary = %q, want %q", got.Summary, fmt.Sprintf("Things offline: %d", len(c.lines)))
-			}
-			if !slices.Equal(got.Lines, c.lines) && !(len(got.Lines) == 0 && len(c.lines) == 0) {
-				t.Errorf(".openhab-thing lines = %q, want %q", got.Lines, c.lines)
-			}
+			checkOpenHABThingsView(t, evalJS[ohThingsView](t, p, ohThingsViewJS), marker, c.lines)
 		})
+	}
+}
+
+// ohThingsCase is one malformed things.not_online payload of
+// TestBrowser_OpenHABThingsNotOnlineMalformed and the lines the card must show.
+type ohThingsCase struct {
+	name, notOnline string
+	lines           []string
+}
+
+// checkOpenHABThingsView asserts the card state, the Things toggle, its
+// summary and its lines against the marker and lines expected; lines is nil
+// when the toggle must be absent.
+func checkOpenHABThingsView(t *testing.T, got ohThingsView, marker string, lines []string) {
+	t.Helper()
+	if want := "Running · " + marker; got.State != want {
+		t.Errorf("state line = %q, want %q", got.State, want)
+	}
+	wantToggles := 0
+	if lines != nil {
+		wantToggles = 1
+	}
+	if got.Toggles != wantToggles || got.Warn != (wantToggles == 1) {
+		t.Errorf("toggles = %d, card-warn = %v, want %d and %v", got.Toggles, got.Warn, wantToggles, wantToggles == 1)
+	}
+	if lines != nil && got.Summary != fmt.Sprintf("Things offline: %d", len(lines)) {
+		t.Errorf("summary = %q, want %q", got.Summary, fmt.Sprintf("Things offline: %d", len(lines)))
+	}
+	sameLines := slices.Equal(got.Lines, lines) || (len(got.Lines) == 0 && len(lines) == 0)
+	if !sameLines {
+		t.Errorf(".openhab-thing lines = %q, want %q", got.Lines, lines)
 	}
 }
