@@ -135,3 +135,24 @@ func TestBrowser_PiholeComponentsMalformed(t *testing.T) {
 		})
 	}
 }
+
+// TestBrowser_PiholeComponentInheritedNames polls a Pi-hole component named
+// like a member every object inherits (#358 AC3). The smallest production
+// change: renderPihole reads PIHOLE_COMPONENT_LABELS through an own-property
+// lookup (Object.hasOwn), so the raw name is listed.
+func TestBrowser_PiholeComponentInheritedNames(t *testing.T) {
+	browser := newBrowser(t)
+	p := openDashboard(t, browser, newFakeProvider(), dashSetup{})
+	for i, name := range inheritedNames {
+		t.Run("AC3 "+name, func(t *testing.T) {
+			kernel := fmt.Sprintf("probe-358-pihole-%d", i)
+			component := fmt.Sprintf(`{name:%q,installed_version:"v6.1",is_update_available:false}`, name)
+			pollPatchedMetrics(t, p, `j.pihole = {is_installed:true, is_update_available:false, checked_at:j.timestamp, components:[`+component+`, `+piholeFTL+`]}; j.system.kernel_version = "`+kernel+`";`)
+			want := name + " v6.1 · FTL v6.2 → v6.3"
+			if got := pageText(t, p, "pihole-versions"); got != want {
+				t.Errorf("#pihole-versions = %q, want %q", got, want)
+			}
+			checkUpdatesPollRendered(t, p, kernel)
+		})
+	}
+}

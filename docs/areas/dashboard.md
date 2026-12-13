@@ -57,7 +57,8 @@ has no server-side state of its own.
 
 - The first history request, and every request after a failure, fetches the full window. After that the dashboard
   asks only for newer points with `?since=`, passing back the `t` of the newest point it holds exactly as the
-  server sent it (never re-formatted, which would lose sub-millisecond precision).
+  server sent it (never re-formatted, which would lose sub-millisecond precision). A delta is merged per device
+  (filesystem or network interface) whatever the device's name, `toString` and `__proto__` included.
 - A delta is appended only when every one of its points is strictly newer than the newest point held and its
   oldest point follows that newest point by no more than three poll intervals or 15 s, whichever is longer. A delta
   that fails either check, a timestamp that does not parse, or an empty local window makes the dashboard discard
@@ -159,7 +160,7 @@ has no server-side state of its own.
 - The Pi-hole section of the Updates card is shown only when the snapshot reports Pi-hole as installed. A Pi-hole
   update is shown separately from the apt update count, never added to it. The versions line lists only the
   elements of `components` that are objects; when `components` is not an array the line is empty and the rest of
-  the poll renders.
+  the poll renders. A component without a label of its own is listed under its raw name, whatever that name is.
 - The Updates card follows `updates.check_status`. While it is `ok`, the card shows the apt update count (`–` when the count
   is not a finite number: `null`, a string, even a numeric one, or an absent key), `Checked
   <time>`, a stale marker when the server reports the cache as stale, and a button that opens a list of the
@@ -210,7 +211,8 @@ has no server-side state of its own.
   value color. Alerting disabled, no report yet, or a failed poll: no `ok` badge appears or changes.
   ([0056](../decisions/0056-ok-marker-renders-alert-badge-level-ok.md))
 - A banner lists every metric with a non-`ok` state and its worst level, worst first, and takes the color of the
-  worst level. With no such metric the banner is hidden. The openHAB metrics appear under their raw names.
+  worst level. With no such metric the banner is hidden. The openHAB metrics appear under their raw names, as does
+  every metric without a card, whatever its name; such a state lights no badge.
 - While `openhab_rss_percent` is at `warn` or `crit`, the openHAB card's process-memory value takes that level's color;
   likewise the `Things offline: <n>` toggle for `openhab_things_offline`. At `ok` or without a state neither is
   colored. The card only follows the debounced alert here, never the raw thresholds.

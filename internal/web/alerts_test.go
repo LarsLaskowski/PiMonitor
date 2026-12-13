@@ -368,3 +368,47 @@ func TestBrowser_AlertStatesMalformed(t *testing.T) {
 		})
 	}
 }
+
+// inheritedNames are names Object.prototype provides to every plain object.
+var inheritedNames = []string{"constructor", "__proto__", "toString", "hasOwnProperty"}
+
+// inheritedState is an alert state of the metric name at the level.
+func inheritedState(name, level string) string {
+	return fmt.Sprintf(`{"metric":%q,"level":%q,"value":1,"since":"2024-01-01T00:00:00Z"}`, name, level)
+}
+
+// TestBrowser_AlertStatesInheritedMetricNames polls alert states whose metric
+// is a name every object inherits (#358 AC1, AC2). The smallest production
+// change: computeAlertLevels reads ALERT_BADGE_IDS and renderAlertBanner reads
+// ALERT_METRIC_LABELS through an own-property lookup (Object.hasOwn), and
+// computeAlertLevels builds metricLevels with Object.create(null).
+func TestBrowser_AlertStatesInheritedMetricNames(t *testing.T) {
+	browser := newBrowser(t)
+	p := openDashboard(t, browser, newFakeProvider(), dashSetup{})
+	p.idle(t)
+
+	for _, name := range inheritedNames {
+		t.Run("AC1 "+name+" badges", func(t *testing.T) {
+			p.report(t, alertsRawBody(`[]`))
+			p.report(t, alertsRawBody(`[`+inheritedState(name, "warn")+`, `+alertCPUCrit+`]`))
+			v := alertViewOf(t, p)
+			requireAlertShown(t, "#badge-cpu", v["cpu"], "metric-crit", "crit")
+
+			p.report(t, alertsRawBody(`[`+alertCPUWarn+`]`))
+			p.report(t, alertsRawBody(`[`+inheritedState(name, "crit")+`]`))
+			v = alertViewOf(t, p)
+			requireAlertCleared(t, "#badge-cpu", v["cpu"])
+		})
+
+		t.Run("AC2 "+name+" banner", func(t *testing.T) {
+			p.report(t, alertsRawBody(`[]`))
+			p.report(t, alertsRawBody(`[`+inheritedState(name, "warn")+`, `+alertCPUCrit+`]`))
+			v := alertViewOf(t, p)
+			requireAlertShown(t, "#alert-banner", v["banner"], "metric-crit", "CPU crit, "+name+" warn")
+
+			p.report(t, alertsRawBody(`[`+inheritedState(name, "crit")+`]`))
+			v = alertViewOf(t, p)
+			requireAlertShown(t, "#alert-banner", v["banner"], "metric-crit", name+" crit")
+		})
+	}
+}
