@@ -160,7 +160,8 @@ has no server-side state of its own.
   is not a finite number: `null`, a string, even a numeric one, or an absent key), `Checked
   <time>`, a stale marker when the server reports the cache as stale, and a button that opens a list of the
   upgradable packages with current and new version, kept up to date while open (no button when `packages` is not an
-  array; an open list then shows no rows). While it is `not_checked`, the card
+  array; an open list then shows no rows; an element of `packages` that is not an object — `null`, a string, a number,
+  a boolean, an array — is neither counted nor listed). While it is `not_checked`, the card
   shows `Not checked yet` and no time, stale marker or button. While it is `failed` (or any other value), it shows
   `Check failed` and, when a check succeeded before, `Last successful check <time>`, without stale marker or
   button. An open package list is closed when the status leaves `ok`; keyboard focus then falls back to the page,
