@@ -487,7 +487,8 @@
     setText('updates-checked', aptCheckedLine(updates));
     document.getElementById('updates-stale').classList.toggle('hidden', !(ok && updates.stale));
 
-    latestPackages = ok && Array.isArray(updates.packages) ? updates.packages : [];
+    latestPackages = ok && Array.isArray(updates.packages)
+      ? updates.packages.filter(p => p !== null && typeof p === 'object' && !Array.isArray(p)) : [];
     const showBtn = document.getElementById('updates-show');
     showBtn.classList.toggle('hidden', !ok || latestPackages.length === 0);
     showBtn.textContent = latestPackages.length === 1
