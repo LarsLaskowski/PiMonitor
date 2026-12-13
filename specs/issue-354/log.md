@@ -12,3 +12,4 @@ are quoted in full.
 | 2026-12-13 15:20 | 5 Tests first | Tester | Tests added in updates_test.go; confirmed failing on current code (AC1 x3, AC2, AC3, AC4 scan). Deferred: none (sonnet/medium · 80,329 tokens · 5 tool uses · 36 s · 10 in · 3,662 out · 291,820 cache read · 79,139 cache write · 146,426 weighted) |
 | 2026-12-13 15:24 | 6 Implement | Dev | Filter added at app.js:490, dashboard.md updated; suite and coverage gate pass (sonnet/medium · 72,700 tokens · 5 tool uses · 221 s · 10 in · 1,606 out · 322,597 cache read · 25,560 cache write · 72,250 weighted) |
 | 2026-12-13 15:24 | 6 Coverage skipped | Orchestrator | skipped — gate passed (JS-only change, 0 coverable lines, 94.1% overall), no deferred tests or open test docs |
+| 2026-12-13 15:24 | 6 Documentation | Orchestrator | written in 6 Implement (dashboard.md) |
