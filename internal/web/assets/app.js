@@ -264,6 +264,13 @@
     return Math.min(Math.max(value, 0), 100).toFixed(1);
   }
 
+  // objectItems returns the elements of list that are objects (not null, not
+  // arrays), in order, when list is an array, otherwise an empty array: a
+  // server list is rendered only from such elements.
+  function objectItems(list) {
+    return Array.isArray(list) ? list.filter(e => e !== null && typeof e === 'object' && !Array.isArray(e)) : [];
+  }
+
   // Severity ordering for alert.Level values ("ok" < "warn" < "crit"), so
   // the worst of several states for the same card/banner can be picked with
   // a plain comparison.
@@ -442,7 +449,7 @@
       fmtBytes(snap.swap.used_bytes) + ' / ' + fmtBytes(snap.swap.total_bytes));
 
     // Disks
-    renderList('disks-list', (snap.disks || []), d =>
+    renderList('disks-list', objectItems(snap.disks), d =>
       barRow(d.mountpoint, d.used_percent, t.disk_warn_percent, t.disk_crit_percent,
         fmtBytes(d.used_bytes) + ' / ' + fmtBytes(d.total_bytes))
     );
@@ -487,8 +494,7 @@
     setText('updates-checked', aptCheckedLine(updates));
     document.getElementById('updates-stale').classList.toggle('hidden', !(ok && updates.stale));
 
-    latestPackages = ok && Array.isArray(updates.packages)
-      ? updates.packages.filter(p => p !== null && typeof p === 'object' && !Array.isArray(p)) : [];
+    latestPackages = ok ? objectItems(updates.packages) : [];
     const showBtn = document.getElementById('updates-show');
     showBtn.classList.toggle('hidden', !ok || latestPackages.length === 0);
     showBtn.textContent = latestPackages.length === 1
@@ -536,7 +542,7 @@
     status.classList.toggle('metric-warn', !!pihole.is_update_available);
     status.classList.toggle('metric-ok', !pihole.is_update_available);
 
-    const parts = (pihole.components || []).map(c => {
+    const parts = objectItems(pihole.components).map(c => {
       const label = (PIHOLE_COMPONENT_LABELS[c.name] || c.name) + ' ' + c.installed_version;
       if (!c.is_update_available) return label;
       // On a non-release branch an update can be new commits under the
@@ -586,7 +592,7 @@
     const badgeLevels = {};
     const metricLevels = {};
     if (!report?.enabled) return { badgeLevels, metricLevels };
-    for (const st of report.states || []) {
+    for (const st of objectItems(report.states)) {
       const known = st.level === 'ok' || st.level === 'warn' || st.level === 'crit';
       if (!known) continue;
       if (st.level !== 'ok' && levelRank(st.level) > levelRank(metricLevels[st.metric] || 'ok')) {
@@ -849,9 +855,10 @@
   function applyNetworkVisibility(snap) {
     const networkCard = document.getElementById('card-network');
     const networkPref = layout.find(e => e.id === 'network')?.visible !== false;
-    if (networkPref && config.network_enabled && snap.network?.length) {
+    const nets = objectItems(snap.network);
+    if (networkPref && config.network_enabled && nets.length) {
       networkCard.classList.remove('hidden');
-      renderList('network-list', snap.network, n => networkRow(n));
+      renderList('network-list', nets, n => networkRow(n));
     } else {
       networkCard.classList.add('hidden');
     }
@@ -1666,7 +1673,7 @@
     if (st.state === 'not_installed' || st.state === 'pending') return;
     const card = document.getElementById('card-openhab');
     const body = document.getElementById('openhab-body');
-    const notOnline = st.things?.not_online || [];
+    const notOnline = objectItems(st.things?.not_online);
     const warn = st.state === 'installed_not_running' || st.state === 'running_unreachable' || notOnline.length > 0;
     card.classList.toggle('card-warn', warn);
 

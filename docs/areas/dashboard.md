@@ -141,7 +141,8 @@ has no server-side state of its own.
   the server lists as not ONLINE (at most 10, disabled ones left out) are counted in a toggle,
   `Things offline: <n>`, that is closed by default and holds only their labels (the UID when a Thing has no
   label); no status, status detail or description is shown. The toggle's state is kept per browser and survives
-  the card's refreshes. The card's warning state and the toggle's count are immediate and are not changed by the
+  the card's refreshes. Only the elements of `not_online` that are objects are counted and listed, and a
+  `not_online` that is not an array counts as empty; the warning state follows that count. The card's warning state and the toggle's count are immediate and are not changed by the
   alerts, which are debounced and add a badge and the colors described under *Alerts*. Values of [openHAB](openhab.md).
 - While the RSS or the heap series of the history holds at least two points, the openHAB card also shows a
   `Memory history` row, labelled with the largest value shown in the card's byte format (`812 MB`, `1.2 GB`), and a
@@ -153,9 +154,12 @@ has no server-side state of its own.
   refuses systeminfo, so only RSS is drawn. With fewer than two points in both series no chart is drawn. The history
   poll redraws the chart, and rebuilds the card when the chart appears or disappears.
 - The network card is shown only when its layout preference is visible, `network_enabled` is true in
-  `/api/v1/config` and the snapshot holds at least one interface; all three must hold.
+  `/api/v1/config` and the snapshot holds at least one interface; all three must hold. Only the elements of the interface list that are
+  objects count and are listed.
 - The Pi-hole section of the Updates card is shown only when the snapshot reports Pi-hole as installed. A Pi-hole
-  update is shown separately from the apt update count, never added to it.
+  update is shown separately from the apt update count, never added to it. The versions line lists only the
+  elements of `components` that are objects; when `components` is not an array the line is empty and the rest of
+  the poll renders.
 - The Updates card follows `updates.check_status`. While it is `ok`, the card shows the apt update count (`–` when the count
   is not a finite number: `null`, a string, even a numeric one, or an absent key), `Checked
   <time>`, a stale marker when the server reports the cache as stale, and a button that opens a list of the
@@ -166,7 +170,8 @@ has no server-side state of its own.
   `Check failed` and, when a check succeeded before, `Last successful check <time>`, without stale marker or
   button. An open package list is closed when the status leaves `ok`; keyboard focus then falls back to the page,
   because the button that opened the list is hidden.
-- An empty filesystem list shows "No data".
+- An empty filesystem list shows "No data". Only the elements of the filesystem list that are objects are listed,
+  and a list that is not an array shows "No data".
 - The CPU Usage card shows, below the `<n> cores` line and above the sparkline, a list named "CPU usage per core" with
   one meter per value of `cpu.per_core_percent`, in order: the label `C<index>`, the value rounded to a whole number
   with its percent sign, and a bar filled to the value clamped to 0 … 100 %. With fewer than two values the list is
@@ -210,7 +215,8 @@ has no server-side state of its own.
   likewise the `Things offline: <n>` toggle for `openhab_things_offline`. At `ok` or without a state neither is
   colored. The card only follows the debounced alert here, never the raw thresholds.
 - Badges and banner are recomputed from the latest report on every alerts poll, so a cleared condition disappears
-  on the first poll that reports it `ok` or no longer reports it.
+  on the first poll that reports it `ok` or no longer reports it. An element of `states` that is not an object is
+  ignored, and a `states` that is not an array counts as no states.
 
 ### Detail view
 
