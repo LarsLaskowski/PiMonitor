@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -386,6 +387,77 @@ func TestBrowser_OpenHABNonNumber(t *testing.T) {
 	for i, c := range openhabCases() {
 		t.Run(c.name, func(t *testing.T) {
 			runOpenHABCase(t, p, i, c)
+		})
+	}
+}
+
+// ohThingsView is what the openHAB card shows of its Things toggle.
+type ohThingsView struct {
+	State   string   `json:"state"`
+	Toggles int      `json:"toggles"`
+	Summary string   `json:"summary"`
+	Lines   []string `json:"lines"`
+	Warn    bool     `json:"warn"`
+}
+
+const ohThingsViewJS = `(() => {
+  __pm.finish();
+  const body = document.getElementById('openhab-body');
+  const toggle = body.querySelector('.openhab-things');
+  return {
+    state: body.firstElementChild.textContent,
+    toggles: body.querySelectorAll('.openhab-things').length,
+    summary: toggle ? toggle.querySelector('summary').textContent : '',
+    lines: Array.from(body.querySelectorAll('.openhab-thing')).map(e => e.textContent),
+    warn: document.getElementById('card-openhab').classList.contains('card-warn'),
+  };
+})()`
+
+// TestBrowser_OpenHABThingsNotOnlineMalformed answers the openHAB poll with a
+// things.not_online that holds elements that are not objects, or is not an
+// array (#356 AC3). The smallest production change: renderOpenHAB reads
+// objectItems(st.things?.not_online), a helper that keeps only the elements
+// that are objects of an array and returns an empty list otherwise, so the
+// toggle, its count and card-warn agree.
+func TestBrowser_OpenHABThingsNotOnlineMalformed(t *testing.T) {
+	browser := newBrowser(t)
+	p := openDashboard(t, browser, newFakeProvider(), dashSetup{})
+	p.idle(t)
+	cases := []struct {
+		name, notOnline string
+		lines           []string
+	}{
+		{"null only", `[null]`, nil},
+		{"mixed", `[null, "x", 5, true, [], {"uid":"zwave:a","label":"Lamp"}, {"uid":"zwave:b","label":""}]`, []string{"Lamp", "zwave:b"}},
+		{"string", `"abc"`, nil},
+		{"object with length", `{"length":2}`, nil},
+		{"object", `{}`, nil},
+		{"number", `5`, nil},
+		{"true", `true`, nil},
+	}
+	for i, c := range cases {
+		t.Run("AC3 "+c.name, func(t *testing.T) {
+			marker := fmt.Sprintf("probe-356-oh-%d", i)
+			raw := json.RawMessage(c.notOnline)
+			p.answerAPI(t, pathOpenHAB, openhabBody(t, marker, ohSet("things", "not_online", raw)))
+			p.fire(t, 120000)
+			got := evalJS[ohThingsView](t, p, ohThingsViewJS)
+			if want := "Running · " + marker; got.State != want {
+				t.Errorf("state line = %q, want %q", got.State, want)
+			}
+			wantToggles := 0
+			if c.lines != nil {
+				wantToggles = 1
+			}
+			if got.Toggles != wantToggles || got.Warn != (wantToggles == 1) {
+				t.Errorf("toggles = %d, card-warn = %v, want %d and %v", got.Toggles, got.Warn, wantToggles, wantToggles == 1)
+			}
+			if c.lines != nil && got.Summary != fmt.Sprintf("Things offline: %d", len(c.lines)) {
+				t.Errorf("summary = %q, want %q", got.Summary, fmt.Sprintf("Things offline: %d", len(c.lines)))
+			}
+			if !slices.Equal(got.Lines, c.lines) && !(len(got.Lines) == 0 && len(c.lines) == 0) {
+				t.Errorf(".openhab-thing lines = %q, want %q", got.Lines, c.lines)
+			}
 		})
 	}
 }

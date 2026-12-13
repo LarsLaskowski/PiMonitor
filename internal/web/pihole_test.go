@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -95,5 +96,42 @@ func TestAppJS_PiholeShowsCheckAge(t *testing.T) {
 	}
 	if strings.Contains(src[start:start+end], "Date.now()") {
 		t.Errorf("piholeCheckAge must use the Pi's clock (snap.timestamp), not the browser's Date.now()")
+	}
+}
+
+// piholeCore and piholeFTL are the two component objects of the malformed-list cases.
+const (
+	piholeCore = `{name:"core",installed_version:"v6.1",is_update_available:false}`
+	piholeFTL  = `{name:"ftl",installed_version:"v6.2",is_update_available:true,latest_version:"v6.3"}`
+)
+
+// TestBrowser_PiholeComponentsMalformed polls a pihole.components that holds
+// elements that are not objects, or is not an array (#356 AC1). The smallest
+// production change: renderPihole maps objectItems(pihole.components), a
+// helper that keeps only the elements that are objects of an array and returns
+// an empty list otherwise, in place of `(pihole.components || [])`.
+func TestBrowser_PiholeComponentsMalformed(t *testing.T) {
+	browser := newBrowser(t)
+	p := openDashboard(t, browser, newFakeProvider(), dashSetup{})
+	cases := []struct{ name, components, want string }{
+		{"null and one component", `[null, ` + piholeCore + `]`, "Core v6.1"},
+		{"mixed", `[null, "x", 5, true, [], ` + piholeCore + `, ` + piholeFTL + `]`, "Core v6.1 · FTL v6.2 → v6.3"},
+		{"string", `"abc"`, ""},
+		{"object", `{}`, ""},
+		{"number", `5`, ""},
+		{"true", `true`, ""},
+	}
+	for i, c := range cases {
+		t.Run("AC1 "+c.name, func(t *testing.T) {
+			kernel := fmt.Sprintf("probe-356-pihole-%d", i)
+			pollPatchedMetrics(t, p, `j.pihole = {is_installed:true, is_update_available:false, checked_at:j.timestamp, components:`+c.components+`}; j.system.kernel_version = "`+kernel+`";`)
+			if got := pageText(t, p, "pihole-versions"); got != c.want {
+				t.Errorf("#pihole-versions = %q, want %q", got, c.want)
+			}
+			if got := pageText(t, p, "pihole-status"); got != "Up to date" {
+				t.Errorf("#pihole-status = %q, want %q", got, "Up to date")
+			}
+			checkUpdatesPollRendered(t, p, kernel)
+		})
 	}
 }
