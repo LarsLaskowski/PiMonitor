@@ -13,3 +13,5 @@ are quoted in full.
 | 2026-12-13 15:24 | 6 Implement | Dev | Filter added at app.js:490, dashboard.md updated; suite and coverage gate pass (sonnet/medium · 72,700 tokens · 5 tool uses · 221 s · 10 in · 1,606 out · 322,597 cache read · 25,560 cache write · 72,250 weighted) |
 | 2026-12-13 15:24 | 6 Coverage skipped | Orchestrator | skipped — gate passed (JS-only change, 0 coverable lines, 94.1% overall), no deferred tests or open test docs |
 | 2026-12-13 15:24 | 6 Documentation | Orchestrator | written in 6 Implement (dashboard.md) |
+| 2026-12-13 15:24 | 7 Gate stamp | Orchestrator | FAIL on c051a724e13f034abaa308ad4d3d4dd024c06eb6 (tier standard): Format check pass; Analyzer gate FAIL; Test with coverage pass; Coverage gate pass; decision-check.py pass; scope-check.py pass · figure-check.py 0 hit(s) |
+| 2026-12-13 15:24 | 7 Gate stamp | Orchestrator | FAIL: gocognit 18 > 15 in TestBrowser_UpdatesPackagesNonObjectEntries |
