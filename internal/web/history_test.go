@@ -1,8 +1,13 @@
 package web
 
 import (
+	"fmt"
+	"net/url"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/larslaskowski/pimonitor/internal/collector"
 )
 
 // appJS returns the embedded dashboard script for the source-scanning
@@ -111,4 +116,58 @@ func TestAppJS_HistoryOpenHABKeys_AC8(t *testing.T) {
 			"HISTORY_OPENHAB_KEYS", "history_window_hours", "latestOpenHAB", "3600000",
 		}},
 	})
+}
+
+// historyDeltaBody is a ?since= answer holding one network point of the device
+// at offset after fakeTime.
+func historyDeltaBody(device string, offset time.Duration, v float64) string {
+	return fmt.Sprintf(`{"network_rx_bytes_per_sec":{%q:[{"t":%q,"v":%g}]}}`, device, fakeTime.Add(offset).Format(time.RFC3339Nano), v)
+}
+
+// historySinceRequests returns the history requests made after the first n
+// requests of the page.
+func historySinceRequests(p *dashPage, n int) []string {
+	var out []string
+	for _, u := range p.requestURLs()[n:] {
+		if strings.Contains(u, historyAPIPath) {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
+// TestBrowser_HistoryInheritedDeviceNames merges a ?since= delta of a device
+// named like a member every object inherits (#358 AC5). The smallest
+// production change: mergeHistory and trimHistoryWindow build each device map
+// with Object.create(null) in place of {}.
+func TestBrowser_HistoryInheritedDeviceNames(t *testing.T) {
+	browser := newBrowser(t)
+	for _, name := range inheritedNames {
+		for _, held := range []bool{false, true} {
+			label := "AC5 " + name + " new in delta"
+			if held {
+				label = "AC5 " + name + " held"
+			}
+			t.Run(label, func(t *testing.T) {
+				prov := newFakeProvider()
+				prov.hist.NetworkRxBytesPerSec = map[string][]collector.HistoryPoint{"eth0": fakeSeries(10, 20, 30)}
+				if held {
+					prov.hist.NetworkRxBytesPerSec[name] = fakeSeries(1, 2, 3)
+				}
+				p := openDashboard(t, browser, prov, dashSetup{})
+				p.idle(t)
+
+				p.answerAPI(t, historyAPIPath, historyDeltaBody(name, 10*time.Second, 5))
+				p.fire(t, historyPollDelay)
+				mark := len(p.requestURLs())
+				p.fire(t, historyPollDelay)
+
+				got := historySinceRequests(p, mark)
+				want := historyAPIPath + "?since=" + url.QueryEscape(fakeTime.Add(10*time.Second).Format(time.RFC3339Nano))
+				if len(got) == 0 || !strings.HasSuffix(got[0], want) {
+					t.Errorf("history request after the merge = %v, want %q", got, want)
+				}
+			})
+		}
+	}
 }
