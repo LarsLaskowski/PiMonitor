@@ -70,8 +70,7 @@ func TestAppJS_UpdatesCardFollowsCheckStatus(t *testing.T) {
 	t.Run("AC4 open list closes outside ok", func(t *testing.T) {
 		body := appFunction(t, "renderUpdates")
 		requireAll(t, "renderUpdates", body,
-			"Array.isArray(updates.packages)",
-			"updates.packages.filter(p => p !== null && typeof p === 'object' && !Array.isArray(p))",
+			"latestPackages = ok ? objectItems(updates.packages) : [];",
 			"dialog.open",
 			"dialog.close()",
 			"renderUpdatesTable()")
@@ -210,8 +209,8 @@ const mixedPackagesPatch = `j.updates.packages = [null, "x", 5, true, [], {name:
 // TestBrowser_UpdatesPackagesNonObjectEntries polls an updates.packages array
 // with elements that are not objects while check_status is ok (#354). The
 // smallest production change: renderUpdates stores only the elements that are
-// objects, `updates.packages.filter(p => p !== null && typeof p === 'object'
-// && !Array.isArray(p))`, so the button count and the rows agree.
+// objects through the shared helper objectItems(updates.packages), so the
+// button count and the rows agree.
 func TestBrowser_UpdatesPackagesNonObjectEntries(t *testing.T) {
 	browser := newBrowser(t)
 	p := openDashboard(t, browser, newFakeProvider(), dashSetup{})

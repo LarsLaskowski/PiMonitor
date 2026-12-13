@@ -1,7 +1,9 @@
 package web
 
 import (
+	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -344,7 +346,8 @@ func TestAppJS_NetworkVisibilityRespectsLayoutAndCapability(t *testing.T) {
 	if !strings.Contains(block, "layout.find(e => e.id === 'network')") {
 		t.Error("app.js: expected the network visibility check to read the stored layout preference for 'network'")
 	}
-	if !strings.Contains(block, "networkPref && config.network_enabled && snap.network?.length") {
+	if !strings.Contains(block, "networkPref && config.network_enabled && nets.length") ||
+		!strings.Contains(block, "objectItems(snap.network)") {
 		t.Error("app.js: expected the network card to require the layout preference AND the server capability flag AND data before showing")
 	}
 
@@ -587,4 +590,64 @@ func TestStyleCSS_MainUsesFlatMultiColumnLayout(t *testing.T) {
 			t.Errorf("style.css: expected the %s breakpoint to adjust main's column-count", width)
 		}
 	}
+}
+
+// listsMalformedJS reads the rows of the Filesystems and Network cards.
+const listsMalformedJS = `(() => ({
+  diskRows: Array.from(document.querySelectorAll('#disks-list .bar-row .bar-name')).map(e => e.textContent),
+  disksText: document.getElementById('disks-list').textContent,
+  netHidden: document.getElementById('card-network').classList.contains('hidden'),
+  netRows: Array.from(document.querySelectorAll('#card-network .net-row .net-name')).map(e => e.textContent),
+}))()`
+
+type listsView struct {
+	DiskRows  []string `json:"diskRows"`
+	DisksText string   `json:"disksText"`
+	NetHidden bool     `json:"netHidden"`
+	NetRows   []string `json:"netRows"`
+}
+
+// TestBrowser_ListsMalformed polls the Filesystems and Network lists with
+// elements that are not objects, or not as an array (#356 AC5). The smallest
+// production change: renderMetrics passes objectItems(snap.disks) and
+// applyNetworkVisibility objectItems(snap.network), a helper that keeps only
+// the elements that are objects of an array and returns an empty list
+// otherwise, to the list renderer.
+func TestBrowser_ListsMalformed(t *testing.T) {
+	browser := newBrowser(t)
+	p := openDashboard(t, browser, newFakeProvider(), dashSetup{})
+	const disk = `{mountpoint:"/probe",used_percent:10,used_bytes:1,total_bytes:10}`
+	const iface = `{name:"probe0",rx_bytes_per_sec:1,tx_bytes_per_sec:1}`
+	poll := func(t *testing.T, n int, patch string) listsView {
+		t.Helper()
+		kernel := fmt.Sprintf("probe-356-lists-%d", n)
+		pollPatchedMetrics(t, p, patch+` j.system.kernel_version = "`+kernel+`";`)
+		checkUpdatesPollRendered(t, p, kernel)
+		return evalJS[listsView](t, p, listsMalformedJS)
+	}
+
+	t.Run("AC5 disks null and one disk", func(t *testing.T) {
+		got := poll(t, 0, `j.disks = [null, `+disk+`];`)
+		if !slices.Equal(got.DiskRows, []string{"/probe"}) {
+			t.Errorf("#disks-list .bar-name = %q, want [/probe]", got.DiskRows)
+		}
+	})
+	t.Run("AC5 disks string", func(t *testing.T) {
+		got := poll(t, 1, `j.disks = "abc";`)
+		if len(got.DiskRows) != 0 || got.DisksText != "No data" {
+			t.Errorf("#disks-list = %q with rows %q, want %q and no rows", got.DisksText, got.DiskRows, "No data")
+		}
+	})
+	t.Run("AC5 network null and one interface", func(t *testing.T) {
+		got := poll(t, 2, `j.network = [null, `+iface+`];`)
+		if got.NetHidden || !slices.Equal(got.NetRows, []string{"probe0"}) {
+			t.Errorf("#card-network hidden = %v, .net-name = %q, want shown and [probe0]", got.NetHidden, got.NetRows)
+		}
+	})
+	t.Run("AC5 network string", func(t *testing.T) {
+		got := poll(t, 3, `j.network = "abc";`)
+		if !got.NetHidden {
+			t.Errorf("#card-network is shown, want it hidden")
+		}
+	})
 }

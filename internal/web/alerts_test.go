@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -279,4 +280,91 @@ func TestAppJS_OpenHABAlertHighlightRendersNoThingText_AC10(t *testing.T) {
 			"innerHTML", "textContent", "insertAdjacentHTML", ".label", ".uid", ".things", "status_detail", "createElement",
 		}},
 	})
+}
+
+// alertsRawBody encodes an alerts report whose states are the given JSON.
+func alertsRawBody(states string) string {
+	return fmt.Sprintf(`{"enabled":true,"states":%s,"events":[]}`, states)
+}
+
+// alertState is what the page shows of one badge and the banner.
+type alertState struct {
+	Class, Text string
+}
+
+const alertViewJS = `(() => {
+  const view = el => ({ Class: el.className, Text: el.textContent });
+  return {
+    cpu: view(document.getElementById('badge-cpu')),
+    temperature: view(document.getElementById('badge-temperature')),
+    banner: { Class: document.getElementById('alert-banner').className, Text: document.getElementById('alert-banner-text').textContent },
+  };
+})()`
+
+// alertViewOf reads the badges of CPU and temperature and the banner.
+func alertViewOf(t *testing.T, p *dashPage) map[string]alertState {
+	t.Helper()
+	return evalJS[map[string]alertState](t, p, alertViewJS)
+}
+
+const (
+	alertCPUWarn = `{"metric":"cpu","level":"warn","value":80,"since":"2024-01-01T00:00:00Z"}`
+	alertCPUCrit = `{"metric":"cpu","level":"crit","value":99,"since":"2024-01-01T00:00:00Z"}`
+	alertTempWrn = `{"metric":"temperature","level":"warn","value":70,"since":"2024-01-01T00:00:00Z"}`
+)
+
+// requireAlertShown fails unless the element has the class and the text.
+func requireAlertShown(t *testing.T, what string, got alertState, class, text string) {
+	t.Helper()
+	if !strings.Contains(" "+got.Class+" ", " "+class+" ") || got.Text != text {
+		t.Errorf("%s = class %q text %q, want class %q and text %q", what, got.Class, got.Text, class, text)
+	}
+}
+
+// requireAlertCleared fails unless the element is hidden with no text.
+func requireAlertCleared(t *testing.T, what string, got alertState) {
+	t.Helper()
+	requireAlertShown(t, what, got, "hidden", "")
+}
+
+// TestBrowser_AlertStatesMalformed polls an alerts report whose states hold
+// elements that are not objects, or are not an array (#356 AC2). The smallest
+// production change: computeAlertLevels loops objectItems(report.states), a
+// helper that keeps only the elements that are objects of an array and returns
+// an empty list otherwise, in place of `report.states || []`.
+func TestBrowser_AlertStatesMalformed(t *testing.T) {
+	browser := newBrowser(t)
+	p := openDashboard(t, browser, newFakeProvider(), dashSetup{})
+	p.idle(t)
+
+	t.Run("AC2 null and one state", func(t *testing.T) {
+		p.report(t, alertsRawBody(`[]`))
+		p.report(t, alertsRawBody(`[null, `+alertCPUWarn+`]`))
+		v := alertViewOf(t, p)
+		requireAlertShown(t, "#badge-cpu", v["cpu"], "metric-warn", "warn")
+		requireAlertShown(t, "#alert-banner-text", v["banner"], "alert-banner", "CPU warn")
+	})
+
+	t.Run("AC2 mixed", func(t *testing.T) {
+		p.report(t, alertsRawBody(`[]`))
+		p.report(t, alertsRawBody(`[null, "x", 5, true, [], `+alertCPUCrit+`, `+alertTempWrn+`]`))
+		v := alertViewOf(t, p)
+		requireAlertShown(t, "#badge-cpu", v["cpu"], "metric-crit", "crit")
+		requireAlertShown(t, "#badge-temperature", v["temperature"], "metric-warn", "warn")
+		requireAlertShown(t, "#alert-banner", v["banner"], "metric-crit", "CPU crit, Temperature warn")
+	})
+
+	nonArrays := []struct{ name, states string }{
+		{"object", `{}`}, {"number", `5`}, {"true", `true`},
+		{"object with length", `{"length":1}`}, {"string", `"abc"`},
+	}
+	for _, c := range nonArrays {
+		t.Run("AC2 "+c.name, func(t *testing.T) {
+			p.report(t, alertsRawBody(`[`+alertCPUWarn+`]`))
+			p.report(t, alertsRawBody(c.states))
+			v := alertViewOf(t, p)
+			requireAlertCleared(t, "#badge-cpu", v["cpu"])
+			requireAlertCleared(t, "#alert-banner", v["banner"])
+		})
+	}
 }
