@@ -38,7 +38,7 @@ Related defects found on the way (not fixed here, follow-up below): `renderPihol
 - AC1: While `updates.check_status` is `ok`, an element of an `updates.packages` array that is not an object — `null`,
   a string, a number, `true` — is not counted: `[null]` hides `#updates-show` as an empty list does,
   `[null, {name:"a",new_version:"2"}]` shows `Show 1 update`, and
-  `[null, "x", 5, true, {name:"a",new_version:"2"}, {name:"b",new_version:"3"}]` shows `Show all 2 updates`; an
+  `[null, "x", 5, true, [], {name:"a",new_version:"2"}, {name:"b",new_version:"3"}]` shows `Show all 2 updates`; an
   object element without keys (`[{}]`) still counts (`Show 1 update`); the rest of the poll renders (`#sys-kernel`
   shows the poll's probe, `#header-subtitle` starts with `Last updated `).
 - AC2: Clicking `#updates-show` for the mixed list of AC1 opens `#updates-modal` with exactly two rows in
@@ -67,12 +67,12 @@ passes before and after and guards against an over-eager filter.
 
 ```js
     latestPackages = ok && Array.isArray(updates.packages)
-      ? updates.packages.filter(p => p !== null && typeof p === 'object') : [];
+      ? updates.packages.filter(p => p !== null && typeof p === 'object' && !Array.isArray(p)) : [];
 ```
 
 Lines 491-503 and `renderUpdatesTable` stay as they are: the button count, the label and the table all read the
-filtered list, so they agree, and a list of only non-object elements behaves exactly like an empty one. An array
-element is an object and renders like an object without keys (empty name, `–`), as today. No new output, no
+filtered list, so they agree, and a list of only non-object elements behaves exactly like an empty one. An array element is not an object either and is dropped.
+No new output, no
 layout.
 
 Early draft PR: no
@@ -102,7 +102,7 @@ None: the change rewrites one statement inside the private `renderUpdates`; no A
 
 Existing test code: `TestAppJS_UpdatesCardFollowsCheckStatus`, subtest `AC4 open list closes outside ok`
 (`updates_test.go:72`), pins the old one-line literal; the Tester replaces it in step 5 by two `requireAll` strings,
-`Array.isArray(updates.packages)` and `updates.packages.filter(p => p !== null && typeof p === 'object')`, since the
+`Array.isArray(updates.packages)` and `updates.packages.filter(p => p !== null && typeof p === 'object' && !Array.isArray(p))`, since the
 new statement spans two lines. The doc comment of `TestBrowser_UpdatesPackagesNonArray` (`updates_test.go:128-131`)
 quotes the old line; the Tester rewords it to name the `Array.isArray` guard without quoting the statement. Its cases
 stay as they are: no non-array input is handled differently.
@@ -113,7 +113,7 @@ Files no unit test can cover: none.
 
 `docs/areas/dashboard.md` (+12 words): 4248 words now (`AREA_MAX_WORDS` 5000), so no split. The Updates card
 parenthesis "(no button when `packages` is not an array; an open list then shows no rows)" gains that an element
-that is not an object is neither counted nor listed.
+that is not an object (`null`, a scalar, an array) is neither counted nor listed.
 
 ## Documentation updates
 
@@ -148,3 +148,26 @@ only through `textContent`, and the API is unchanged.
   truthy non-array throws), `computeAlertLevels` reads `st.level` of every element of the alert report's `states`, and
   `openhabThingsToggle` reads `t.label` of every `things.not_online` element. A throw there aborts the poll's
   rendering and shows `Connection error`. Guard each list as #348 and #354 did. Found while planning #354.
+
+## Challenge notes
+
+Devil's Advocate, mode plan, issue #354 (`/home/user/PiMonitor/specs/issue-354/plan.md`).
+
+I checked the plan's verified facts against the code and they hold:
+- `/home/user/PiMonitor/internal/web/assets/app.js:490` is the only line that writes `latestPackages`. Line 25 declares it, lines 492-494 count it and line 699 renders it.
+- `renderUpdatesTable` (`app.js:699-703`) reads `p.name` without checking `p`.
+- `openUpdatesModal` (`app.js:1042-1043`) calls `renderUpdatesTable` before `openModal`, so a `null` element stops the list from opening.
+- While the list is open, `renderUpdates` calls `renderUpdatesTable` again (`app.js:495-499`).
+- The source scan at `/home/user/PiMonitor/internal/web/updates_test.go:72` contains the exact old literal, and the doc comment at lines 128-131 quotes it.
+- No other `internal/web/*_test.go` file mentions `updates.packages` or `latestPackages`, so no other scan breaks.
+- `twoPackagesPatch` (line 108), `checkUpdatesPollRendered` (line 111) and `updatesShowState` (line 122) all exist for the new test to reuse.
+
+Filtering at the single writer is the smallest change that keeps the button count, its label and the table rows in agreement. The scope is right, and the follow-up issue for the sibling renderers (`renderPihole`, `computeAlertLevels`, `openhabThingsToggle`) is the right place for those.
+
+Objections:
+
+1. minor: Treat an array element as a non-object and drop it, instead of keeping it as a blank row. Why: the issue asks to skip an element "that is not an object". In JSON an array is not an object, but the planned filter `p !== null && typeof p === 'object'` keeps it, so `[[], {name:"a",new_version:"2"}]` would show `Show all 2 updates` over one blank row and one real row. That is the meaningless row the plan rejects under *Options considered*.
+   - What to do: in `app.js:490`, use `updates.packages.filter(p => p !== null && typeof p === 'object' && !Array.isArray(p))`.
+   - Tests: add `[]` to the AC1 mixed list, which should still show `Show all 2 updates`, and to the AC2 click list, which should still give exactly the rows `a` and `b`.
+   - Update the `requireAll` string replacing the scan at `updates_test.go:72` to the new filter expression.
+   - Change the plan sentence "An array element is an object and renders like an object without keys" and the `dashboard.md` wording to match.
