@@ -5,7 +5,10 @@ Go binary collects system metrics, serves a self-contained web dashboard,
 and exposes a versioned REST API for third-party integration (e.g. home
 automation systems like openHAB). Runs as a systemd service.
 
-![PiMonitor dashboard](docs/dashboard.png)
+The Clear theme (the default), light and dark:
+
+![PiMonitor dashboard, Clear theme, light](docs/dashboard-clear-light.png)
+![PiMonitor dashboard, Clear theme, dark](docs/dashboard-clear-dark.png)
 
 The Console theme, light and dark:
 
