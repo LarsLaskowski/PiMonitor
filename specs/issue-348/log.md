@@ -18,3 +18,4 @@ are quoted in full.
 | 2026-12-13 10:23 | 7 Code check | Tester | RESULT: DONE — gocognit finding in updates_test.go fixed by extracting helpers; analyzer gate passes (sonnet/medium · 76,360 tokens · 7 tool uses · 106 s · 14 in · 4,985 out · 475,508 cache read · 25,281 cache write · 104,091 weighted) |
 | 2026-12-13 10:24 | 8 Review | Reviewer | VERDICT: APPROVE on 638f2c65158c09989a14bcb38dd63fddd87bb892 — no findings (opus/medium · 32,779 tokens · 7 tool uses · 35 s · 14 in · 3,331 out · 160,458 cache read · 31,786 cache write · 128,849 weighted) |
 | 2026-12-13 10:24 | 9 PR approval | Orchestrator | approved by checklist |
+| 2026-12-13 10:25 | 10 Triage | Triage | RESULT: MILESTONES 0 same, 1 existing, 0 new — #354 → v1.5.0 (sonnet/medium · 14,480 tokens · 1 tool uses · 3 s · 2 in · 399 out · 0 cache read · 14,079 cache write · 19,596 weighted) |
