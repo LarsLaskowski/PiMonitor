@@ -36,7 +36,7 @@ go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@<version>
 it was built with. `go install …@version` builds with your local default toolchain rather
 than the one `go.mod` asks for, so if that default is older than the `go` line in
 [`go.mod`](../go.mod), prefix the command with `GOTOOLCHAIN=go<version>` (for example
-`GOTOOLCHAIN=go1.27.4 go install …`). `govulncheck` needs no install: it is a `tool`
+`GOTOOLCHAIN=go1.27.5 go install …`). `govulncheck` needs no install: it is a `tool`
 dependency in `go.mod` and runs as `go tool govulncheck ./...`.
 
 Chrome or Chromium is optional: only the browser tests of `internal/web` (`TestBrowser_*`) need it, and without

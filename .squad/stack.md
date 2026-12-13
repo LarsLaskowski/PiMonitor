@@ -6,7 +6,7 @@ profile and owned by this repository: keep it true when the build changes.
 
 ## Toolchain
 
-- Go `1.27.4` (module `github.com/larslaskowski/pimonitor`); the `go` directive tracks a supported Go release
+- Go `1.27.5` (module `github.com/larslaskowski/pimonitor`); the `go` directive tracks a supported Go release
   (`docs/CONTRIBUTING.md`, *Machine setup*).
 - `gofmt` as the formatter, `go vet` and **golangci-lint** `v2.15.0` (configured in `.golangci.yml`) as the
   analyzers, `govulncheck` (a `tool` dependency in `go.mod`) for known vulnerabilities.
