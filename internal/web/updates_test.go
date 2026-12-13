@@ -226,48 +226,70 @@ func TestBrowser_UpdatesPackagesNonObjectEntries(t *testing.T) {
 	}
 	for i, c := range cases {
 		t.Run("AC1 "+c.name, func(t *testing.T) {
-			kernel := fmt.Sprintf("probe-354-%d", i)
-			pollPatchedMetrics(t, p, c.patch+` j.system.kernel_version = "`+kernel+`";`)
-			hidden, text := updatesShowState(t, p)
-			if hidden != c.hidden {
-				t.Errorf("#updates-show hidden = %v, want %v", hidden, c.hidden)
-			}
-			if !c.hidden && text != c.text {
-				t.Errorf("#updates-show = %q, want %q", text, c.text)
-			}
-			checkUpdatesPollRendered(t, p, kernel)
+			checkUpdatesNonObjectShown(t, p, i, c.patch, c.hidden, c.text)
 		})
 	}
 
 	t.Run("AC2 click mixed", func(t *testing.T) {
-		pollPatchedMetrics(t, p, mixedPackagesPatch)
-		p.do(t, "document.getElementById('updates-show').click()")
-		if !evalJS[bool](t, p, "document.getElementById('updates-modal').open") {
-			t.Fatalf("#updates-modal is not open after the click")
-		}
-		got := evalJS[[]string](t, p, "Array.from(document.querySelectorAll('#updates-table-body tr')).map(r => r.querySelector('.pkg-name').textContent)")
-		if !slices.Equal(got, []string{"a", "b"}) {
-			t.Errorf("#updates-table-body .pkg-name = %q, want [a b]", got)
-		}
-		p.do(t, "document.getElementById('updates-modal').close()")
+		checkUpdatesNonObjectClick(t, p)
 	})
 
 	t.Run("AC3 open list null", func(t *testing.T) {
-		pollPatchedMetrics(t, p, twoPackagesPatch)
-		p.do(t, "document.getElementById('updates-show').click()")
-		if !evalJS[bool](t, p, "document.getElementById('updates-modal').open") {
-			t.Fatalf("#updates-modal is not open after the click")
-		}
-		kernel := "probe-354-open"
-		pollPatchedMetrics(t, p, `j.updates.packages = [null, {name:"c",new_version:"4"}]; j.system.kernel_version = "`+kernel+`";`)
-		got := evalJS[[]string](t, p, "Array.from(document.querySelectorAll('#updates-table-body tr')).map(r => r.querySelector('.pkg-name').textContent)")
-		if !slices.Equal(got, []string{"c"}) {
-			t.Errorf("#updates-table-body .pkg-name = %q, want [c]", got)
-		}
-		if !evalJS[bool](t, p, "document.getElementById('updates-modal').open") {
-			t.Errorf("#updates-modal closed, want it to stay open")
-		}
-		checkUpdatesPollRendered(t, p, kernel)
-		p.do(t, "document.getElementById('updates-modal').close()")
+		checkUpdatesNonObjectOpenList(t, p)
 	})
+}
+
+// checkUpdatesNonObjectShown polls patch and checks the state of #updates-show.
+func checkUpdatesNonObjectShown(t *testing.T, p *dashPage, i int, patch string, wantHidden bool, wantText string) {
+	t.Helper()
+	kernel := fmt.Sprintf("probe-354-%d", i)
+	pollPatchedMetrics(t, p, patch+` j.system.kernel_version = "`+kernel+`";`)
+	hidden, text := updatesShowState(t, p)
+	if hidden != wantHidden {
+		t.Errorf("#updates-show hidden = %v, want %v", hidden, wantHidden)
+	}
+	if !wantHidden && text != wantText {
+		t.Errorf("#updates-show = %q, want %q", text, wantText)
+	}
+	checkUpdatesPollRendered(t, p, kernel)
+}
+
+const updatesPkgNamesJS = "Array.from(document.querySelectorAll('#updates-table-body tr')).map(r => r.querySelector('.pkg-name').textContent)"
+
+// checkUpdatesNonObjectClick opens the list of the mixed packages and checks
+// that only the two package objects are listed.
+func checkUpdatesNonObjectClick(t *testing.T, p *dashPage) {
+	t.Helper()
+	pollPatchedMetrics(t, p, mixedPackagesPatch)
+	p.do(t, "document.getElementById('updates-show').click()")
+	if !evalJS[bool](t, p, "document.getElementById('updates-modal').open") {
+		t.Fatalf("#updates-modal is not open after the click")
+	}
+	got := evalJS[[]string](t, p, updatesPkgNamesJS)
+	if !slices.Equal(got, []string{"a", "b"}) {
+		t.Errorf("#updates-table-body .pkg-name = %q, want [a b]", got)
+	}
+	p.do(t, "document.getElementById('updates-modal').close()")
+}
+
+// checkUpdatesNonObjectOpenList polls a list with a null entry while the list
+// is open and checks that only the package object remains and the dialog stays open.
+func checkUpdatesNonObjectOpenList(t *testing.T, p *dashPage) {
+	t.Helper()
+	pollPatchedMetrics(t, p, twoPackagesPatch)
+	p.do(t, "document.getElementById('updates-show').click()")
+	if !evalJS[bool](t, p, "document.getElementById('updates-modal').open") {
+		t.Fatalf("#updates-modal is not open after the click")
+	}
+	kernel := "probe-354-open"
+	pollPatchedMetrics(t, p, `j.updates.packages = [null, {name:"c",new_version:"4"}]; j.system.kernel_version = "`+kernel+`";`)
+	got := evalJS[[]string](t, p, updatesPkgNamesJS)
+	if !slices.Equal(got, []string{"c"}) {
+		t.Errorf("#updates-table-body .pkg-name = %q, want [c]", got)
+	}
+	if !evalJS[bool](t, p, "document.getElementById('updates-modal').open") {
+		t.Errorf("#updates-modal closed, want it to stay open")
+	}
+	checkUpdatesPollRendered(t, p, kernel)
+	p.do(t, "document.getElementById('updates-modal').close()")
 }

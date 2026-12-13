@@ -15,3 +15,4 @@ are quoted in full.
 | 2026-12-13 15:24 | 6 Documentation | Orchestrator | written in 6 Implement (dashboard.md) |
 | 2026-12-13 15:24 | 7 Gate stamp | Orchestrator | FAIL on c051a724e13f034abaa308ad4d3d4dd024c06eb6 (tier standard): Format check pass; Analyzer gate FAIL; Test with coverage pass; Coverage gate pass; decision-check.py pass; scope-check.py pass · figure-check.py 0 hit(s) |
 | 2026-12-13 15:24 | 7 Gate stamp | Orchestrator | FAIL: gocognit 18 > 15 in TestBrowser_UpdatesPackagesNonObjectEntries |
+| 2026-12-13 15:25 | 7 Code check | Tester | Complexity finding fixed by extracting helpers in updates_test.go; analyzer gate passes locally (sonnet/medium · 73,074 tokens · 3 tool uses · 19 s · 6 in · 2,366 out · 185,973 cache read · 22,264 cache write · 58,263 weighted) |
