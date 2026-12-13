@@ -264,6 +264,12 @@
     return Math.min(Math.max(value, 0), 100).toFixed(1);
   }
 
+  // ownValue returns table[key] only when table has that entry itself, so a
+  // server string never selects an inherited Object.prototype member.
+  function ownValue(table, key) {
+    return Object.hasOwn(table, key) ? table[key] : undefined;
+  }
+
   // objectItems returns the elements of list that are objects (not null, not
   // arrays), in order, when list is an array, otherwise an empty array: a
   // server list is rendered only from such elements.
@@ -543,7 +549,7 @@
     status.classList.toggle('metric-ok', !pihole.is_update_available);
 
     const parts = objectItems(pihole.components).map(c => {
-      const label = (PIHOLE_COMPONENT_LABELS[c.name] || c.name) + ' ' + c.installed_version;
+      const label = (ownValue(PIHOLE_COMPONENT_LABELS, c.name) || c.name) + ' ' + c.installed_version;
       if (!c.is_update_available) return label;
       // On a non-release branch an update can be new commits under the
       // same version number, so only show an arrow to a different version.
@@ -590,7 +596,7 @@
   // renderAlerts to keep each function's cognitive complexity low.
   function computeAlertLevels(report) {
     const badgeLevels = {};
-    const metricLevels = {};
+    const metricLevels = Object.create(null);
     if (!report?.enabled) return { badgeLevels, metricLevels };
     for (const st of objectItems(report.states)) {
       const known = st.level === 'ok' || st.level === 'warn' || st.level === 'crit';
@@ -598,7 +604,7 @@
       if (st.level !== 'ok' && levelRank(st.level) > levelRank(metricLevels[st.metric] || 'ok')) {
         metricLevels[st.metric] = st.level;
       }
-      for (const id of ALERT_BADGE_IDS[st.metric] || []) {
+      for (const id of ownValue(ALERT_BADGE_IDS, st.metric) || []) {
         if (badgeLevels[id] === undefined || levelRank(st.level) > levelRank(badgeLevels[id])) {
           badgeLevels[id] = st.level;
         }
@@ -696,7 +702,7 @@
     // while it is still display:none is not announced by screen readers.
     banner.className = 'alert-banner metric-' + worst;
     textEl.textContent = metrics
-      .map(m => (ALERT_METRIC_LABELS[m] || m) + ' ' + metricLevels[m])
+      .map(m => (ownValue(ALERT_METRIC_LABELS, m) || m) + ' ' + metricLevels[m])
       .join(', ');
   }
 
@@ -1384,7 +1390,7 @@
       merged[key] = (prev[key] || []).concat(delta?.[key] || []);
     }
     for (const key of HISTORY_DEVICE_KEYS) {
-      const devices = {};
+      const devices = Object.create(null);
       for (const [name, series] of Object.entries(prev[key] || {})) devices[name] = series;
       for (const [name, series] of Object.entries(delta?.[key] || {})) {
         devices[name] = (devices[name] || []).concat(series);
@@ -1415,7 +1421,7 @@
     for (const key of HISTORY_SCALAR_KEYS) out[key] = keep(hist[key] || []);
     for (const key of HISTORY_OPENHAB_KEYS) out[key] = keepOpenHAB(hist[key] || []);
     for (const key of HISTORY_DEVICE_KEYS) {
-      const devices = {};
+      const devices = Object.create(null);
       for (const [name, series] of Object.entries(hist[key] || {})) {
         const kept = keep(series);
         if (kept.length) devices[name] = kept;
