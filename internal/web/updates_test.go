@@ -99,12 +99,7 @@ func TestBrowser_UpdatesCountNonNumber(t *testing.T) {
 			if got := pageText(t, p, "updates-count"); got != c.want {
 				t.Errorf("#updates-count = %q, want %q", got, c.want)
 			}
-			if got := pageText(t, p, "sys-kernel"); !strings.Contains(got, kernel) {
-				t.Errorf("#sys-kernel = %q, want it to show %q (the rest of the poll rendered)", got, kernel)
-			}
-			if got := pageText(t, p, "header-subtitle"); !strings.HasPrefix(got, "Last updated ") {
-				t.Errorf("#header-subtitle = %q, want it to start with %q", got, "Last updated ")
-			}
+			checkUpdatesPollRendered(t, p, kernel)
 		})
 	}
 }
@@ -152,16 +147,7 @@ func TestBrowser_UpdatesPackagesNonArray(t *testing.T) {
 	}
 	for i, c := range cases {
 		t.Run("AC1 "+c.name, func(t *testing.T) {
-			kernel := fmt.Sprintf("probe-348-%d", i)
-			pollPatchedMetrics(t, p, c.patch+` j.system.kernel_version = "`+kernel+`";`)
-			hidden, text := updatesShowState(t, p)
-			if hidden != c.hidden {
-				t.Errorf("#updates-show hidden = %v, want %v", hidden, c.hidden)
-			}
-			if !c.hidden && text != c.text {
-				t.Errorf("#updates-show = %q, want %q", text, c.text)
-			}
-			checkUpdatesPollRendered(t, p, kernel)
+			checkUpdatesNonArrayHidden(t, p, i, c.patch, c.hidden, c.text)
 		})
 	}
 
@@ -171,24 +157,46 @@ func TestBrowser_UpdatesPackagesNonArray(t *testing.T) {
 	}
 	for i, c := range open {
 		t.Run("AC2 open list "+c.name, func(t *testing.T) {
-			pollPatchedMetrics(t, p, twoPackagesPatch)
-			p.do(t, "document.getElementById('updates-show').click()")
-			if !evalJS[bool](t, p, "document.getElementById('updates-modal').open") {
-				t.Fatalf("#updates-modal is not open after the click")
-			}
-			if got := evalJS[int](t, p, "document.querySelectorAll('#updates-table-body tr').length"); got != 2 {
-				t.Fatalf("#updates-table-body rows = %d, want 2", got)
-			}
-			kernel := fmt.Sprintf("probe-348-open-%d", i)
-			pollPatchedMetrics(t, p, c.patch+` j.system.kernel_version = "`+kernel+`";`)
-			if got := evalJS[int](t, p, "document.querySelectorAll('#updates-table-body tr').length"); got != 0 {
-				t.Errorf("#updates-table-body rows = %d, want 0", got)
-			}
-			if !evalJS[bool](t, p, "document.getElementById('updates-modal').open") {
-				t.Errorf("#updates-modal closed, want it to stay open")
-			}
-			checkUpdatesPollRendered(t, p, kernel)
-			p.do(t, "document.getElementById('updates-modal').close()")
+			checkUpdatesNonArrayOpen(t, p, i, c.patch)
 		})
 	}
+}
+
+// checkUpdatesNonArrayHidden polls patch and checks the state of #updates-show.
+func checkUpdatesNonArrayHidden(t *testing.T, p *dashPage, i int, patch string, wantHidden bool, wantText string) {
+	t.Helper()
+	kernel := fmt.Sprintf("probe-348-%d", i)
+	pollPatchedMetrics(t, p, patch+` j.system.kernel_version = "`+kernel+`";`)
+	hidden, text := updatesShowState(t, p)
+	if hidden != wantHidden {
+		t.Errorf("#updates-show hidden = %v, want %v", hidden, wantHidden)
+	}
+	if !wantHidden && text != wantText {
+		t.Errorf("#updates-show = %q, want %q", text, wantText)
+	}
+	checkUpdatesPollRendered(t, p, kernel)
+}
+
+// checkUpdatesNonArrayOpen opens the list of two packages, polls patch and
+// checks that the open list is emptied while the dialog stays open.
+func checkUpdatesNonArrayOpen(t *testing.T, p *dashPage, i int, patch string) {
+	t.Helper()
+	pollPatchedMetrics(t, p, twoPackagesPatch)
+	p.do(t, "document.getElementById('updates-show').click()")
+	if !evalJS[bool](t, p, "document.getElementById('updates-modal').open") {
+		t.Fatalf("#updates-modal is not open after the click")
+	}
+	if got := evalJS[int](t, p, "document.querySelectorAll('#updates-table-body tr').length"); got != 2 {
+		t.Fatalf("#updates-table-body rows = %d, want 2", got)
+	}
+	kernel := fmt.Sprintf("probe-348-open-%d", i)
+	pollPatchedMetrics(t, p, patch+` j.system.kernel_version = "`+kernel+`";`)
+	if got := evalJS[int](t, p, "document.querySelectorAll('#updates-table-body tr').length"); got != 0 {
+		t.Errorf("#updates-table-body rows = %d, want 0", got)
+	}
+	if !evalJS[bool](t, p, "document.getElementById('updates-modal').open") {
+		t.Errorf("#updates-modal closed, want it to stay open")
+	}
+	checkUpdatesPollRendered(t, p, kernel)
+	p.do(t, "document.getElementById('updates-modal').close()")
 }
