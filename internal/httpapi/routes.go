@@ -122,6 +122,7 @@ var metricsSubResources = []metricsSubResource{
 	{name: "network", value: func(s collector.Snapshot) any { return s.Network }},
 	{name: "updates", value: func(s collector.Snapshot) any { return s.Updates }},
 	{name: "pihole", value: func(s collector.Snapshot) any { return s.Pihole }},
+	{name: "ups", value: func(s collector.Snapshot) any { return s.UPS }},
 }
 
 // path is the endpoint the sub-resource is served at.

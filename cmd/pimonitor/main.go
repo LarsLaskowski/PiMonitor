@@ -193,6 +193,12 @@ func collectorConfig(cfg config.Config, notifier *alert.Notifier) collector.Conf
 			HistoryWindowHours: cfg.OpenHAB.HistoryWindowHours,
 			HistoryCapacity:    cfg.OpenHAB.HistoryCapacity(),
 		},
+		UPS: collector.UPSConfig{
+			Enabled:  cfg.UPS.Enabled,
+			Address:  cfg.UPS.Address(),
+			Name:     cfg.UPS.Name,
+			Interval: cfg.FastInterval(),
+		},
 	}
 	if cfg.HistoryPersistEnabled {
 		collCfg.PersistPath = filepath.Join(cfg.DataDir, "history.bin")
