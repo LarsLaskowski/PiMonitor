@@ -5,7 +5,7 @@ Tier: security — the service gains a second outbound network client whose host
 on what reaches the protocol (validated UPS names, fixed commands) and new server text on the dashboard.
 Security areas touched: Outbound calls (new NUT client, `internal/collector/ups.go`); Parsing of local input (upsd
 answers; the YAML config gains the `ups` block); HTTP surface (new route `/api/v1/metrics/ups`); Dashboard XSS (UPS
-card text from upsd); Logging (new failure lines naming the upsd address)
+card text from upsd); Logging (new failure lines naming the upsd address); Privilege separation (comment of `packaging/pimonitor.service` only, no directive)
 
 ## Problem / root cause
 
@@ -61,7 +61,7 @@ a ticker of `Interval` (main maps `cfg.FastInterval()`); polls run on that one g
 `Status` returns the stored status under an `RWMutex`, `pending` before the first poll; the poll holds no lock while
 it does I/O. One poll:
 1. Dial `Address` with a `net.Dialer` under `context.WithTimeout(ctx, Timeout)` (zero → 5 s); set the connection
-   deadline to the same instant; `context.AfterFunc` closes the connection on shutdown. No proxy.
+   deadline to the same instant; `context.AfterFunc` on the per-poll timeout context (whose `cancel` is deferred) closes the connection on shutdown or at the deadline; nothing is registered on `Run`'s context. No proxy.
 2. Name: the configured one, or `LIST UPS` → exactly one `UPS` line whose name passes `config.ValidUPSName`.
 3. `LIST VAR <name>`, read to `END LIST VAR <name>`; then write `LOGOUT\n` without reading a reply, close. The
    result is fixed once `END` is read.
@@ -107,7 +107,7 @@ no mutable state. `Snapshot.UPS` is `json:"ups"`. Not persisted, not in alerts o
   memory bar does; load has none. `unreachable`/`error`: the status line `Not reachable` / `Error: <code>` at
   `warn`, no rows. The card has `card-warn` at status level `warn`/`crit` or in those two states. Text only via
   `textContent`.
-- `style.css`: `--accent-ups` in every palette block that declares `--accent-openhab` (13) and the `.accent-ups`
+- `style.css`: `--accent-ups` in every palette block that declares `--accent-openhab` (12 today) and the `.accent-ups`
   rule: Clear `#4d7c0f`/`#84cc16` (the palette tests' contrast rules decide; the Dev may adjust and reports it),
   Console and Berry by their rules, Console Color sky `#0284c7`/`#38bdf8`.
 
@@ -254,3 +254,90 @@ All Dev, written once the code is green, except where noted. The `docs/areas/REA
 The spec's *Out of scope*. Proposed follow-up issues, created once real users report values: "UPS alerts and
 webhooks", "UPS history and Prometheus export". After release the orchestrator asks the issue's author on #306 to
 test the build (fact 13, 0058).
+
+## Challenge notes
+
+### Plan challenge: feature 306 (NUT UPS collector)
+
+The plan holds up. I checked facts 1, 5–12 against the code and they are correct, with one miscount noted below:
+- `routes.go:88-146` registers the sub-resources from `metricsSubResources`.
+- `collector.go:12` imports `config`.
+- `collector.go:365-390` starts and joins the openHAB loop, and `openhab.go:232-280` is that loop.
+- `failurelog.go:28-52` has the warn, debug and info rules.
+- The unit has `RestrictAddressFamilies` at line 60 and no `IPAddress*` directive.
+- The "only outbound request" statements are at `ARCHITECTURE.md:140-141` and `:533`, `SECURITY.md:52-59`, unit comment lines 38-46, and `README.md:110-118`.
+- `integerOptionNames` and its shadow struct are at `config.go:763-800`.
+- The card lists are pinned at `layout_test.go:98-101` and `palette_test.go:252-261`, 602, 873, 1299, 1713 and 1808-1815.
+
+Fact 1 also holds: the only UPS/NUT hits outside `specs/` are a PNG and records 0057/0058. Facts 2–3 and the protocol line numbers cannot be checked from here; fact 13 is correctly marked unverified.
+
+The scope fits the issue. No-change is not an option, because nothing reads a UPS today. The tier (security) is right. I found no simpler option the plan missed. The missing-sample rule (`routing.md:374-377`) is met: the Product Manager chose option (b), and 0058 records the residual risk.
+
+#### Objections (all minor)
+
+1. **minor: the palette block count is wrong.** `style.css` declares `--accent-openhab` in 12 blocks (lines 28, 87, 143, 203, 258, 314, 372, 427, 483, 526, 542, 559), not 13. Instruction: add `--accent-ups` to every block that declares `--accent-openhab` (12 today), and do not hunt for a 13th.
+
+2. **minor: some dial errors would not name host and port, so E9/AC7 would not hold.** The plan logs dial errors "as `net` returns them". A failed name lookup gives `dial tcp: lookup nut.lan …: no such host`, which has neither the configured host:port nor the port. For `localhost`, the error names the resolved IP, not `localhost:3493`. AC7 passes anyway, because the fake is on `127.0.0.1`. Instruction: wrap every dial error as `upsd <addr>: %w`, with `<addr>` = `UPSConfig.Address`, so every failure text starts with the configured address. AC7 should assert that prefix on the refused case.
+
+3. **minor: an empty quoted element must still count as a token.** E6 says an empty value drops only its key. That only works if `VAR u ups.status ""` splits into 4 tokens; a tokenizer that drops empty elements gives 3 tokens, and the whole poll fails as `INVALID-RESPONSE`. Instruction: `TestSplitNUTLine_AC2` includes `VAR u x ""`, expecting 4 tokens with the last one empty. `TestUPSCollector_Poll_OptionalVariables_AC2` sends the "empty" case as a quoted `""` on the wire.
+
+4. **minor: the UPS card misses two layout code paths.** `applyLayout` skips `ups` (plan), so only the visibility helper decides whether the card is shown. `setCardVisible` (`app.js:925-938`) and `resetLayout` (`app.js:972-980`) call only `applyOpenHABVisibility` and `applyNetworkVisibility`. Without a change there, toggling or resetting the UPS card in the layout dialog takes effect only at the next metrics poll. Instruction: call the UPS card's `applyDataCardVisibility` (from `latestSnapshot.ups`) in both functions, and cover "preference toggled with no new poll" in `TestAppJS_UPSCardVisibility_AC9`.
+
+5. **minor: two parts of `ARCHITECTURE.md` are missing from the documentation list.** The plan names only lines 140-141 and 533. The area list (`ARCHITECTURE.md:15-33`) needs an entry for the new area `ups.md`. The mermaid diagram (`:44`) shows only "openHAB REST API (loopback only)" feeding the collector. Instruction: add a UPS entry to the area list and a `upsd (NUT, configured host)` node to the diagram.
+
+6. **minor: a real sample of the issue's UPS model exists and is not used.** NUT's Device Dump Library (`networkupstools/nut-ddl`) has real `upsc` dumps of the exact model in the issue, `Cyber_Power_Systems/Cyber_Power_Systems__CP1000PFCLCD__usbhid-ups__2.6.3__01.dev` and `…__2.6.0__01.dev`. GitHub code search found both paths; I could not read their contents from this session (no repository access). Instruction: the Tester builds the variable values of the full `LIST VAR` fixture from one of these dumps (anonymize the serial; wrap each value in the documented `VAR <ups> <var> "<value>"` framing), and the Lead names the file in 0058 as the source of the value formats. This lowers the residual risk without asking the issue's author for anything, so it fits the Product Manager's answer to Q6.
+
+7. **minor: the full-snapshot byte test would pass with nothing in `ups`.** `TestMetricsSubResources_MatchFullSnapshot` compares bytes over `fullSubResourceSnapshot()` (`routes_test.go:122`). Without UPS values in it, the `ups` sub-test compares only the zero value. Instruction: give `fullSubResourceSnapshot()` an `ok` `UPSStatus` with flags, `checked_at` and several values, so `TestMetricsSubResources_UPS_AC1` and the existing byte test compare a populated object.
+
+## Security notes
+
+Security review, mode `plan`: specs/feature-306-nut-ups/ (spec.md, plan.md, decisions 0057 and 0058)
+
+I found no blocking issues and three non-blocking ones. Tier `security` is the right tier. Decision 0057 holds: allowing any operator-configured host is acceptable because no secret is sent, only `root` writes the config file, the values are display-only, and spoofing is documented as a known limit (N6, AC13). The command guard is sound. Only `LIST UPS`, `LIST VAR <name>` and `LOGOUT` are sent, and `ValidUPSName` checks the name whether it comes from the config or from `LIST UPS`, so no space, quote, CR/LF or backslash can get into a command. All other text from upsd is checked against anchored patterns before it reaches the API, the page (`textContent` only) or the log. Logging uses fixed texts plus the validated address.
+
+**What I read**
+- `.squad/project.md`, `SECURITY.md`
+- `internal/httpapi/routes.go:80-150`: sub-resources go through `apiRoute`, so `api_key`, in-flight limit, gzip and no-store all apply to `/api/v1/metrics/ups`.
+- `internal/collector/failurelog.go`
+- The openHAB dial pattern in `internal/collector/openhab.go:709-750`
+- `packaging/pimonitor.service` (the comment block at lines 30-46)
+
+**Measurements**
+
+Go 1.27, scratch module `/tmp/claude-0/-home-user-PiMonitor/f41a5071-3707-5014-a613-5e25703789dc/scratchpad/m1/main.go`, run with `go run .`:
+```
+refused: dial tcp 127.0.0.1:37583: connect: connection refused
+dns: dial tcp: lookup nonexistent.invalid on 203.0.113.53:53: no such host
+read deadline: read tcp 127.0.0.1:37668->127.0.0.1:41661: i/o timeout
+overflow: +Inf strconv.ParseFloat: parsing "1000…0": value out of range inf=true
+json inf: json: unsupported value: +Inf
+regexp trailing newline: false
+```
+- Dial errors name only the remote address (and the DNS server). Read errors include the local port, which confirms the plan's choice of fixed texts for post-dial I/O errors.
+- Go's `$` does not match before a trailing `\n`, so the anchored flag, code and name patterns hold.
+- The dial-timeout case could not be observed: the sandbox refused 10.255.255.1 at once. AC4's silent-peer test covers that path.
+
+Scratch module `/tmp/claude-0/-home-user-PiMonitor/f41a5071-3707-5014-a613-5e25703789dc/scratchpad/m2/main.go`, `go run .`, 100,000 `context.AfterFunc` registrations:
+```
+no stop, run ctx: +23725 KiB
+per-poll ctx cancelled: +211 KiB
+```
+
+**Findings**
+
+1. [NON-BLOCKING] **`context.AfterFunc` may be registered on the wrong context** (plan.md, *Approach*, step 1). The plan says "`context.AfterFunc` closes the connection on shutdown" but does not say which context it is registered on. If it goes on `Run`'s long-lived context and its `stop` is never called, every poll leaves one registration (and the closed `net.Conn` it captures) behind for the life of the process. The m2 measurement shows about 240 bytes retained per registration without the closed connection; that is about 17,000 registrations a day at 5 s. That breaks the claim under *Security considerations* that resources are bounded to "one connection and one goroutine".
+   Smallest fix, replacing the step-1 sentence verbatim with: "`context.AfterFunc` on the per-poll timeout context (whose `cancel` is deferred) closes the connection on shutdown or at the deadline; nothing is registered on `Run`'s context." The Tester may pin this with a test that runs many `Poll` calls and checks that the run context's registrations do not grow, or the Reviewer checks it in the diff.
+   Recommendation: fix now
+
+2. [NON-BLOCKING] **No test for decimal overflow to infinity** (plan.md, *Tests per criterion*, AC2; *Approach*, `parseNUTNumber`). The regex `^-?[0-9]+(\.[0-9]+)?$` accepts a value like `1` followed by 400 zeros. `strconv.ParseFloat` turns that into `+Inf` with an error, and m1 shows `encoding/json` refuses `+Inf`. Because `Snapshot.UPS` is part of `GET /api/v1/metrics`, one such value from a spoofed upsd, or from a local user holding port 3493, would make the whole metrics response fail (decision 0022's `500`), and the dashboard with it, not just the UPS card. "Finite only" in the plan covers this, but AC2's table has `Inf`, `0x1p4` and `1e3` and no case that overflows.
+   Smallest fix: add `1` + 400 × `0` and `-1` + 400 × `0` to the `TestUPSCollector_Poll_OptionalVariables_AC2` table (key absent), plus one assertion that the full snapshot with those inputs still JSON-encodes.
+   Recommendation: fix now
+
+3. [NON-BLOCKING] **Privilege separation is missing from *Security areas touched*** (plan.md header; *Documentation updates* edits `packaging/pimonitor.service`). The `.squad/project.md` entry *Privilege separation* covers the `packaging/` units, and the plan changes that unit's hardening comment. The change is a comment only (N8, AC12: no directive), so the risk is nil, but the area should be listed.
+   Smallest fix, appended verbatim to the *Security areas touched* line: "; Privilege separation (comment of `packaging/pimonitor.service` only, no directive)".
+   Recommendation: fix now
+
+**Not a finding, noted**
+- Fact 13 (no real upsd answer) is a functional risk. The Product Manager accepted it in 0058, and no security property depends on it: the parser fails closed on anything off the documented framing, and the 64 KiB raw-byte bound plus the 5 s deadline do not depend on upsd's format.
+- What memory a poll keeps is bounded by the 64 KiB read limit: the `[][]string` from `readNUTList` and the tokens of one long line are transient and stay in the hundreds of KiB at most.
+- A host name made only of digits (e.g. `127.1`) passes the host-name rule. That has no security effect because 0057 allows any host.
