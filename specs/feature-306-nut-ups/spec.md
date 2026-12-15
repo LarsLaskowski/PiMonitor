@@ -139,7 +139,7 @@ NUT names `ups.realpower.nominal` in watts, not VA as the issue's table says.
 - Q2: Opt-in — Answered: (Lead) `ups.enabled: false` by default (N1); a probe of port 3493 on every Pi without NUT
   would only add noise.
 - Q3: Remote upsd — Answered: (Lead) allowed when configured (N6); recorded as a decision record in the plan,
-  reviewed by Security.
+  reviewed by Security. Still open for the Product Manager at spec approval.
 - Q4: Missing variables, several status flags, watts — Answered: (Lead) N5, E6, S3; `realpower_nominal_watts`.
 - Q5: Alerts and history — Answered: (Lead) out of scope (the issue asks for neither).
 - Q6: The NUT protocol is an external format and no real sample is in the repository or on the issue (the issue
