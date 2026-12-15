@@ -18,6 +18,8 @@ type Config struct {
 	OpenHAB OpenHABConfig
 	// OpenHABAlertFor is the debounce window of the openHAB alerts.
 	OpenHABAlertFor time.Duration
+	// UPS configures the optional NUT UPS status poll.
+	UPS UPSConfig
 	// FastInterval is how often CPU, load average, temperature,
 	// memory/swap, disk, disk I/O, network, and wireless metrics are
 	// sampled.

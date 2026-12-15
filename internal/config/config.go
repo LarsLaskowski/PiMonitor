@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net"
 	"net/netip"
 	"net/url"
 	"os"
@@ -173,6 +174,29 @@ type Config struct {
 	// OpenHAB configures the read-only status card for a local openHAB
 	// installation (GET /api/v1/openhab).
 	OpenHAB OpenHAB `yaml:"openhab"`
+	// UPS configures the read-only NUT UPS status poll
+	// (GET /api/v1/metrics/ups).
+	UPS UPS `yaml:"ups"`
+}
+
+// UPS is the ups block of the configuration: whether and where PiMonitor
+// reads the status of a UPS from a NUT upsd.
+type UPS struct {
+	Enabled bool   `yaml:"enabled"`
+	Host    string `yaml:"host"`
+	Port    int    `yaml:"port"`
+	Name    string `yaml:"name"`
+}
+
+// Address returns the host:port the upsd is dialed at.
+func (u UPS) Address() string {
+	return net.JoinHostPort(u.Host, strconv.Itoa(u.Port))
+}
+
+// ValidUPSName reports whether name is acceptable as a UPS name in a NUT
+// command.
+func ValidUPSName(name string) bool {
+	return false
 }
 
 // OpenHAB is the openhab block of the configuration: whether and how PiMonitor
@@ -326,6 +350,7 @@ func Default() Config {
 			PollIntervalSeconds: 60,
 			HistoryWindowHours:  24,
 		},
+		UPS: UPS{Host: "localhost", Port: 3493},
 	}
 }
 
@@ -763,7 +788,7 @@ func loadYAMLFile(path string, cfg *Config) error {
 // integerOptionNames are the YAML key paths of the int-typed options. The
 // decoder truncates a fractional value for them, so checkIntegerOptions
 // inspects each one before the real decode.
-var integerOptionNames = []string{"processes_top_n", "alerts.notify_max_retries", "openhab.poll_interval_seconds", "openhab.history_window_hours", "thresholds.openhab_things_offline_warn", "thresholds.openhab_things_offline_crit"}
+var integerOptionNames = []string{"processes_top_n", "alerts.notify_max_retries", "openhab.poll_interval_seconds", "openhab.history_window_hours", "thresholds.openhab_things_offline_warn", "thresholds.openhab_things_offline_crit", "ups.port"}
 
 // checkIntegerOptions decodes data a second time, with the same decoder and
 // so the same alias, merge-key and tag resolution, into float64 fields for the
@@ -779,6 +804,9 @@ func checkIntegerOptions(data []byte) error {
 			OpenHABThingsOfflineWarn *float64 `yaml:"openhab_things_offline_warn"`
 			OpenHABThingsOfflineCrit *float64 `yaml:"openhab_things_offline_crit"`
 		} `yaml:"thresholds"`
+		UPS struct {
+			Port *float64 `yaml:"port"`
+		} `yaml:"ups"`
 		OpenHAB struct {
 			PollIntervalSeconds *float64 `yaml:"poll_interval_seconds"`
 			HistoryWindowHours  *float64 `yaml:"history_window_hours"`
@@ -795,6 +823,7 @@ func checkIntegerOptions(data []byte) error {
 		"thresholds.openhab_things_offline_crit": shadow.Thresholds.OpenHABThingsOfflineCrit,
 		"openhab.poll_interval_seconds":          shadow.OpenHAB.PollIntervalSeconds,
 		"openhab.history_window_hours":           shadow.OpenHAB.HistoryWindowHours,
+		"ups.port":                               shadow.UPS.Port,
 	}
 	for _, name := range integerOptionNames {
 		v := values[name]
