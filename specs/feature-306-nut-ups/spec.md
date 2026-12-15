@@ -143,9 +143,10 @@ NUT names `ups.realpower.nominal` in watts, not VA as the issue's table says.
 - Q4: Missing variables, several status flags, watts — Answered: (Lead) N5, E6, S3; `realpower_nominal_watts`.
 - Q5: Alerts and history — Answered: (Lead) out of scope (the issue asks for neither).
 - Q6: The NUT protocol is an external format and no real sample is in the repository or on the issue (the issue
-  shows values, not upsd's answers) — open, escalated: ask the issue's author for `upsc` output (and a raw
-  `LIST UPS`/`LIST VAR` transcript), or build from NUT's protocol document (`docs/net-protocol.txt`) and the issue's
-  table with the residual risk recorded.
+  shows values, not upsd's answers) — Answered: (Product Manager) build from NUT's protocol document
+  (`docs/net-protocol.txt`) and the issue's table; no sample is requested from the issue's author. The residual risk
+  (no real upsd answer behind the fixtures) is recorded in the plan's decision record, and the author's test of a
+  build is the check on real hardware.
 
 ## Area documents
 
