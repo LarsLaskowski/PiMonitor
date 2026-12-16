@@ -1802,6 +1802,23 @@
     return row;
   }
 
+  // upsOkRows builds the battery, runtime and load rows of a reachable UPS,
+  // coloured by the thresholds the device reports.
+  function upsOkRows(ups) {
+    const charge = ups.battery_charge_percent;
+    let chargeLevel = 'ok';
+    if (upsAtOrBelow(charge, ups.battery_charge_low_percent)) chargeLevel = 'crit';
+    else if (upsAtOrBelow(charge, ups.battery_charge_warning_percent)) chargeLevel = 'warn';
+    const runtime = ups.battery_runtime_seconds;
+    const runtimeLevel = upsAtOrBelow(runtime, ups.battery_runtime_low_seconds) ? 'crit' : 'ok';
+    const load = ups.load_percent;
+    return [
+      upsRow('Battery', upsPercentText(charge), chargeLevel, Number.isFinite(charge) ? charge / 100 : 0),
+      upsRow('Runtime', fmtRuntime(runtime), runtimeLevel),
+      upsRow('Load', upsPercentText(load), 'ok', Number.isFinite(load) ? load / 100 : 0),
+    ];
+  }
+
   // renderUPS renders the UPS card from the "ups" object of the metrics;
   // every upsd-supplied text goes in through textContent.
   function renderUPS(ups) {
@@ -1820,18 +1837,7 @@
       const info = upsStatusInfo(latestUPS.status_flags);
       statusText = info.text;
       level = info.level;
-      const charge = latestUPS.battery_charge_percent;
-      let chargeLevel = 'ok';
-      if (upsAtOrBelow(charge, latestUPS.battery_charge_low_percent)) chargeLevel = 'crit';
-      else if (upsAtOrBelow(charge, latestUPS.battery_charge_warning_percent)) chargeLevel = 'warn';
-      const runtime = latestUPS.battery_runtime_seconds;
-      const runtimeLevel = upsAtOrBelow(runtime, latestUPS.battery_runtime_low_seconds) ? 'crit' : 'ok';
-      const load = latestUPS.load_percent;
-      rows.push(
-        upsRow('Battery', upsPercentText(charge), chargeLevel, Number.isFinite(charge) ? charge / 100 : 0),
-        upsRow('Runtime', fmtRuntime(runtime), runtimeLevel),
-        upsRow('Load', upsPercentText(load), 'ok', Number.isFinite(load) ? load / 100 : 0),
-      );
+      rows.push(...upsOkRows(latestUPS));
     } else {
       statusText = state === 'unreachable' ? 'Not reachable' : 'Error: ' + (latestUPS.error || '');
       level = 'warn';
