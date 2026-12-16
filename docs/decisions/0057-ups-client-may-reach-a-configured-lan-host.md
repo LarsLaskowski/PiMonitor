@@ -1,6 +1,6 @@
 # 0057: The NUT UPS client may connect to any host the operator configures
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-15
 - **Area:** UPS
 - **Source:** Issue #306

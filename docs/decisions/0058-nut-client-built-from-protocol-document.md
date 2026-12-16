@@ -1,6 +1,6 @@
 # 0058: The NUT client is built from NUT's protocol document, without a real upsd sample
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-15
 - **Area:** UPS
 - **Source:** Issue #306
