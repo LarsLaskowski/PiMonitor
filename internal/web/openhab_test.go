@@ -102,13 +102,16 @@ func TestAppJS_OpenHABCardVisibility_AC12(t *testing.T) {
 		{"CARD_DEFS", cardDefs, []string{"{ id: 'openhab', domId: 'card-openhab', label: 'openHAB' }"}},
 		{"applyLayout", jsFunctionBody(js, "function applyLayout("), []string{"'openhab'"}},
 		{"applyOpenHABVisibility", jsFunctionBody(js, "function applyOpenHABVisibility("), []string{
-			"e.id === 'openhab'", "'not_installed'", "'pending'", "'hidden'",
+			"applyDataCardVisibility('openhab', 'card-openhab',", "'not_installed'", "'pending'",
+		}},
+		{"applyDataCardVisibility", jsFunctionBody(js, "function applyDataCardVisibility("), []string{
+			"getElementById(domId)", "e.id === id", "'hidden'",
 		}},
 		{"setCardVisible", jsFunctionBody(js, "function setCardVisible("), []string{"applyOpenHABVisibility("}},
 		{"resetLayout", jsFunctionBody(js, "function resetLayout("), []string{"applyOpenHABVisibility("}},
 	})
-	if last := strings.LastIndex(cardDefs, "id: '"); last < 0 || !strings.HasPrefix(cardDefs[last:], "id: 'openhab'") {
-		t.Error("app.js: expected openhab to be the last entry of CARD_DEFS (last in the default order)")
+	if ids := cardDefIDs(cardDefs); len(ids) < 2 || ids[len(ids)-2] != "openhab" || ids[len(ids)-1] != "ups" {
+		t.Errorf("app.js: CARD_DEFS ids = %v, want openhab second to last, followed only by ups (feature 306)", ids)
 	}
 	if !regexp.MustCompile(`<section class="card[^"]*\bhidden\b[^"]*" id="card-openhab">`).MatchString(html) {
 		t.Error(`index.html: expected a <section class="card … hidden" id="card-openhab">, hidden until a qualifying answer`)
@@ -116,6 +119,15 @@ func TestAppJS_OpenHABCardVisibility_AC12(t *testing.T) {
 	if strings.Index(html, `id="card-openhab"`) < strings.Index(html, `id="card-network"`) {
 		t.Error("index.html: expected the openHAB card after the network card")
 	}
+}
+
+// cardDefIDs returns the ids of the CARD_DEFS entries of defs, in order.
+func cardDefIDs(defs string) []string {
+	var ids []string
+	for _, m := range regexp.MustCompile(`\bid: '([a-z]+)'`).FindAllStringSubmatch(defs, -1) {
+		ids = append(ids, m[1])
+	}
+	return ids
 }
 
 func TestAppJS_OpenHABWarnClassDefined_AC13(t *testing.T) {

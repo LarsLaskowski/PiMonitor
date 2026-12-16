@@ -259,6 +259,7 @@ func expectedTokens(dark bool) map[string]string {
 		"--accent-disks":       pick("#0e7490", "#22d3ee"),
 		"--accent-network":     pick("#be185d", "#f472b6"),
 		"--accent-openhab":     pick("#0369a1", "#38bdf8"),
+		"--accent-ups":         pick("#4d7c0f", "#84cc16"),
 
 		"--chip-tint":             pick("12%", "16%"),
 		"--btn-tint":              pick("8%", "14%"),
@@ -599,7 +600,7 @@ func allSelectorsScoped(selectors []string, scope string) bool {
 func checkCardAccentTokens(t *testing.T, css string) {
 	t.Helper()
 	rules := parseCSSRules(css)
-	ids := []string{"system", "updates", "uptime", "cpu", "load", "temperature", "memory", "disks", "network", "openhab"}
+	ids := []string{"system", "updates", "uptime", "cpu", "load", "temperature", "memory", "disks", "network", "openhab", "ups"}
 	for _, id := range ids {
 		sel := ".accent-" + id
 		want := "var(--accent-" + id + ")"
@@ -870,7 +871,7 @@ func consoleTokens(dark bool) map[string]string {
 		"--gauge-shape":    "half",
 		"--spark-dot-size": "8",
 	}
-	for _, card := range []string{"system", "updates", "uptime", "cpu", "load", "temperature", "memory", "disks", "network", "openhab"} {
+	for _, card := range []string{"system", "updates", "uptime", "cpu", "load", "temperature", "memory", "disks", "network", "openhab", "ups"} {
 		tokens["--accent-"+card] = text
 	}
 	return tokens
@@ -1296,7 +1297,7 @@ func berryTokens(dark bool) map[string]string {
 		"--gauge-cap":        "round",
 		"--gauge-shape":      "ring",
 	}
-	for _, card := range []string{"system", "updates", "uptime", "cpu", "load", "temperature", "memory", "disks", "network", "openhab"} {
+	for _, card := range []string{"system", "updates", "uptime", "cpu", "load", "temperature", "memory", "disks", "network", "openhab", "ups"} {
 		tokens["--accent-"+card] = accent
 	}
 	return tokens
@@ -1709,8 +1710,8 @@ func consoleBerryMix(rules []cssRule) []string {
 	return out
 }
 
-// berryCards are the ten per-card accent tokens (--accent-<card>) of the palette blocks.
-var berryCards = []string{"system", "updates", "uptime", "cpu", "load", "temperature", "memory", "disks", "network", "openhab"}
+// berryCards are the eleven per-card accent tokens (--accent-<card>) of the palette blocks.
+var berryCards = []string{"system", "updates", "uptime", "cpu", "load", "temperature", "memory", "disks", "network", "openhab", "ups"}
 
 // berryNamedAccentRules returns the Berry rules (as selector text) that read a
 // per-card accent token (var(--accent-<card>)): Berry has one accent, so its
@@ -1806,6 +1807,7 @@ var consoleColorAccents = map[string][2]string{
 	"--accent-disks":       {"#0d9488", "#2dd4bf"},
 	"--accent-network":     {"#0284c7", "#38bdf8"},
 	"--accent-openhab":     {"#0891b2", "#22d3ee"},
+	"--accent-ups":         {"#0284c7", "#38bdf8"},
 }
 
 // consoleColorOverrides are the tokens in which Console Color departs from
@@ -1813,11 +1815,11 @@ var consoleColorAccents = map[string][2]string{
 var consoleColorOverrides = []string{
 	"--accent-system", "--accent-updates", "--accent-uptime", "--accent-cpu", "--accent-load",
 	"--accent-temperature", "--accent-memory", "--accent-disks", "--accent-network", "--accent-openhab",
-	"--card-spark-fill-alpha", "--strip-tint", "--track-tint",
+	"--accent-ups", "--card-spark-fill-alpha", "--strip-tint", "--track-tint",
 }
 
 // consoleColorTokens returns Console Color's expected palette block for the
-// light or the dark mode: Console's tokens with the ten accents, the card sparkline
+// light or the dark mode: Console's tokens with the eleven accents, the card sparkline
 // fill alpha (--card-spark-fill-alpha; the root --spark-fill-alpha stays Console's) and the two tints of section 2. --accent and --ok-fill stay the
 // text colour, as in Console.
 func consoleColorTokens(dark bool) map[string]string {
@@ -2199,7 +2201,7 @@ func hueSaturation(rgb [3]float64) (hue, sat float64) {
 	return hue, sat
 }
 
-// accentProblems checks the ten accents of one mode's tokens (issue 304, AC9):
+// accentProblems checks the eleven accents of one mode's tokens (issue 304, AC9):
 // a hue between 165 and 230 degrees (blue, sky, cyan, teal: no amber, orange,
 // red, green, violet, indigo or magenta), a saturation of at least 50 % and a
 // contrast of at least 3:1 against --card-bg and against the heading strip,

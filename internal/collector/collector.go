@@ -18,6 +18,8 @@ type Config struct {
 	OpenHAB OpenHABConfig
 	// OpenHABAlertFor is the debounce window of the openHAB alerts.
 	OpenHABAlertFor time.Duration
+	// UPS configures the optional NUT UPS status poll.
+	UPS UPSConfig
 	// FastInterval is how often CPU, load average, temperature,
 	// memory/swap, disk, disk I/O, network, and wireless metrics are
 	// sampled.
@@ -283,6 +285,9 @@ type Collector struct {
 	// openhab is the optional openHAB status poll; nil when cfg.OpenHAB is
 	// not enabled.
 	openhab *OpenHABCollector
+	// ups is the optional NUT UPS status poll; nil when cfg.UPS is not
+	// enabled.
+	ups *UPSCollector
 }
 
 // New creates a Collector wired to the standard Linux metric sources.
@@ -356,6 +361,9 @@ func New(cfg Config, log *slog.Logger) *Collector {
 		c.ohHeapHist = NewRingBuffer[HistoryPoint](capacity)
 		c.ohRestartHist = NewRingBuffer[HistoryPoint](capacity)
 	}
+	if cfg.UPS.Enabled {
+		c.ups = NewUPSCollector(cfg.UPS, log)
+	}
 	return c
 }
 
@@ -380,6 +388,15 @@ func (c *Collector) Run(ctx context.Context) {
 		go func() {
 			defer close(done)
 			c.openhab.Run(ctx)
+		}()
+		defer func() { <-done }()
+	}
+	// The UPS poll has its own loop for the same reason and is joined too.
+	if c.ups != nil {
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			c.ups.Run(ctx)
 		}()
 		defer func() { <-done }()
 	}
@@ -430,8 +447,14 @@ func (c *Collector) clampInterval(d time.Duration, name string) time.Duration {
 // Snapshot returns a copy of the most recently collected metrics.
 func (c *Collector) Snapshot() Snapshot {
 	c.mu.RLock()
-	defer c.mu.RUnlock()
-	return c.latest
+	snap := c.latest
+	c.mu.RUnlock()
+	if c.ups != nil {
+		snap.UPS = c.ups.Status()
+	} else {
+		snap.UPS = UPSStatus{State: UPSStateDisabled}
+	}
+	return snap
 }
 
 // History returns a copy of every metric's retained history.

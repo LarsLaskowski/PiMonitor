@@ -117,6 +117,23 @@ openhab:
   # history_window_minutes.
   history_window_hours: 24
 
+# Read-only status of a UPS from a NUT upsd, shown as a card on the dashboard
+# and served by GET /api/v1/metrics/ups (see docs/API.md). It is polled every
+# poll_interval_seconds. Anonymous plain TCP with no credentials: on a remote
+# host the values cross the LAN unencrypted and can be spoofed, so they are
+# for display only (see SECURITY.md).
+ups:
+  # false (default): PiMonitor never connects.
+  enabled: false
+  # Host of the upsd: any host name or IP address (a second Pi works), no
+  # scheme, port, path, brackets or zone.
+  host: localhost
+  # TCP port of the upsd, 1 to 65535.
+  port: 3493
+  # Name of the UPS on the upsd (1 to 64 characters from A-Z, a-z, 0-9, '.',
+  # '_' and '-'). Empty uses the only UPS the upsd lists.
+  name: ""
+
 # If set, all /api/v1/... requests must include this value as either
 # "Authorization: Bearer <api_key>" or "X-Api-Key: <api_key>". Leave empty
 # (the default) to allow unauthenticated access on a trusted LAN. Set this

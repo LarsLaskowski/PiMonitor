@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net"
 	"net/netip"
 	"net/url"
 	"os"
@@ -173,6 +174,95 @@ type Config struct {
 	// OpenHAB configures the read-only status card for a local openHAB
 	// installation (GET /api/v1/openhab).
 	OpenHAB OpenHAB `yaml:"openhab"`
+	// UPS configures the read-only NUT UPS status poll
+	// (GET /api/v1/metrics/ups).
+	UPS UPS `yaml:"ups"`
+}
+
+// UPS is the ups block of the configuration: whether and where PiMonitor
+// reads the status of a UPS from a NUT upsd.
+type UPS struct {
+	Enabled bool   `yaml:"enabled"`
+	Host    string `yaml:"host"`
+	Port    int    `yaml:"port"`
+	Name    string `yaml:"name"`
+}
+
+// Address returns the host:port the upsd is dialed at.
+func (u UPS) Address() string {
+	return net.JoinHostPort(u.Host, strconv.Itoa(u.Port))
+}
+
+// ValidUPSName reports whether name is acceptable as a UPS name in a NUT
+// command.
+func ValidUPSName(name string) bool {
+	if len(name) < 1 || len(name) > maxUPSNameLen {
+		return false
+	}
+	for i := 0; i < len(name); i++ {
+		c := name[i]
+		if !isASCIIAlnum(c) && c != '.' && c != '_' && c != '-' {
+			return false
+		}
+	}
+	return true
+}
+
+const (
+	maxUPSNameLen  = 64
+	maxHostNameLen = 253
+	maxHostLabel   = 63
+)
+
+// validate checks the ups block. It runs regardless of Enabled so a typo is
+// caught at startup.
+func (u UPS) validate() error {
+	if !validUPSHost(u.Host) {
+		return fmt.Errorf("ups.host must be a host name or an IP address without scheme, port or path (got \"%s\")", u.Host)
+	}
+	if u.Port < 1 || u.Port > 65535 {
+		return fmt.Errorf("ups.port must be between 1 and 65535 (got %d)", u.Port)
+	}
+	if u.Name != "" && !ValidUPSName(u.Name) {
+		return fmt.Errorf("ups.name must be empty or 1 to %d characters from A-Z, a-z, 0-9, '.', '_' and '-' (got \"%s\")", maxUPSNameLen, u.Name)
+	}
+	return nil
+}
+
+// validUPSHost reports whether host is an IP literal without zone or an
+// RFC 1123 host name.
+func validUPSHost(host string) bool {
+	if addr, err := netip.ParseAddr(host); err == nil {
+		return addr.Zone() == ""
+	}
+	if len(host) < 1 || len(host) > maxHostNameLen {
+		return false
+	}
+	for _, label := range strings.Split(host, ".") {
+		if !validHostLabel(label) {
+			return false
+		}
+	}
+	return true
+}
+
+func isASCIIAlnum(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
+}
+
+// validHostLabel reports whether label is 1 to 63 characters of A-Z, a-z,
+// 0-9 and '-', not starting or ending with '-'.
+func validHostLabel(label string) bool {
+	if len(label) < 1 || len(label) > maxHostLabel || label[0] == '-' || label[len(label)-1] == '-' {
+		return false
+	}
+	for i := 0; i < len(label); i++ {
+		c := label[i]
+		if !isASCIIAlnum(c) && c != '-' {
+			return false
+		}
+	}
+	return true
 }
 
 // OpenHAB is the openhab block of the configuration: whether and how PiMonitor
@@ -326,6 +416,7 @@ func Default() Config {
 			PollIntervalSeconds: 60,
 			HistoryWindowHours:  24,
 		},
+		UPS: UPS{Host: "localhost", Port: 3493},
 	}
 }
 
@@ -552,6 +643,9 @@ func (c Config) Validate() error {
 	if c.ProcessesTopN < 1 || c.ProcessesTopN > maxProcessesTopN {
 		return fmt.Errorf("processes_top_n must be between 1 and %d (got %v)", maxProcessesTopN, c.ProcessesTopN)
 	}
+	if err := c.UPS.validate(); err != nil {
+		return err
+	}
 	return c.OpenHAB.validate()
 }
 
@@ -763,7 +857,7 @@ func loadYAMLFile(path string, cfg *Config) error {
 // integerOptionNames are the YAML key paths of the int-typed options. The
 // decoder truncates a fractional value for them, so checkIntegerOptions
 // inspects each one before the real decode.
-var integerOptionNames = []string{"processes_top_n", "alerts.notify_max_retries", "openhab.poll_interval_seconds", "openhab.history_window_hours", "thresholds.openhab_things_offline_warn", "thresholds.openhab_things_offline_crit"}
+var integerOptionNames = []string{"processes_top_n", "alerts.notify_max_retries", "openhab.poll_interval_seconds", "openhab.history_window_hours", "thresholds.openhab_things_offline_warn", "thresholds.openhab_things_offline_crit", "ups.port"}
 
 // checkIntegerOptions decodes data a second time, with the same decoder and
 // so the same alias, merge-key and tag resolution, into float64 fields for the
@@ -779,6 +873,9 @@ func checkIntegerOptions(data []byte) error {
 			OpenHABThingsOfflineWarn *float64 `yaml:"openhab_things_offline_warn"`
 			OpenHABThingsOfflineCrit *float64 `yaml:"openhab_things_offline_crit"`
 		} `yaml:"thresholds"`
+		UPS struct {
+			Port *float64 `yaml:"port"`
+		} `yaml:"ups"`
 		OpenHAB struct {
 			PollIntervalSeconds *float64 `yaml:"poll_interval_seconds"`
 			HistoryWindowHours  *float64 `yaml:"history_window_hours"`
@@ -795,6 +892,7 @@ func checkIntegerOptions(data []byte) error {
 		"thresholds.openhab_things_offline_crit": shadow.Thresholds.OpenHABThingsOfflineCrit,
 		"openhab.poll_interval_seconds":          shadow.OpenHAB.PollIntervalSeconds,
 		"openhab.history_window_hours":           shadow.OpenHAB.HistoryWindowHours,
+		"ups.port":                               shadow.UPS.Port,
 	}
 	for _, name := range integerOptionNames {
 		v := values[name]

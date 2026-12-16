@@ -152,6 +152,10 @@ each: the double, where it lives and what it stands in for; how it behaves is re
   Authorization headers, a fake root with install paths and `/proc/<pid>` JVMs, and the collector built against
   them; `peerOwnerRecorder` and `writeProcNet` (`openhab_linux_test.go`) — a recording `PeerOwnerFunc` and fake
   `/proc/net/tcp*`
+- `fakeUPSD`/`newFakeUPSD`, `newUPSTestCollector` (`internal/collector/ups_test.go`) — NUT `upsd` on a loopback
+  TCP listener, recording command lines and peer addresses, answering from a script keyed by the exact line
+  (silent, early close or slow `LIST VAR` on demand) and counting overlapping polls; `waitIdle`/`waitAccepted` wait
+  at most 2 s, and the collector is built against it
 - `fakeProvider` and `openDashboard` with `dashboardInitScript` (`internal/web/testhelpers_test.go`) — the
   `MetricsProvider` behind a real `httpapi` server and the dashboard in a headless browser tab, with recorded
   timers, storage, canvas draws and strokes, page visibility and `fetch` calls; `pointsEvery` and

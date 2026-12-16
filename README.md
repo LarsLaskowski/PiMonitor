@@ -54,6 +54,12 @@ The Console Color theme, light and dark:
   ONLINE on request), Items, add-ons, version and uptime, read from its REST API on
   loopback, and a chart of its memory (RSS, JVM heap, restarts) over the last 24 hours
   (`openhab.history_window_hours`); hidden when openHAB is not installed
+- **UPS status** - optional (`ups.enabled`): a card with the state of a UPS
+  (on line, on battery, low battery), battery charge, estimated runtime and
+  load, read from a NUT `upsd` on this Pi or on another host in the LAN
+  (`ups.host`, `ups.port`, `ups.name`); read-only and anonymous over plain
+  TCP, so from another host the values cross the LAN unencrypted, can be
+  spoofed and are for display only
 - Short metric history (default: last 60 minutes) for sparklines,
   periodically snapshotted to a compact binary file so it survives
   restarts and reboots - no database
@@ -114,7 +120,9 @@ world-readable files under `/proc`, `/sys/class/thermal`,
 `/etc/os-release`, `/var/lib/dpkg/status`, the apt cache, Pi-hole's `/etc/pihole/versions`, and,
 for the optional openHAB status, openHAB's install directories, the
 `/proc` entries of its process and `/proc/net/tcp*` (plus loopback HTTP
-requests to openHAB itself), plus the read-only
+requests to openHAB itself), for the optional UPS status (only with
+`ups.enabled: true`) a read-only plain-TCP conversation with the NUT `upsd`
+at `ups.host`, plus the read-only
 `apt-cache dumpavail` command and the optional `vcgencmd` readings (for
 which the unit adds the service to the `video` group, needed to open
 `/dev/vcio_gencmd` / `/dev/vchiq` on Raspberry Pi OS). A separate, root-privileged systemd timer

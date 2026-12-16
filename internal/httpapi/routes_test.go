@@ -150,8 +150,22 @@ func fullSubResourceSnapshot() collector.Snapshot {
 			CacheAgeSeconds: 3600,
 			CheckedAt:       time.Date(2026, 7, 13, 10, 0, 0, 0, time.UTC),
 		},
+		UPS: collector.UPSStatus{
+			State:                       collector.UPSStateOK,
+			Name:                        "cp1000",
+			CheckedAt:                   ptrTo(time.Date(2026, 7, 13, 11, 59, 58, 0, time.UTC)),
+			StatusFlags:                 []string{"OL", "CHRG"},
+			BatteryChargePercent:        ptrTo(97.0),
+			BatteryChargeWarningPercent: ptrTo(20.0),
+			BatteryRuntimeSeconds:       ptrTo(2790.0),
+			LoadPercent:                 ptrTo(12.0),
+			InputVoltageVolts:           ptrTo(119.5),
+		},
 	}
 }
+
+// ptrTo returns a pointer to a copy of v.
+func ptrTo[T any](v T) *T { return &v }
 
 // TestMetricsSubResources_MatchFullSnapshot is the acceptance test for the
 // per-metric endpoints (issue #8): each must return exactly the
@@ -234,6 +248,55 @@ func TestMetricsSubResources_NoData(t *testing.T) {
 			}
 			if got := strings.TrimSpace(rec.Body.String()); got != tt.want {
 				t.Fatalf("GET %s body = %s, want %s", tt.path, got, tt.want)
+			}
+		})
+	}
+}
+
+// getMetricsBody serves one GET of path, fails t on a status other than 200
+// and returns the trimmed body.
+func getMetricsBody(t *testing.T, s *Server, path string) string {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET %s = %d, want 200", path, rec.Code)
+	}
+	return strings.TrimSpace(rec.Body.String())
+}
+
+// TestMetricsSubResources_UPS_AC1 checks that GET /api/v1/metrics/ups
+// serves the bytes of the ups key of GET /api/v1/metrics, for a populated
+// ok status and for the disabled one.
+func TestMetricsSubResources_UPS_AC1(t *testing.T) {
+	disabled := fullSubResourceSnapshot()
+	disabled.UPS = collector.UPSStatus{State: collector.UPSStateDisabled}
+	tests := []struct {
+		name string
+		snap collector.Snapshot
+		want string
+	}{
+		{"AC1 ok status with values", fullSubResourceSnapshot(), `{"state":"ok","name":"cp1000","checked_at":"2026-07-13T11:59:58Z",` +
+			`"status_flags":["OL","CHRG"],"battery_charge_percent":97,"battery_charge_warning_percent":20,` +
+			`"battery_runtime_seconds":2790,"load_percent":12,"input_voltage_volts":119.5}`},
+		{"AC1 disabled status", disabled, `{"state":"disabled"}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s, fm := newTestServer(Config{})
+			fm.snapshot = tt.snap
+			var full map[string]json.RawMessage
+			if err := json.Unmarshal([]byte(getMetricsBody(t, s, "/api/v1/metrics")), &full); err != nil {
+				t.Fatalf("unmarshal /api/v1/metrics: %v", err)
+			}
+
+			sub := getMetricsBody(t, s, "/api/v1/metrics/ups")
+
+			if got := string(full["ups"]); got != tt.want {
+				t.Fatalf("AC1 ups key of /api/v1/metrics = %s, want %s", got, tt.want)
+			}
+			if sub != tt.want {
+				t.Fatalf("AC1 GET /api/v1/metrics/ups body = %s, want %s (the ups key of /api/v1/metrics)", sub, tt.want)
 			}
 		})
 	}

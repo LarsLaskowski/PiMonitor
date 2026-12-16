@@ -123,4 +123,6 @@ once in the [area document](../areas/README.md) of the record's area, and the re
 | [0054](0054-sparkline-canvas-keeps-img-role.md) | The sparkline canvases keep their image role despite SonarQube's role rules | Accepted | 2026-12-06 |
 | [0055](0055-header-polling-state-announced-on-change-only.md) | A change of the polling state is announced through a separate status region, once per change | Accepted | 2026-12-06 |
 | [0056](0056-ok-marker-renders-alert-badge-level-ok.md) | The Console `OK` marker is the alert badge at level `ok`, visual only, and Load Average has none | Accepted | 2026-12-06 |
+| [0057](0057-ups-client-may-reach-a-configured-lan-host.md) | The NUT UPS client may connect to any host the operator configures | Accepted | 2026-12-15 |
+| [0058](0058-nut-client-built-from-protocol-document.md) | The NUT client is built from NUT's protocol document, without a real upsd sample | Accepted | 2026-12-15 |
 <!-- project:end index -->

@@ -270,6 +270,7 @@ type Snapshot struct {
 	System      SystemInfo         `json:"system"`
 	Updates     Updates            `json:"updates"`
 	Pihole      Pihole             `json:"pihole"`
+	UPS         UPSStatus          `json:"ups"`
 }
 
 // HistoryPoint is a single timestamped sample in a metric's ring buffer.
