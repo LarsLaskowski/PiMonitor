@@ -45,8 +45,10 @@ RestartSec=5
 # (AF_INET/AF_INET6 below); it needs no elevated privileges for that either.
 # When the UPS status is enabled (ups.enabled in config.yaml, false by
 # default) it also opens one read-only, anonymous TCP connection per poll to
-# the NUT upsd at ups.host:ups.port (any host, localhost by default; same
-# AF_INET/AF_INET6, no further directive). The one exception is the
+# the NUT upsd at ups.host:ups.port (any host, localhost by default; plain
+# TCP, so on a remote host the display-only values cross the LAN unencrypted
+# and can be spoofed, see SECURITY.md; same AF_INET/AF_INET6, no further
+# directive). The one exception is the
 # video group (SupplementaryGroups= above) for vcgencmd's device access.
 # Its only filesystem write access is the state directory below, where it
 # persists metric history across restarts (data_dir in config.yaml,

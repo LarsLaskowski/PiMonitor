@@ -72,8 +72,8 @@ the JSON shape in [`API.md`](../API.md#get-apiv1metrics).
 
 - Failures are logged as [0001](../decisions/0001-optional-sources-log-failures-once.md) says: a warning on the first
   failure and on each change of its text, debug while the same failure repeats, one info line on recovery. Each text
-  starts with `upsd <host>:<port>: ` and gives the cause or the error code, never bytes `upsd` sent beyond a validated
-  code.
+  starts with `upsd <host>:<port>: ` (an IPv6 host in brackets, such as `upsd [fd00::10]:3493: `) and gives the cause
+  or the error code, never bytes `upsd` sent beyond a validated code.
 
 ### The UPS card
 
@@ -84,11 +84,11 @@ the JSON shape in [`API.md`](../API.md#get-apiv1metrics).
   The label is `Low Battery` with `LB` and without `OL`, else `On Battery` with `OB`, else `On Line` with `OL`, else
   `Unknown`. Its level is `crit` with `Low Battery` or `FSD`; otherwise `warn` with `On Battery`, `Unknown` or any of
   `LB`, `RB`, `OVER`, `BYPASS`, `OFF`, `ALARM`; otherwise `ok`.
-- Rows follow: Battery (whole-number `%` with a bar), Runtime and Load (`%` with a bar). The charge text and bar are
+- Rows follow: Battery (whole-number `%` with a bar), Runtime (the duration format below, no bar) and Load (whole-number `%` with a bar). The charge text and bar are
   `crit` at or below `battery.charge.low`, else `warn` at or below `battery.charge.warning`; the runtime is `crit` at or
   below `battery.runtime.low`; a threshold `upsd` did not report is not applied; the load has no level. An absent
   value reads `–`.
-- Runtime reads `<s> s` below 60 s, `<m> min` below an hour and `<h> h <m> min` above, rounded down; a negative or
+- Runtime reads `<s> s` below 60 s, `<m> min` below an hour and `<h> h <m> min` from an hour on, rounded down; a negative or
   non-finite value reads `–`.
 - `unreachable` reads `Not reachable` and `error` reads `Error: <code>`, both at `warn` with no rows. The card shows its
   warning state at a `warn` or `crit` status line. All text from `upsd` is inserted as text nodes only.

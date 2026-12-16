@@ -140,10 +140,11 @@ hung openHAB can hold a poll for several seconds, the loop is separate from both
 `/healthz`. `GET /api/v1/openhab` and `GET /metrics` serve the last finished result, or `pending` before the first. Each finished poll also hands a sample
 (RSS, heap, a restart PID) to the collector, which stamps it under its lock and lets the next fast tick record it
 ([decision 0020](decisions/0020-openhab-points-recorded-by-next-fast-tick.md)). Behavior:
-[openHAB](areas/openhab.md). The one deviation from "no network access in the collector" (see the Pi-hole reasoning
-above) is loopback HTTP to openHAB, guarded in [decision 0013](decisions/0013-openhab-requests-only-to-loopback-http.md);
-the other is the optional NUT client (`ups.go`), a plain-TCP, anonymous, read-only conversation with the `upsd` at the
-operator's `ups.host` on its own poll loop beside the openHAB one ([decision 0057](decisions/0057-ups-client-may-reach-a-configured-lan-host.md),
+[openHAB](areas/openhab.md). The deviations from "no network access in the collector" (see the Pi-hole reasoning
+above) are loopback HTTP to openHAB, guarded in [decision 0013](decisions/0013-openhab-requests-only-to-loopback-http.md),
+and the optional NUT client (`ups.go`), a plain-TCP, anonymous, read-only conversation with the `upsd` at the
+operator's `ups.host` (any host, so on a remote one the display-only values cross the LAN unencrypted and can be
+spoofed) on its own poll loop beside the openHAB one ([decision 0057](decisions/0057-ups-client-may-reach-a-configured-lan-host.md),
 behavior: [UPS](areas/ups.md)).
 
 **Snapshot + history, guarded by one `sync.RWMutex`.** `Collector.latest` holds the most
