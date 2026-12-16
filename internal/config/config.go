@@ -196,7 +196,73 @@ func (u UPS) Address() string {
 // ValidUPSName reports whether name is acceptable as a UPS name in a NUT
 // command.
 func ValidUPSName(name string) bool {
-	return false
+	if len(name) < 1 || len(name) > maxUPSNameLen {
+		return false
+	}
+	for i := 0; i < len(name); i++ {
+		c := name[i]
+		if !isASCIIAlnum(c) && c != '.' && c != '_' && c != '-' {
+			return false
+		}
+	}
+	return true
+}
+
+const (
+	maxUPSNameLen  = 64
+	maxHostNameLen = 253
+	maxHostLabel   = 63
+)
+
+// validate checks the ups block. It runs regardless of Enabled so a typo is
+// caught at startup.
+func (u UPS) validate() error {
+	if !validUPSHost(u.Host) {
+		return fmt.Errorf("ups.host must be a host name or an IP address without scheme, port or path (got \"%s\")", u.Host)
+	}
+	if u.Port < 1 || u.Port > 65535 {
+		return fmt.Errorf("ups.port must be between 1 and 65535 (got %d)", u.Port)
+	}
+	if u.Name != "" && !ValidUPSName(u.Name) {
+		return fmt.Errorf("ups.name must be empty or 1 to %d characters from A-Z, a-z, 0-9, '.', '_' and '-' (got \"%s\")", maxUPSNameLen, u.Name)
+	}
+	return nil
+}
+
+// validUPSHost reports whether host is an IP literal without zone or an
+// RFC 1123 host name.
+func validUPSHost(host string) bool {
+	if addr, err := netip.ParseAddr(host); err == nil {
+		return addr.Zone() == ""
+	}
+	if len(host) < 1 || len(host) > maxHostNameLen {
+		return false
+	}
+	for _, label := range strings.Split(host, ".") {
+		if !validHostLabel(label) {
+			return false
+		}
+	}
+	return true
+}
+
+func isASCIIAlnum(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
+}
+
+// validHostLabel reports whether label is 1 to 63 characters of A-Z, a-z,
+// 0-9 and '-', not starting or ending with '-'.
+func validHostLabel(label string) bool {
+	if len(label) < 1 || len(label) > maxHostLabel || label[0] == '-' || label[len(label)-1] == '-' {
+		return false
+	}
+	for i := 0; i < len(label); i++ {
+		c := label[i]
+		if !isASCIIAlnum(c) && c != '-' {
+			return false
+		}
+	}
+	return true
 }
 
 // OpenHAB is the openhab block of the configuration: whether and how PiMonitor
@@ -576,6 +642,9 @@ func (c Config) Validate() error {
 	}
 	if c.ProcessesTopN < 1 || c.ProcessesTopN > maxProcessesTopN {
 		return fmt.Errorf("processes_top_n must be between 1 and %d (got %v)", maxProcessesTopN, c.ProcessesTopN)
+	}
+	if err := c.UPS.validate(); err != nil {
+		return err
 	}
 	return c.OpenHAB.validate()
 }
