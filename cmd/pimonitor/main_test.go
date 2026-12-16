@@ -457,6 +457,36 @@ func TestCollectorConfig_OpenHAB_AC11(t *testing.T) {
 	}
 }
 
+func TestCollectorConfig_UPS_AC5(t *testing.T) {
+	tests := []struct {
+		name        string
+		ups         config.UPS
+		wantAddress string
+	}{
+		{"AC5 default is disabled", config.Default().UPS, "localhost:3493"},
+		{"AC5 enabled with a name", config.UPS{Enabled: true, Host: "192.168.1.10", Port: 3494, Name: "myups"}, "192.168.1.10:3494"},
+		{"AC5 enabled with a bare IPv6 literal", config.UPS{Enabled: true, Host: "fd00::10", Port: 3493}, "[fd00::10]:3493"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := config.Default()
+			cfg.PollIntervalSeconds = 7
+			cfg.UPS = tc.ups
+
+			got := collectorConfig(cfg, nil).UPS
+
+			checkMappedFields(t, []mappedField{
+				{"UPS.Enabled", got.Enabled, tc.ups.Enabled},
+				{"UPS.Address", got.Address, tc.wantAddress},
+				{"UPS.Name", got.Name, tc.ups.Name},
+				{"UPS.Interval", got.Interval, 7 * time.Second},
+				{"UPS.Timeout", got.Timeout, time.Duration(0)}, // zero is the 5 s bound
+				{"UPS.Now is nil", got.Now == nil, true},
+			})
+		})
+	}
+}
+
 // getBody serves one GET of path and returns the status code and body.
 func getBody(h http.Handler, path string) (int, string) {
 	rec := httptest.NewRecorder()

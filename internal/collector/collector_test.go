@@ -2872,3 +2872,38 @@ func TestCollector_Run_UPSDoesNotDelayTicks_AC6(t *testing.T) {
 		t.Fatalf("AC6 UPS state during the hung first poll = %q, want %q", got, UPSStatePending)
 	}
 }
+
+func TestCollector_Snapshot_UPSDisabled_AC5(t *testing.T) {
+	f := newFakeUPSD(t)
+	f.serveFixture()
+	c := New(Config{
+		FastInterval:    10 * time.Millisecond,
+		SlowInterval:    time.Hour,
+		HistoryCapacity: 10,
+		UPS:             UPSConfig{Enabled: false, Address: f.addr(), Name: "cp1000", Interval: time.Millisecond, Timeout: time.Second},
+	}, nil)
+	if got := mustJSON(t, c.Snapshot().UPS); got != `{"state":"disabled"}` {
+		t.Fatalf("AC5 UPS before Run = %s, want {\"state\":\"disabled\"}", got)
+	}
+
+	stop := startRun(t, c)
+	first := waitWithin(2*time.Second, func() bool { return !c.Snapshot().Timestamp.IsZero() })
+	firstAt := c.Snapshot().Timestamp
+	ticked := waitWithin(2*time.Second, func() bool { return c.Snapshot().Timestamp.After(firstAt) })
+	snap := c.Snapshot()
+	stop()
+
+	if !first || !ticked {
+		t.Fatal("AC5 Run produced fewer than two fast ticks within 4 s, want ticks while the UPS read is off")
+	}
+	var full map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(mustJSON(t, snap)), &full); err != nil {
+		t.Fatalf("unmarshal snapshot: %v", err)
+	}
+	if got := string(full["ups"]); got != `{"state":"disabled"}` {
+		t.Fatalf("AC5 snapshot ups with ups.enabled false = %s, want {\"state\":\"disabled\"}", got)
+	}
+	if accepted, _ := f.counts(); accepted != 0 {
+		t.Fatalf("AC5 fake upsd accepted %d connections with ups.enabled false, want 0", accepted)
+	}
+}

@@ -1711,6 +1711,39 @@ func validateUPS(set func(*UPS)) error {
 	return cfg.Validate()
 }
 
+func TestDefault_UPS_AC8(t *testing.T) {
+	want := UPS{Enabled: false, Host: "localhost", Port: 3493, Name: ""}
+	t.Run("AC8 Default", func(t *testing.T) {
+		got := Default().UPS
+
+		if got != want {
+			t.Fatalf("Default().UPS = %+v, want %+v", got, want)
+		}
+		if addr := got.Address(); addr != "localhost:3493" {
+			t.Fatalf("Default().UPS.Address() = %q, want localhost:3493", addr)
+		}
+		checkErrText(t, Default().Validate(), "")
+	})
+	files := []struct {
+		name string
+		yaml string
+		want UPS
+	}{
+		{"AC8 file without ups block keeps the defaults", "poll_interval_seconds: 2\n", want},
+		{"AC8 enabled alone keeps host, port and name", "ups:\n  enabled: true\n", UPS{Enabled: true, Host: "localhost", Port: 3493}},
+	}
+	for _, tt := range files {
+		t.Run(tt.name, func(t *testing.T) {
+			result, err := loadYAMLText(t, tt.yaml)
+
+			checkErrText(t, err, "")
+			if got := result.Config.UPS; got != tt.want {
+				t.Fatalf("UPS = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestValidate_UPS_AC8(t *testing.T) {
 	host := func(v string) func(*UPS) { return func(u *UPS) { u.Host = v } }
 	port := func(v int) func(*UPS) { return func(u *UPS) { u.Port = v } }

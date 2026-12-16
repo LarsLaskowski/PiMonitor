@@ -550,6 +550,8 @@ func TestSplitNUTLine_AC2(t *testing.T) {
 		{"AC2 unterminated quote", `VAR u x "open`, nil, false},
 		{"AC2 trailing backslash", `VAR u x a\`, nil, false},
 		{"AC2 trailing backslash in quotes", `VAR u x "a\`, nil, false},
+		{"AC2 text right after the closing quote", `VAR u x "1"b`, nil, false},
+		{"AC2 comment right after the closing quote", `VAR u x "1"# c`, []string{"VAR", "u", "x", "1"}, true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -656,6 +658,8 @@ func TestUPSCollector_Poll_Discovery_AC3(t *testing.T) {
 		{"AC3 listed name with space", "BEGIN LIST UPS\nUPS \"a b\" \"A\"\nEND LIST UPS\n", UPSErrorInvalidResponse},
 		{"AC3 listed name with semicolon", "BEGIN LIST UPS\nUPS x;y \"A\"\nEND LIST UPS\n", UPSErrorInvalidResponse},
 		{"AC3 listed name of 65 characters", "BEGIN LIST UPS\nUPS " + strings.Repeat("a", 65) + " \"A\"\nEND LIST UPS\n", UPSErrorInvalidResponse},
+		{"AC3 ERR answer to LIST UPS", "ERR ACCESS-DENIED\n", "ACCESS-DENIED"},
+		{"AC3 non-NUT answer to LIST UPS", "HTTP/1.1 400 Bad Request\n", UPSErrorInvalidResponse},
 	}
 	for _, tc := range failures {
 		t.Run(tc.name, func(t *testing.T) { checkUPSDiscoveryFailure(t, tc.list, tc.want) })
@@ -921,5 +925,40 @@ func checkUPSLogLines(t *testing.T, out, addr string) {
 	}
 	if n != 5 {
 		t.Fatalf("AC7 %d UPS log lines, want 5; log:\n%s", n, out)
+	}
+}
+
+func TestUPSCollector_Poll_DefaultTimeout_AC4(t *testing.T) {
+	f := newFakeUPSD(t)
+	f.setSilent(true)
+	c, buf := newUPSTestCollector(f.addr(), "cp1000", withUPSTimeout(0))
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+
+	c.Poll(ctx)
+
+	if got := c.Status(); got.State != UPSStateUnreachable || got.Error != "" {
+		t.Fatalf("AC4 state, error = %q, %q, want %q, \"\"", got.State, got.Error, UPSStateUnreachable)
+	}
+	want := "upsd " + f.addr() + ": no complete answer within 5s"
+	if !strings.Contains(buf.String(), want) {
+		t.Fatalf("AC4 log = %q, want a line holding %q (zero Timeout is the 5 s bound)", buf.String(), want)
+	}
+}
+
+func TestUPSCollector_Run_ZeroInterval_AC6(t *testing.T) {
+	f := newFakeUPSD(t)
+	f.serveFixture()
+	c, _ := newUPSTestCollector(f.addr(), "cp1000", withUPSInterval(0))
+
+	stop := startUPSRun(t, c)
+	ok := waitWithin(2*time.Second, func() bool { return c.Status().State == UPSStateOK })
+	stop()
+
+	if !ok {
+		t.Fatalf("AC6 state with Interval 0 = %q 2 s after Run, want %q from the poll at startup", c.Status().State, UPSStateOK)
+	}
+	if accepted, _ := f.counts(); accepted != 1 {
+		t.Fatalf("AC6 connections with Interval 0 = %d, want 1 (the 5 s default interval, not a busy loop)", accepted)
 	}
 }
