@@ -26,6 +26,7 @@
   --accent-disks: #0e7490;
   --accent-network: #be185d;
   --accent-openhab: #0369a1;
+  --accent-ups: #4d7c0f;
   --chip-tint: 12%;
   --pill-tint: 20%;
   --btn-tint: 8%;
@@ -85,6 +86,7 @@
   --accent-disks: #22d3ee;
   --accent-network: #f472b6;
   --accent-openhab: #38bdf8;
+  --accent-ups: #84cc16;
   --chip-tint: 16%;
   --pill-tint: 20%;
   --btn-tint: 14%;
@@ -141,6 +143,7 @@
     --accent-disks: #22d3ee;
     --accent-network: #f472b6;
     --accent-openhab: #38bdf8;
+    --accent-ups: #84cc16;
     --chip-tint: 16%;
     --pill-tint: 20%;
     --btn-tint: 14%;
@@ -201,6 +204,7 @@
   --accent-disks: #111418;
   --accent-network: #111418;
   --accent-openhab: #111418;
+  --accent-ups: #111418;
   --chip-tint: 0%;
   --pill-tint: 20%;
   --btn-tint: 0%;
@@ -256,6 +260,7 @@
   --accent-disks: #e6e8eb;
   --accent-network: #e6e8eb;
   --accent-openhab: #e6e8eb;
+  --accent-ups: #e6e8eb;
   --chip-tint: 0%;
   --pill-tint: 20%;
   --btn-tint: 0%;
@@ -312,6 +317,7 @@
     --accent-disks: #e6e8eb;
     --accent-network: #e6e8eb;
     --accent-openhab: #e6e8eb;
+    --accent-ups: #e6e8eb;
     --chip-tint: 0%;
     --pill-tint: 20%;
     --btn-tint: 0%;
@@ -370,6 +376,7 @@
   --accent-disks: #c2255c;
   --accent-network: #c2255c;
   --accent-openhab: #c2255c;
+  --accent-ups: #c2255c;
   --chip-tint: 11%;
   --pill-tint: 16%;
   --btn-tint: 8%;
@@ -425,6 +432,7 @@
   --accent-disks: #f06595;
   --accent-network: #f06595;
   --accent-openhab: #f06595;
+  --accent-ups: #f06595;
   --chip-tint: 15%;
   --pill-tint: 18%;
   --btn-tint: 14%;
@@ -481,6 +489,7 @@
     --accent-disks: #f06595;
     --accent-network: #f06595;
     --accent-openhab: #f06595;
+    --accent-ups: #f06595;
     --chip-tint: 15%;
     --pill-tint: 18%;
     --btn-tint: 14%;
@@ -524,6 +533,7 @@
   --accent-disks: #0d9488;
   --accent-network: #0284c7;
   --accent-openhab: #0891b2;
+  --accent-ups: #0284c7;
   --card-spark-fill-alpha: 0.12;
   --strip-tint: 5%;
   --track-tint: 14%;
@@ -540,6 +550,7 @@
   --accent-disks: #2dd4bf;
   --accent-network: #38bdf8;
   --accent-openhab: #22d3ee;
+  --accent-ups: #38bdf8;
   --card-spark-fill-alpha: 0.14;
   --strip-tint: 7%;
   --track-tint: 14%;
@@ -557,6 +568,7 @@
     --accent-disks: #2dd4bf;
     --accent-network: #38bdf8;
     --accent-openhab: #22d3ee;
+    --accent-ups: #38bdf8;
     --card-spark-fill-alpha: 0.14;
     --strip-tint: 7%;
     --track-tint: 14%;
@@ -810,6 +822,7 @@ main {
 .accent-disks { --card-accent: var(--accent-disks); }
 .accent-network { --card-accent: var(--accent-network); }
 .accent-openhab { --card-accent: var(--accent-openhab); }
+.accent-ups { --card-accent: var(--accent-ups); }
 
 .card-warn {
   border-color: var(--warn);

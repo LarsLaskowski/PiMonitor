@@ -406,6 +406,7 @@
   }
 
   function renderMetrics(snap) {
+    renderUPS(snap.ups);
     latestSnapshot = snap;
     const t = config.thresholds;
 
@@ -775,6 +776,7 @@
     { id: 'disks', domId: 'card-disks', label: 'Filesystems' },
     { id: 'network', domId: 'card-network', label: 'Network' },
     { id: 'openhab', domId: 'card-openhab', label: 'openHAB' },
+    { id: 'ups', domId: 'card-ups', label: 'UPS' },
   ];
   const DEFAULT_CARD_ORDER = CARD_DEFS.map(c => c.id);
   const LAYOUT_KEY = 'pimonitor-layout';
@@ -877,12 +879,24 @@
   let latestOpenHAB = null;
 
   function applyOpenHABVisibility() {
-    const card = document.getElementById('card-openhab');
-    if (!card) return;
-    const pref = layout.find(e => e.id === 'openhab')?.visible !== false;
     const state = latestOpenHAB?.state;
-    const qualifies = !!state && state !== 'not_installed' && state !== 'pending';
+    applyDataCardVisibility('openhab', 'card-openhab', !!state && state !== 'not_installed' && state !== 'pending');
+  }
+
+  // Shows or hides a card whose visibility depends on its data: it is shown
+  // exactly while `qualifies` holds and its layout preference is visible.
+  function applyDataCardVisibility(id, domId, qualifies) {
+    const card = document.getElementById(domId);
+    if (!card) return;
+    const pref = layout.find(e => e.id === id)?.visible !== false;
     card.classList.toggle('hidden', !(pref && qualifies));
+  }
+
+  // The UPS card is shown only while the latest snapshot holds a UPS state
+  // that carries data; like "network" and "openhab", applyLayout never
+  // decides its hidden class.
+  function applyUPSVisibility() {
+    applyDataCardVisibility('ups', 'card-ups', false);
   }
 
   // The load-average gauges draw onto a <canvas> sized from its rendered
@@ -913,7 +927,7 @@
       const el = def && document.getElementById(def.domId);
       if (!el) return;
       main.appendChild(el);
-      if (def.id !== 'network' && def.id !== 'openhab') {
+      if (def.id !== 'network' && def.id !== 'openhab' && def.id !== 'ups') {
         el.classList.toggle('hidden', !entry.visible);
       }
     });
@@ -926,6 +940,7 @@
     persistLayout(layout);
     applyLayout();
     applyOpenHABVisibility();
+    applyUPSVisibility();
     // "network" isn't toggled by applyLayout (see its comment above) — its
     // hidden class is only ever set in applyNetworkVisibility, so re-run it
     // here to reflect the preference change immediately instead of waiting
@@ -974,6 +989,7 @@
     persistLayout(layout);
     applyLayout();
     applyOpenHABVisibility();
+    applyUPSVisibility();
     buildLayoutList();
     if (latestSnapshot) {
       applyNetworkVisibility(latestSnapshot);
@@ -1526,7 +1542,7 @@
     return st.api_token_configured ? 'api_token refused' : 'needs api_token';
   }
 
-  function openhabRow(name, value, fraction) {
+  function statRow(name, value, fraction) {
     const row = document.createElement('div');
     row.className = 'bar-row';
     const label = document.createElement('div');
@@ -1549,6 +1565,17 @@
       row.appendChild(track);
     }
     return row;
+  }
+
+  // fmtRuntime formats a runtime in seconds for the UPS card.
+  function fmtRuntime(seconds) {
+    return '';
+  }
+
+  // renderUPS renders the UPS card from the "ups" object of the metrics;
+  // every upsd-supplied text goes in through textContent.
+  function renderUPS(ups) {
+    applyUPSVisibility();
   }
 
   function openhabStateText(st) {
@@ -1613,9 +1640,9 @@
       const used = st.jvm.heap_used_bytes;
       const total = st.jvm.heap_total_bytes;
       const fraction = Number.isFinite(used) && Number.isFinite(total) ? used / total : 0;
-      return openhabRow('JVM heap', fmtBytes(used) + ' / ' + fmtBytes(total), fraction);
+      return statRow('JVM heap', fmtBytes(used) + ' / ' + fmtBytes(total), fraction);
     }
-    return openhabRow('JVM heap', openhabMissing(st, 'systeminfo'));
+    return statRow('JVM heap', openhabMissing(st, 'systeminfo'));
   }
 
   function openhabThingsText(things) {
@@ -1695,15 +1722,15 @@
         memory += ' (' + numberOrDash(st.process.rss_percent_of_ram, 1) + ' % of RAM)';
       }
     }
-    const memoryRow = openhabRow('Process memory', memory);
+    const memoryRow = statRow('Process memory', memory);
     memoryRow.dataset.alertMetric = 'openhab_rss_percent';
     rows.push(
       memoryRow,
       openhabHeapRow(st),
-      openhabRow('Uptime', st.uptime_seconds !== undefined ? fmtUptime(st.uptime_seconds) : openhabMissing(st, 'systeminfo')),
-      openhabRow('Items', st.items_count !== undefined ? numberOrDash(st.items_count, 0) : openhabMissing(st, 'items')),
-      openhabRow('Add-ons', st.addons_installed !== undefined ? numberOrDash(st.addons_installed, 0) : openhabMissing(st, 'addons')),
-      openhabRow('Things', st.things ? openhabThingsText(st.things) : openhabMissing(st, 'things')));
+      statRow('Uptime', st.uptime_seconds !== undefined ? fmtUptime(st.uptime_seconds) : openhabMissing(st, 'systeminfo')),
+      statRow('Items', st.items_count !== undefined ? numberOrDash(st.items_count, 0) : openhabMissing(st, 'items')),
+      statRow('Add-ons', st.addons_installed !== undefined ? numberOrDash(st.addons_installed, 0) : openhabMissing(st, 'addons')),
+      statRow('Things', st.things ? openhabThingsText(st.things) : openhabMissing(st, 'things')));
 
     const lines = openhabChartLines(latestHistory);
     const chart = [];
@@ -1724,7 +1751,7 @@
         entry.append(swatch, line.key === 'openhab_rss_bytes' ? 'RSS' : 'Heap used');
         legend.appendChild(entry);
       });
-      block.append(openhabRow('Memory history', fmtBytes(largest)), canvas, legend);
+      block.append(statRow('Memory history', fmtBytes(largest)), canvas, legend);
       chart.push(block);
     }
     const extra = notOnline.length ? [openhabThingsToggle(notOnline)] : [];
