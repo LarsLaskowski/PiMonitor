@@ -48,10 +48,10 @@ limits, patterns or sequences.
 - Outbound calls: webhook delivery (`text/template` bodies with the `json` helper, retries, per-webhook queues, whose default payload carries openHAB Thing UIDs and labels) in
   `internal/alert/notify.go` — [Notifications](../docs/areas/notifications.md); the openHAB REST client
   (`internal/collector/openhab.go`): loopback `http` only, `base_url` guarded at startup
-  (`internal/config/config.go`) and again at connect time, no proxy, no redirect, 5 s timeout, 8 MiB body limit;
-  the NUT UPS client (`internal/collector/ups.go`): plain TCP, anonymous, read-only, to the operator's `ups.host`,
-  fixed commands (`LIST UPS`, `LIST VAR <validated name>`, `LOGOUT`), 5 s and 64 KiB per poll
-  ([0057](../docs/decisions/0057-ups-client-may-reach-a-configured-lan-host.md), [UPS](../docs/areas/ups.md))
+  (`internal/config/config.go`) and again at connect time, no proxy, no redirect, 5 s timeout, 8 MiB body limit
+- NUT UPS client (`internal/collector/ups.go`): plain TCP, anonymous, read-only, to the operator's `ups.host`, fixed
+  commands, validated UPS name — [UPS](../docs/areas/ups.md),
+  [0057](../docs/decisions/0057-ups-client-may-reach-a-configured-lan-host.md)
 - openHAB API token: `openhab.api_token` / `PIMONITOR_OPENHAB_TOKEN` (`internal/config/config.go`,
   `internal/collector/openhab.go`, `openhab_linux.go`): sent only as a bearer header to `base_url`, only over a
   connection whose server side runs as the owner of `/var/lib/openhab` (looked up in `/proc/net/tcp*`), never
