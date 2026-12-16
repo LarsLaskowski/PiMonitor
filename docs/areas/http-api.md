@@ -45,7 +45,7 @@ here.
 | ----- | ---------- | ------------------------------------------------------------ |
 | `GET /healthz` | always | no |
 | `GET /api/v1/metrics` | always | yes |
-| `GET /api/v1/metrics/cpu`, `/temperature`, `/memory`, `/disks`, `/network`, `/updates`, `/pihole` | always | yes |
+| `GET /api/v1/metrics/cpu`, `/temperature`, `/memory`, `/disks`, `/network`, `/updates`, `/pihole`, `/ups` | always | yes |
 | `GET /api/v1/metrics/history` | always | yes |
 | `GET /api/v1/alerts` | always | yes |
 | `GET /api/v1/config` | always | yes |

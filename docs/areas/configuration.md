@@ -23,7 +23,7 @@ here instead of restating them.
 
 ### Config file
 
-- The file is YAML: one mapping whose keys are the option keys below; `thresholds`, `alerts` and `openhab` are nested mappings,
+- The file is YAML: one mapping whose keys are the option keys below; `thresholds`, `alerts`, `openhab` and `ups` are nested mappings,
   `alerts.webhooks` is a list of mappings. Implemented in `internal/config/config.go`.
 - An option omitted from the file, or given the YAML null value (`~`), keeps its default. An empty or comment-only
   file is valid and yields all defaults.
@@ -33,7 +33,7 @@ here instead of restating them.
 - A key given twice in the same mapping is an error.
 - A value of the wrong YAML type is an error, for example a quoted string (`"5"`) for a number option or a list for a
   string option. An unquoted scalar is accepted for a string option and taken as its text.
-- A fractional or non-finite value for an integer option (`processes_top_n`, `alerts.notify_max_retries`, `openhab.poll_interval_seconds`, `openhab.history_window_hours`, `thresholds.openhab_things_offline_warn`, `thresholds.openhab_things_offline_crit`) is an error
+- A fractional or non-finite value for an integer option (`processes_top_n`, `alerts.notify_max_retries`, `openhab.poll_interval_seconds`, `openhab.history_window_hours`, `ups.port`, `thresholds.openhab_things_offline_warn`, `thresholds.openhab_things_offline_crit`) is an error
   while the file is read, also when it arrives through an alias, a merge key or an explicit `!!float` tag; the
   decoder would otherwise truncate it.
 - Only the first YAML document of the file is read; further documents after a `---` separator are ignored.
@@ -140,6 +140,18 @@ The values of this section are validated even while `openhab.enabled` is `false`
 | `openhab.poll_interval_seconds` | integer | `60` | 60 to 86400 | Time between openHAB polls. |
 | `openhab.history_window_hours` | integer | `24` | 1 to 168; checked even while `openhab.enabled` is `false`; the error reads `openhab.history_window_hours must be between 1 and 168 (got <value>)` | How long the openHAB memory history is kept, independently of `history_window_minutes`; each of its series holds at most `openhab.history_window_hours` × 3600 / `openhab.poll_interval_seconds` points, at least 1 (1,440 at the defaults, 10,080 at most) ([History](history.md)). Also reported by `GET /api/v1/openhab`. |
 
+#### `ups`
+
+The values of this section are validated even while `ups.enabled` is `false`. The read itself, its states and the
+remote-host limit are described in [UPS](ups.md); it is polled every `poll_interval_seconds`.
+
+| Key | Type | Default | Valid values | Meaning |
+| --- | ---- | ------- | ------------ | ------- |
+| `ups.enabled` | boolean | `false` | `true` or `false` | Reads the status of a UPS from a NUT `upsd`; while `false` nothing connects. |
+| `ups.host` | string | `localhost` | an RFC 1123 host name or an IP literal, bare (`::1` and `fd00::10` pass); a scheme, a port, a path, brackets or a zone (`fe80::1%eth0`) are rejected | Host of the `upsd`; any host, not only loopback. |
+| `ups.port` | integer | `3493` | 1 to 65535 | TCP port of the `upsd`. |
+| `ups.name` | string | `""` | empty or 1 to 64 characters from `A-Z`, `a-z`, `0-9`, `.`, `_` and `-` | Name of the UPS on the `upsd`; empty uses the only UPS it lists. |
+
 #### `alerts`
 
 The values of this section are validated even while `alerts.enabled` is `false`.
@@ -204,6 +216,10 @@ The values of this section are validated even while `alerts.enabled` is `false`.
   `openhab.base_url must be an http URL with a loopback host (127.0.0.0/8, ::1 or localhost) and no user, path, query or fragment`,
   `openhab.poll_interval_seconds must be between 60 and 86400 (got <value>)` and
   `openhab.api_token must not contain whitespace or control characters`.
+- An invalid `ups` option fails with its own text, also while `ups.enabled` is `false`:
+  `ups.host must be a host name or an IP address without scheme, port or path (got "<value>")`,
+  `ups.port must be between 1 and 65535 (got <value>)` and
+  `ups.name must be empty or 1 to 64 characters from A-Z, a-z, 0-9, '.', '_' and '-' (got "<value>")`.
 - After validation, each webhook `template` is parsed; a template that does not parse ends startup.
 - A startup failure writes one line `pimonitor: <reason>` to standard error and exits with status 1 before any
   port is opened or any metric is collected. The reason names the option, for example

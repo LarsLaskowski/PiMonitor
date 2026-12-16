@@ -55,8 +55,8 @@ sizes and contrast. The user viewing the Pi in a browser relies on it. What the 
   without `!important`. Its light `--ok-ink` is `#166534`, darker than Clear's, so the Pi-hole pill reaches 4.5:1
   ([0045](../decisions/0045-berry-light-ok-ink-darker-for-pill-contrast.md)); its dark `--shadow` is
   `0 0 0 transparent`, like Console's.
-- Console Color has three blocks that hold only what differs from Console's: ten per-card accents from blue, sky, cyan and teal
-  only (light, then dark: system and load and memory `#2563eb`/`#60a5fa`, updates and network `#0284c7`/`#38bdf8`,
+- Console Color has three blocks that hold only what differs from Console's: eleven per-card accents from blue, sky, cyan and teal
+  only (light, then dark: system and load and memory `#2563eb`/`#60a5fa`, updates, network and UPS `#0284c7`/`#38bdf8`,
   uptime and temperature and disks `#0d9488`/`#2dd4bf`, CPU and openHAB `#0891b2`/`#22d3ee`), `--card-spark-fill-alpha` 0.12
   (light) or 0.14 (dark), `--strip-tint` 5 % (light) or 7 % (dark) and `--track-tint` 14 % (the rest comes from Console's blocks); the two dark blocks are
   identical, and `--accent` and `--ok-fill` stay the mode's `--text` hex on the root. It takes every Console rule

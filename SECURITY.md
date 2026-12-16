@@ -57,6 +57,21 @@ reporters and reviewers have context:
   connection is checked against a loopback address again when it is made, no proxy is used, redirects are not
   followed, each request has a 5 s timeout and at most 8 MiB of a response is read. See
   [decision 0013](docs/decisions/0013-openhab-requests-only-to-loopback-http.md).
+- **The UPS status makes the service a TCP client of the `upsd` the operator names, and nothing else changes.** Only
+  with `ups.enabled: true` (the default is `false`) the service connects to `ups.host:ups.port` (default
+  `localhost:3493`; any host, so a UPS on another Pi works) once per `poll_interval_seconds`. It sends only
+  `LIST UPS`, `LIST VAR <name>` and `LOGOUT`, where `<name>` is 1 to 64 characters from `A-Z`, `a-z`, `0-9`, `.`, `_`
+  and `-`, from the configuration or from the list `upsd` returned; it never sends a login, `SET` or `INSTCMD`, and no
+  credential exists in the configuration. A poll lasts at most 5 s and reads at most 64 KiB, on one connection and one
+  poll at a time; an answer off the NUT framing is an error and shows as no values. The conversation is plain TCP,
+  unauthenticated and unencrypted: on a remote host the values cross the LAN in clear text and can be read or
+  spoofed by anyone on the path, and a local user who binds the port while `upsd` is down can answer in its place.
+  The values (state, charge, runtime, load, voltages) are display-only, with no alert or action behind them; a spoofed
+  one can mislead a reader and does no more. They reach the dashboard only as text nodes. Because nothing secret is
+  sent, the loopback-only rule of the openHAB client does not apply
+  ([decision 0057](docs/decisions/0057-ups-client-may-reach-a-configured-lan-host.md)); the failure log lines name the
+  configured host and port. Leave `ups.enabled` at `false` on a Pi that is no NUT client, and point `ups.host` only
+  at a host you trust.
 - **The openHAB API token** (`openhab.api_token` in the config file, mode `640 root:pimonitor`, or
   `PIMONITOR_OPENHAB_TOKEN`, loadable from the same restricted `EnvironmentFile=`) is sent only as an
   `Authorization: Bearer` header to `base_url`, only when set, and only over a connection whose server side runs as

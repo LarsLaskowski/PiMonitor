@@ -110,7 +110,7 @@ has no server-side state of its own.
   new time and not for a repeated state, so a screen reader hears a change once
   ([0055](../decisions/0055-header-polling-state-announced-on-change-only.md)).
 - Text that comes from the server (mountpoints, interface names, package names and versions, Pi-hole versions,
-  host name, kernel, distribution, model, openHAB's version and its Thing labels, UIDs and status texts) is inserted only as text nodes; the host name also goes to `document.title`
+  host name, kernel, distribution, model, openHAB's version and its Thing labels, UIDs and status texts, the UPS status flags and error code) is inserted only as text nodes; the host name also goes to `document.title`
   and the `title` property of its header element. The page script never assigns non-empty content to `innerHTML`;
   clearing a container with an empty string is the only allowed use. `internal/web/xss_test.go` fails the build
   otherwise.
@@ -235,16 +235,16 @@ has no server-side state of its own.
 ### Card layout
 
 - The cards are System, Updates, Uptime, CPU Usage, Load Average, Temperature, Memory & Swap, Filesystems,
-  Network and openHAB, in that default order. The layout dialog lets the user hide, show and move each card one place up or
+  Network, openHAB and UPS, in that default order. The layout dialog lets the user hide, show and move each card one place up or
   down, and reset to the default. Changes take effect immediately; a card that becomes visible has its charts and
   gauges redrawn at their new size at once.
 - The layout is stored per browser in `localStorage` under `pimonitor-layout` as a JSON array of
   `{ "id": <card id>, "visible": <bool> }` in display order, with the card ids `system`, `updates`, `uptime`, `cpu`,
-  `load`, `temperature`, `memory`, `disks`, `network`, `openhab`. There is no server-side layout.
+  `load`, `temperature`, `memory`, `disks`, `network`, `openhab`, `ups`. There is no server-side layout.
 - A stored layout is reconciled on every load: unknown ids and duplicates are dropped, and a known card missing from
   it is appended, visible. A missing or unreadable value means the default layout.
-- Like the Network card, the openHAB card is shown only when its data allows it as well as its layout preference: a
-  hidden preference keeps it hidden in every state.
+- Like the Network card, the openHAB card and the UPS card (rules in [UPS](ups.md#the-ups-card)) are shown only when
+  their data allows it as well as their layout preference: a hidden preference keeps them hidden in every state.
 - With `network_enabled` false the Network card's visibility checkbox is disabled and labelled "(disabled on
   server)"; the card can still be moved.
 - The dialog's first section is the Theme group of [Theme](dashboard-look.md#theme); the layout reset leaves it unchanged.

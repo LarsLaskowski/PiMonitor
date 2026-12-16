@@ -28,6 +28,8 @@ under [`areas/`](areas/README.md); this document links them instead of repeating
   tokens, and the look of values, bars, gauges, cards and icons.
 - [openHAB](areas/openhab.md) — detecting a local openHAB, its states and values, the poll cadence, the loopback-only
   requests and the handling of its API token.
+- [UPS](areas/ups.md) — the read-only status of a UPS from a NUT `upsd` at a configured host: its poll, states, limits
+  and the plain-text remote-host limit.
 - [Configuration](areas/configuration.md) — sources and their precedence, every option with its default and valid
   range, validation and startup failure.
 - [Deployment](areas/deployment.md) — the release archive, `install.sh`, the systemd units and their sandboxing,
@@ -42,6 +44,7 @@ flowchart LR
     Proc["/proc, /sys,\n/etc/os-release,\napt cache,\n/etc/pihole/versions"] --> Collector[collector.Collector]
     VCGen["vcgencmd\n(optional, Pi-only)"] --> Collector
     OH["openHAB REST API\n(loopback only)"] --> Collector
+    UPSD["upsd (NUT,\nconfigured host)"] --> Collector
     Collector -->|fast tick| Alerts[alert.Engine]
     Collector -->|openHAB poll| Alerts
     Alerts -->|events| Notifier[alert.Notifier]
@@ -108,7 +111,7 @@ and never a fabricated reading. What each missing or failing source yields, and 
 [Metrics](areas/metrics.md#limits-and-errors).
 
 **Two independent tickers** drive collection, both served by the single `Run` goroutine, so a fast and a slow tick
-never run in parallel; a third loop, the optional openHAB poll, runs beside them (below):
+never run in parallel; further loops, the optional openHAB poll and the optional UPS poll, run beside them (below):
 
 - **Fast tick** (`fastTick`, every `poll_interval_seconds`): the cheap, fast-moving metrics — CPU, load,
   temperatures, throttling, memory, disks, disk I/O, network. The sources are read one after another and isolated
@@ -138,7 +141,10 @@ hung openHAB can hold a poll for several seconds, the loop is separate from both
 (RSS, heap, a restart PID) to the collector, which stamps it under its lock and lets the next fast tick record it
 ([decision 0020](decisions/0020-openhab-points-recorded-by-next-fast-tick.md)). Behavior:
 [openHAB](areas/openhab.md). The one deviation from "no network access in the collector" (see the Pi-hole reasoning
-above) is loopback HTTP to openHAB, guarded in [decision 0013](decisions/0013-openhab-requests-only-to-loopback-http.md).
+above) is loopback HTTP to openHAB, guarded in [decision 0013](decisions/0013-openhab-requests-only-to-loopback-http.md);
+the other is the optional NUT client (`ups.go`), a plain-TCP, anonymous, read-only conversation with the `upsd` at the
+operator's `ups.host` on its own poll loop beside the openHAB one ([decision 0057](decisions/0057-ups-client-may-reach-a-configured-lan-host.md),
+behavior: [UPS](areas/ups.md)).
 
 **Snapshot + history, guarded by one `sync.RWMutex`.** `Collector.latest` holds the most
 recent value of every metric (`Snapshot()` returns a copy under `RLock`); each scalar
@@ -530,7 +536,9 @@ apt package cache (`apt-get update`) requires root while reading its result
   `/proc`, `/sys`, `/etc/os-release`, `/var/lib/dpkg/status`, the existing apt cache and Pi-hole's `/etc/pihole/versions` — and, when openHAB
   status is enabled, the existence and owner of openHAB's install directories (`/usr/share/openhab`, `/etc/openhab`,
   `/var/lib/openhab`), the `cmdline`, `stat` and `status` files of other users' processes and `/proc/net/tcp*`. Its
-  only outbound request is loopback HTTP to openHAB ([decision 0013](decisions/0013-openhab-requests-only-to-loopback-http.md)),
+  only outbound requests are loopback HTTP to openHAB ([decision 0013](decisions/0013-openhab-requests-only-to-loopback-http.md))
+  and, when `ups.enabled` is true, the read-only NUT conversation with the operator's `upsd`
+  ([decision 0057](decisions/0057-ups-client-may-reach-a-configured-lan-host.md)),
   and it runs only read-only commands (`apt-cache dumpavail`, the optional `vcgencmd` queries), all with fixed argument lists
   (never user input interpolated into a shell command), further sandboxed via systemd unit hardening directives.
   Its only supplementary group is `video`, which `vcgencmd` needs in order to open its device nodes on Raspberry Pi

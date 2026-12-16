@@ -42,7 +42,11 @@ RestartSec=5
 # the existence and owner of /usr/share/openhab, /etc/openhab and
 # /var/lib/openhab, other users' /proc/<pid>/{cmdline,stat,status} and
 # /proc/net/tcp*, and sends HTTP requests to openHAB on loopback only
-# (AF_INET/AF_INET6 below); it needs no elevated privileges for that either. The one exception is the
+# (AF_INET/AF_INET6 below); it needs no elevated privileges for that either.
+# When the UPS status is enabled (ups.enabled in config.yaml, false by
+# default) it also opens one read-only, anonymous TCP connection per poll to
+# the NUT upsd at ups.host:ups.port (any host, localhost by default; same
+# AF_INET/AF_INET6, no further directive). The one exception is the
 # video group (SupplementaryGroups= above) for vcgencmd's device access.
 # Its only filesystem write access is the state directory below, where it
 # persists metric history across restarts (data_dir in config.yaml,

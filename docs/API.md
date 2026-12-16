@@ -232,11 +232,42 @@ extract the fields you need (e.g. via JSONPath in openHAB's HTTP binding).
     ],
     "cache_age_seconds": 64800,
     "checked_at": "2026-07-12T18:20:00Z"
+  },
+  "ups": {
+    "state": "ok",
+    "name": "myups",
+    "checked_at": "2026-07-12T18:32:00Z",
+    "status_flags": ["OL", "CHRG"],
+    "battery_charge_percent": 100,
+    "battery_charge_low_percent": 10,
+    "battery_charge_warning_percent": 20,
+    "battery_runtime_seconds": 2790,
+    "battery_runtime_low_seconds": 300,
+    "load_percent": 12,
+    "input_voltage_volts": 119.0,
+    "output_voltage_volts": 119.0,
+    "battery_voltage_volts": 24.0,
+    "realpower_nominal_watts": 600
   }
 }
 ```
 
 Notes:
+
+- `ups` is the status of a UPS read from a NUT `upsd` ([UPS](areas/ups.md)). It is always present. `state` is always
+  present and is `disabled` (`ups.enabled` is `false`, the default; then `state` is the only key), `pending` (no poll
+  has finished yet; only `state`), `ok`, `unreachable` (`upsd` could not be reached or did not answer in time) or
+  `error`. The other keys: `error` only with `error`, holding an `ERR` code of `upsd` or one of `NO-UPS`,
+  `SEVERAL-UPS`, `INVALID-RESPONSE`, `RESPONSE-TOO-LARGE`; `name` when known (the configured name, or the one found
+  by discovery; also with `unreachable` and `error` once known); `checked_at` (RFC 3339, when the last poll finished;
+  absent while `disabled` or `pending`); and only with `ok`, each of `status_flags` (the words of `ups.status`, in
+  upsd's order; absent when empty or malformed), `battery_charge_percent`, `battery_charge_low_percent`,
+  `battery_charge_warning_percent`, `battery_runtime_seconds`, `battery_runtime_low_seconds`, `load_percent`,
+  `input_voltage_volts`, `output_voltage_volts`, `battery_voltage_volts` and `realpower_nominal_watts`, each only when
+  `upsd` reported the variable with a plain decimal number (never `0` in place of a missing one). Numbers are passed
+  through as reported, unclamped. After a failed poll no value of an earlier one is kept. The values come from a
+  device on the LAN over an unauthenticated connection and are for display only
+  ([`SECURITY.md`](../SECURITY.md)).
 
 - `timestamp` is the Pi's own clock at collection time (useful as the
   displayed device time), and `uptime_seconds` is the time elapsed since
@@ -398,6 +429,7 @@ single value and would rather not fetch and parse the whole thing:
 | `GET /api/v1/metrics/network` | the `network` array |
 | `GET /api/v1/metrics/updates` | the `updates` object |
 | `GET /api/v1/metrics/pihole` | the `pihole` object |
+| `GET /api/v1/metrics/ups` | the `ups` object |
 
 Each endpoint returns **exactly** the correspondingly named field of
 `GET /api/v1/metrics` — the same JSON, sliced out, with no wrapper object
@@ -872,6 +904,7 @@ off.
     "/api/v1/metrics/network": 0,
     "/api/v1/metrics/updates": 0,
     "/api/v1/metrics/pihole": 0,
+    "/api/v1/metrics/ups": 0,
     "/api/v1/alerts": 5,
     "/api/v1/config": 3,
     "/api/v1/processes": 0,
