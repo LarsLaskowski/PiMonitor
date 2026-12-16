@@ -2811,3 +2811,64 @@ func TestCollector_OpenHABPollsEvaluatedOnce_AC5(t *testing.T) {
 		}
 	}
 }
+
+// newUPSRunCollector builds a Collector with a 10 ms fast tick and the UPS
+// poll enabled against f for the UPS cp1000, an hour between polls and the
+// clock upsNow.
+func newUPSRunCollector(f *fakeUPSD) *Collector {
+	return New(Config{
+		FastInterval:    10 * time.Millisecond,
+		SlowInterval:    time.Hour,
+		HistoryCapacity: 10,
+		UPS: UPSConfig{
+			Enabled:  true,
+			Address:  f.addr(),
+			Name:     "cp1000",
+			Interval: time.Hour,
+			Timeout:  5 * time.Second,
+			Now:      func() time.Time { return upsNow },
+		},
+	}, nil)
+}
+
+func TestCollector_Snapshot_UPSStatus_AC1(t *testing.T) {
+	f := newFakeUPSD(t)
+	f.serveFixture()
+	c := newUPSRunCollector(f)
+
+	stop := startRun(t, c)
+	ok := waitWithin(2*time.Second, func() bool { return c.Snapshot().UPS.State == UPSStateOK })
+	stop()
+
+	if !ok {
+		t.Fatalf("AC1 Snapshot().UPS.State = %q 2 s after Run, want %q", c.Snapshot().UPS.State, UPSStateOK)
+	}
+	var full map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(mustJSON(t, c.Snapshot())), &full); err != nil {
+		t.Fatalf("unmarshal snapshot: %v", err)
+	}
+	if got := string(full["ups"]); got != upsFullJSON {
+		t.Fatalf("AC1 snapshot ups = %s, want %s", got, upsFullJSON)
+	}
+}
+
+func TestCollector_Run_UPSDoesNotDelayTicks_AC6(t *testing.T) {
+	f := newFakeUPSD(t)
+	f.setSilent(true)
+	c := newUPSRunCollector(f)
+
+	stop := startRun(t, c)
+	defer stop()
+	if !f.waitAccepted(1) {
+		t.Fatal("AC6 Run opened no connection to upsd within 2 s, want a poll at startup")
+	}
+	hungAt := c.Snapshot().Timestamp
+	advanced := waitWithin(2*time.Second, func() bool { return c.Snapshot().Timestamp.After(hungAt) })
+
+	if !advanced {
+		t.Fatalf("AC6 snapshot timestamp stuck at %v while upsd hangs, want further fast ticks", hungAt)
+	}
+	if got := c.Snapshot().UPS.State; got != UPSStatePending {
+		t.Fatalf("AC6 UPS state during the hung first poll = %q, want %q", got, UPSStatePending)
+	}
+}

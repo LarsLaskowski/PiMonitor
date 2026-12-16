@@ -150,8 +150,22 @@ func fullSubResourceSnapshot() collector.Snapshot {
 			CacheAgeSeconds: 3600,
 			CheckedAt:       time.Date(2026, 7, 13, 10, 0, 0, 0, time.UTC),
 		},
+		UPS: collector.UPSStatus{
+			State:                       collector.UPSStateOK,
+			Name:                        "cp1000",
+			CheckedAt:                   ptrTo(time.Date(2026, 7, 13, 11, 59, 58, 0, time.UTC)),
+			StatusFlags:                 []string{"OL", "CHRG"},
+			BatteryChargePercent:        ptrTo(97.0),
+			BatteryChargeWarningPercent: ptrTo(20.0),
+			BatteryRuntimeSeconds:       ptrTo(2790.0),
+			LoadPercent:                 ptrTo(12.0),
+			InputVoltageVolts:           ptrTo(119.5),
+		},
 	}
 }
+
+// ptrTo returns a pointer to a copy of v.
+func ptrTo[T any](v T) *T { return &v }
 
 // TestMetricsSubResources_MatchFullSnapshot is the acceptance test for the
 // per-metric endpoints (issue #8): each must return exactly the

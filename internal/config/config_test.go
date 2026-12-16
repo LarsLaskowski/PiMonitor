@@ -1688,3 +1688,113 @@ func TestLoad_RejectsIntervalBelowMinimum(t *testing.T) {
 		})
 	}
 }
+
+const (
+	errUPSPort0     = "ups.port must be between 1 and 65535 (got 0)"
+	errUPSNameRule  = `ups.name must be empty or 1 to 64 characters from A-Z, a-z, 0-9, '.', '_' and '-'`
+	upsLongestLabel = "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijk" // 63 characters
+)
+
+func upsHostErr(v string) string {
+	return fmt.Sprintf(`ups.host must be a host name or an IP address without scheme, port or path (got "%s")`, v)
+}
+
+func upsNameErr(v string) string {
+	return fmt.Sprintf(`%s (got "%s")`, errUPSNameRule, v)
+}
+
+// validateUPS validates the default configuration (ups.enabled false) with
+// set applied to its ups block.
+func validateUPS(set func(*UPS)) error {
+	cfg := Default()
+	set(&cfg.UPS)
+	return cfg.Validate()
+}
+
+func TestValidate_UPS_AC8(t *testing.T) {
+	host := func(v string) func(*UPS) { return func(u *UPS) { u.Host = v } }
+	port := func(v int) func(*UPS) { return func(u *UPS) { u.Port = v } }
+	name := func(v string) func(*UPS) { return func(u *UPS) { u.Name = v } }
+	tests := []struct {
+		name string
+		set  func(*UPS)
+		want string
+	}{
+		{"AC8 host localhost", host("localhost"), ""},
+		{"AC8 host IPv4", host("192.168.1.10"), ""},
+		{"AC8 host ::1", host("::1"), ""},
+		{"AC8 host fd00::10", host("fd00::10"), ""},
+		{"AC8 host nut.lan", host("nut.lan"), ""},
+		{"AC8 host with hyphen", host("ups-pi.home.arpa"), ""},
+		{"AC8 host label of 63 characters", host(upsLongestLabel + ".lan"), ""},
+		{"AC8 host [::1]", host("[::1]"), upsHostErr("[::1]")},
+		{"AC8 host fe80::1%eth0", host("fe80::1%eth0"), upsHostErr("fe80::1%eth0")},
+		{"AC8 host tcp://x", host("tcp://x"), upsHostErr("tcp://x")},
+		{"AC8 host x:3493", host("x:3493"), upsHostErr("x:3493")},
+		{"AC8 host x/y", host("x/y"), upsHostErr("x/y")},
+		{"AC8 host empty", host(""), upsHostErr("")},
+		{"AC8 host with space", host("a b"), upsHostErr("a b")},
+		{"AC8 host with user", host("u@x"), upsHostErr("u@x")},
+		{"AC8 host label starting with hyphen", host("-x.lan"), upsHostErr("-x.lan")},
+		{"AC8 host label ending with hyphen", host("x-.lan"), upsHostErr("x-.lan")},
+		{"AC8 host label of 64 characters", host(upsLongestLabel + "l.lan"), upsHostErr(upsLongestLabel + "l.lan")},
+		{"AC8 host empty label", host("a..b"), upsHostErr("a..b")},
+
+		{"AC8 port 1", port(1), ""},
+		{"AC8 port 65535", port(65535), ""},
+		{"AC8 port 0", port(0), errUPSPort0},
+		{"AC8 port 65536", port(65536), "ups.port must be between 1 and 65535 (got 65536)"},
+		{"AC8 port -1", port(-1), "ups.port must be between 1 and 65535 (got -1)"},
+
+		{"AC8 name empty", name(""), ""},
+		{"AC8 name plain", name("myups"), ""},
+		{"AC8 name every allowed character", name("UPS-1_a.b9"), ""},
+		{"AC8 name of 64 characters", name(strings.Repeat("a", 64)), ""},
+		{"AC8 name of 65 characters", name(strings.Repeat("a", 65)), upsNameErr(strings.Repeat("a", 65))},
+		{"AC8 name with space", name("a b"), upsNameErr("a b")},
+		{"AC8 name with quote", name(`a"b`), upsNameErr(`a"b`)},
+		{"AC8 name with backslash", name(`a\b`), upsNameErr(`a\b`)},
+		{"AC8 name with at sign", name("ups@host"), upsNameErr("ups@host")},
+
+		{"AC8 enabled with defaults", func(u *UPS) { u.Enabled = true }, ""},
+		{"AC8 enabled with remote host and name", func(u *UPS) { *u = UPS{Enabled: true, Host: "192.168.1.10", Port: 3493, Name: "myups"} }, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := validateUPS(tt.set)
+
+			checkErrText(t, err, tt.want)
+		})
+	}
+	t.Run("AC8 name with newline", func(t *testing.T) {
+		err := validateUPS(name("a\nLOGOUT"))
+
+		if err == nil || !strings.HasPrefix(err.Error(), errUPSNameRule+" (got ") {
+			t.Fatalf("error = %v, want one starting with %q", err, errUPSNameRule)
+		}
+	})
+}
+
+func TestLoad_UPSPortFractional_AC8(t *testing.T) {
+	tests := []struct {
+		name     string
+		yaml     string
+		wantPort int
+		wantErr  string
+	}{
+		{"AC8 fraction", "ups:\n  port: 3493.5\n", 0, "ups.port must be a whole number (got 3493.5)"},
+		{"AC8 whole number written as decimal", "ups:\n  port: 3494.0\n", 3494, ""},
+		{"AC8 port 0 from file", "ups:\n  port: 0\n", 0, errUPSPort0},
+		{"AC8 bracketed host from file, disabled", "ups:\n  enabled: false\n  host: \"[::1]\"\n", 0, upsHostErr("[::1]")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			result, err := loadYAMLText(t, tt.yaml)
+
+			checkErrText(t, err, tt.wantErr)
+			if got := result.Config.UPS.Port; got != tt.wantPort {
+				t.Fatalf("UPS.Port = %d, want %d", got, tt.wantPort)
+			}
+		})
+	}
+}
