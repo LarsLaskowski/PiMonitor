@@ -895,8 +895,11 @@
   // The UPS card is shown only while the latest snapshot holds a UPS state
   // that carries data; like "network" and "openhab", applyLayout never
   // decides its hidden class.
+  let latestUPS = null;
+
   function applyUPSVisibility() {
-    applyDataCardVisibility('ups', 'card-ups', false);
+    const state = latestUPS?.state;
+    applyDataCardVisibility('ups', 'card-ups', state === 'ok' || state === 'unreachable' || state === 'error');
   }
 
   // The load-average gauges draw onto a <canvas> sized from its rendered
@@ -1567,17 +1570,6 @@
     return row;
   }
 
-  // fmtRuntime formats a runtime in seconds for the UPS card.
-  function fmtRuntime(seconds) {
-    return '';
-  }
-
-  // renderUPS renders the UPS card from the "ups" object of the metrics;
-  // every upsd-supplied text goes in through textContent.
-  function renderUPS(ups) {
-    applyUPSVisibility();
-  }
-
   function openhabStateText(st) {
     let text;
     if (st.state === 'installed_not_running') {
@@ -1758,6 +1750,97 @@
     body.replaceChildren(stateLine, ...rows, ...chart, ...extra);
     if (chart.length) drawOpenHABChart(latestHistory);
     applyOpenHABAlertLevels();
+  }
+
+  // fmtRuntime formats a runtime in seconds for the UPS card.
+  function fmtRuntime(seconds) {
+    if (!Number.isFinite(seconds) || seconds < 0) return '–';
+    const s = Math.floor(seconds);
+    if (s < 60) return s + ' s';
+    const m = Math.floor(s / 60);
+    if (m < 60) return m + ' min';
+    return Math.floor(m / 60) + ' h ' + (m % 60) + ' min';
+  }
+
+  // upsStatusInfo derives the status line text and level ('ok', 'warn' or
+  // 'crit') from the status flags.
+  function upsStatusInfo(flagList) {
+    const flags = Array.isArray(flagList) ? flagList : [];
+    const has = f => flags.includes(f);
+    let label = 'Unknown';
+    if (has('LB') && !has('OL')) label = 'Low Battery';
+    else if (has('OB')) label = 'On Battery';
+    else if (has('OL')) label = 'On Line';
+    let level = 'ok';
+    if (label === 'Low Battery' || has('FSD')) {
+      level = 'crit';
+    } else if (label === 'On Battery' || label === 'Unknown' ||
+        ['LB', 'RB', 'OVER', 'BYPASS', 'OFF', 'ALARM'].some(has)) {
+      level = 'warn';
+    }
+    return { text: flags.length ? label + ' (' + flags.join(' ') + ')' : label, level };
+  }
+
+  // upsPercentText formats a whole-number percentage, or a dash when absent.
+  function upsPercentText(v) {
+    return Number.isFinite(v) ? Math.round(v) + ' %' : '–';
+  }
+
+  // upsAtOrBelow reports whether value is a number at or below a threshold
+  // upsd reported; an absent threshold never applies.
+  function upsAtOrBelow(value, threshold) {
+    return Number.isFinite(value) && Number.isFinite(threshold) && value <= threshold;
+  }
+
+  function upsRow(name, text, level, fraction) {
+    const row = statRow(name, text, fraction);
+    if (level !== 'ok') {
+      const cls = 'metric-' + level;
+      row.querySelector('.bar-pct').classList.add(cls);
+      row.querySelector('.bar-fill')?.classList.add(cls);
+    }
+    return row;
+  }
+
+  // renderUPS renders the UPS card from the "ups" object of the metrics;
+  // every upsd-supplied text goes in through textContent.
+  function renderUPS(ups) {
+    latestUPS = ups || null;
+    applyUPSVisibility();
+    const state = latestUPS?.state;
+    if (state !== 'ok' && state !== 'unreachable' && state !== 'error') return;
+    const card = document.getElementById('card-ups');
+    const body = document.getElementById('ups-body');
+    if (!card || !body) return;
+
+    let statusText;
+    let level;
+    const rows = [];
+    if (state === 'ok') {
+      const info = upsStatusInfo(latestUPS.status_flags);
+      statusText = info.text;
+      level = info.level;
+      const charge = latestUPS.battery_charge_percent;
+      let chargeLevel = 'ok';
+      if (upsAtOrBelow(charge, latestUPS.battery_charge_low_percent)) chargeLevel = 'crit';
+      else if (upsAtOrBelow(charge, latestUPS.battery_charge_warning_percent)) chargeLevel = 'warn';
+      const runtime = latestUPS.battery_runtime_seconds;
+      const runtimeLevel = upsAtOrBelow(runtime, latestUPS.battery_runtime_low_seconds) ? 'crit' : 'ok';
+      const load = latestUPS.load_percent;
+      rows.push(
+        upsRow('Battery', upsPercentText(charge), chargeLevel, Number.isFinite(charge) ? charge / 100 : 0),
+        upsRow('Runtime', fmtRuntime(runtime), runtimeLevel),
+        upsRow('Load', upsPercentText(load), 'ok', Number.isFinite(load) ? load / 100 : 0),
+      );
+    } else {
+      statusText = state === 'unreachable' ? 'Not reachable' : 'Error: ' + (latestUPS.error || '');
+      level = 'warn';
+    }
+    card.classList.toggle('card-warn', level !== 'ok');
+    const line = document.createElement('div');
+    line.className = 'text-tile-value' + (level === 'ok' ? '' : ' metric-' + level);
+    line.textContent = statusText;
+    body.replaceChildren(line, ...rows);
   }
 
   // The openHAB poll has its own cadence: the interval the server reports
