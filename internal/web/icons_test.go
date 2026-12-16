@@ -213,8 +213,8 @@ func TestIndexHTML_IconsAreInlineSVG_AC1(t *testing.T) {
 func checkCardHeadingIcons(t *testing.T, html string) {
 	t.Helper()
 	headings := regexp.MustCompile(`(?s)id="(card-\w+)">\s*<h2>(.*?)</h2>`).FindAllStringSubmatch(html, -1)
-	if len(headings) != 10 {
-		t.Fatalf("index.html: %d card headings, want 10", len(headings))
+	if len(headings) != 11 {
+		t.Fatalf("index.html: %d card headings, want 11", len(headings))
 	}
 	for _, h := range headings {
 		requireHiddenSVGs(t, h[1]+" heading", h[2], 1)

@@ -98,6 +98,7 @@ func TestIndexHTML_MainHasNoColumnWrappers(t *testing.T) {
 var cardDomIDs = []string{
 	"card-system", "card-updates", "card-uptime", "card-cpu", "card-load",
 	"card-temperature", "card-memory", "card-disks", "card-network", "card-openhab",
+	"card-ups",
 }
 
 // TestAppJS_CardDefsCoverAllCards guards issue #10: every card in
