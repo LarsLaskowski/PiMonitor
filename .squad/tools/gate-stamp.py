@@ -67,7 +67,9 @@ the same terms. A review round belongs to the full stamp before it, so a verbati
 
 Each gate's whole output goes to a file outside the repository (`<temp>/squad-gates/<folder>-<sha>.log`, named at the
 end); the session sees each command with `pass`, or with `FAIL` and the last `GATE_TAIL_LINES` lines of its output,
-so a long test log is not carried in the orchestrator's context for the rest of the run.
+so a long test log is not carried in the orchestrator's context for the rest of the run. A gate that fails with the
+mark of a missing restore (`NETSDK1004`, `project.assets.json`, `node_modules`, the word `restore`) runs the *Restore*
+row of `stack.md` once per stamp and then runs again, so a fresh container's first stamp records no FAIL for it.
 
 `--dry-run` prints the gates and their commands without running them. `--stdin` reads the log from standard input
 (after step 10 removed the work folder; `plan.md` is then read from the commit before that removal), appends the row
@@ -430,34 +432,73 @@ def output_path(name, sha):
     return os.path.join(directory, f"{name}-{(sha or 'head')[:12]}.log")
 
 
+# What a gate prints when the packages it needs were never restored (a fresh container): the stamp then runs the
+# stack's *Restore* once and runs that gate again (F1-Telemetry#807), so a FAIL row stays a defect of the change.
+RESTORE = "Restore"
+RESTORE_HINT = re.compile(r"NETSDK1004|project\.assets\.json|\brestore\b|node_modules|Cannot find module|"
+                          r"updates to go\.(?:mod|sum)|missing go\.sum", re.I)
+
+
 def run_command(command, root, stream, full=None):
     """Run one command with `bash -c` from the repository root; True when it exits 0. Its whole output goes to the
     file `full` and `stream` (None: standard output) gets the command and its result, a failure with the last
     `GATE_TAIL_LINES` lines of its output (#313: a long test log is not carried in the orchestrator's context); without
     `full`, `stream` gets the whole output."""
+    return run_output(command, root, stream, full)[0]
+
+
+def run_output(command, root, stream, full=None):
+    """(True when `command` exits 0, its output): `run_command`."""
     out = stream or sys.stdout
     print(f"$ {command}", file=out, flush=True)
     done = subprocess.run(["bash", "-c", command], cwd=root, capture_output=True, text=True, check=False)
     text = done.stdout + done.stderr
     if full is None:
         print(text, file=out, end="", flush=True)
-        return done.returncode == 0
+        return done.returncode == 0, text
     full.write(f"$ {command}\n{text}" + ("" if text.endswith("\n") or not text else "\n"))
     full.flush()
     if done.returncode == 0:
         print("  pass", file=out, flush=True)
-        return True
+        return True, text
     lines = text.splitlines()
     shown = lines[-GATE_TAIL_LINES:]
     head_note = f"  FAIL (exit {done.returncode}); the last {len(shown)} of {len(lines)} lines:" if len(lines) > \
         len(shown) else f"  FAIL (exit {done.returncode}):"
     print("\n".join([head_note, *shown]), file=out, flush=True)
+    return False, text
+
+
+def restore_commands(root):
+    """The *Restore* commands of `stack.md` (none without the row or with a placeholder in it)."""
+    try:
+        with open(os.path.join(root, STACK), encoding="utf-8-sig") as handle:
+            found = stack_commands(handle.read()).get(RESTORE, [])
+    except OSError:
+        return []
+    return [] if any(TODO in command or PLACEHOLDER.search(command) for command in found) else found
+
+
+def run_gate_command(command, root, stream, full, restored):
+    """True when the gate's command passes; one that fails with the mark of a missing restore runs *Restore* (once
+    per stamp, `restored` holds its state) and then runs again, the first failure left in `full`."""
+    passed, text = run_output(command, root, stream, full)
+    if passed or full is None or restored["done"] or not RESTORE_HINT.search(text):
+        return passed
+    commands = restore_commands(root)
+    if not commands:
+        return False
+    restored["done"] = True
+    print(f"  The output points at a missing restore: running *{RESTORE}* once, then the command again",
+          file=stream or sys.stdout, flush=True)
+    if all(run_command(restore, root, stream, full) for restore in commands):
+        return run_output(command, root, stream, full)[0]
     return False
 
 
 def run_gates(run, root, stream, full=None):
     """[(label, status)]: `pass`, `FAIL`, or `not run (<gate> failed)` for a gate whose input failed."""
-    results, failed = [], set()
+    results, failed, restored = [], set(), {"done": False}
     for label, commands in run:
         before = DEPENDS.get(label)
         if before in failed:
@@ -466,7 +507,7 @@ def run_gates(run, root, stream, full=None):
             continue
         passed = True
         for command in commands:  # every profile's command runs, also after one failed
-            passed = run_command(command, root, stream, full) and passed
+            passed = run_gate_command(command, root, stream, full, restored) and passed
         results.append((label, PASSED if passed else "FAIL"))
         if not passed:
             failed.add(label)

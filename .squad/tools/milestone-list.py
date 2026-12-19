@@ -7,7 +7,8 @@ the remote sessions, `.squad/team.md`, *Reading GitHub*),
 
 - whether the repository has ever had a milestone, open or closed: `Milestones ever: no` means the run skips Triage's
   mode `follow-up` and logs the skip;
-- the milestone of the run's issue (`--issue N`), or `none`;
+- the milestone of the run's issue (`--issue N`), or `none`; when it is above an open milestone that still has open
+  issues, an `Intake:` line says to ask the Product Manager once before the run (`.squad/routing.md`, *Intake*);
 - every open milestone with its title, its description on one line and its open and closed issue counts, ordered by
   title with numbers compared as numbers (`1.4` < `1.4.1` < `1.5` < `1.10`), so an intermediate version's place shows;
   a milestone below one, open or closed (released), that already has finished work is marked as passed by it (no
@@ -163,6 +164,27 @@ def new_milestone_floor(done):
     return f"New milestones: only above \"{top}\" (the highest with finished work); never between two existing ones below it"
 
 
+def earlier_open(found, issue_title):
+    """The open milestones below the issue's own, by their dotted versions, that still have open issues, lowest first
+    (`.squad/routing.md`, *Milestones of follow-up issues*: the milestones are worked in order); none for an issue
+    without a milestone or with a title that names no version."""
+    key = version_key(issue_title or "")
+    if key is None:
+        return []
+    lower = [m for m in found if m.get("state") == "open" and m.get("open_issues", 0)
+             and (version_key(m.get("title", "")) or key) < key]
+    return sorted(lower, key=lambda m: version_key(m.get("title", "")))
+
+
+def intake_line(issue, issue_title, lower):
+    """The line that tells the orchestrator to ask the Product Manager once before running an issue of a later
+    milestone."""
+    first = lower[0]
+    return (f"Intake: issue #{issue} is in \"{issue_title}\", above the open milestone \"{first.get('title', '')}\" "
+            f"({first.get('open_issues', 0)} open issues): ask the Product Manager once whether to run it anyway and log "
+            "the answer in the intake row")
+
+
 def report(repository, found, issue=None, issue_title=None):
     """The lines to print for the milestones `found` and the run's issue."""
     lines = [f"Repository: {repository}"]
@@ -172,6 +194,9 @@ def report(repository, found, issue=None, issue_title=None):
     lines.append(f"Milestones ever: yes ({len(opened)} open, {len(found) - len(opened)} closed)")
     if issue is not None:
         lines.append(f"Issue #{issue}: milestone " + (f"\"{issue_title}\"" if issue_title else "none"))
+        lower = earlier_open(found, issue_title)
+        if lower:
+            lines.append(intake_line(issue, issue_title, lower))
     lines.append("Open milestones:" if opened else "Open milestones: none (a new one needs the Product Manager)")
     done = finished_work(found)
     for milestone in opened:

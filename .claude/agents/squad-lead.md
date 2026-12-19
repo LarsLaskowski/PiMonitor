@@ -115,6 +115,19 @@ The orchestrator tells you which **mode** to run:
     count as the analyzer counts it and the count after the edit, with edits that keep it within the limit (RH2008 and
     its like in the *Analyzer gate*), so the gate does not fail after the edits and the helper extraction a Code Officer
     then makes does not push the diff past `PATCH_MAX_LINES`;
+  - for an edit of an existing file (every tier): the diagnostics the file already carries — read them from the
+    *Analyzer gate* on a copy of the file, or on `main`, since the gate lists every diagnostic of a changed file, also
+    ones in lines the change leaves alone. A suppression or fix the gate then forces is an edit you name in the result,
+    with the lines it takes from `PATCH_MAX_LINES` and the sentence of the documentation it makes untrue. A file with
+    many such diagnostics: decide in the plan whether the run clears them (the Code Officer rewrites lines the change
+    does not touch, and the *Coverage gate* counts them as changed, so plan the tests of those lines), clears them by a
+    scoped suppression with a decision record, or whether the cleanup becomes an issue of its own and the change
+    takes another file;
+  - for a `patch` edit of a file that is neither code nor Markdown (a stylesheet, a script, a configuration or data
+    file): the `--check "<command>"` `gate-stamp.py` takes for it, also when a test is the check (the filtered test
+    run of that file);
+  - for a file the change deletes: the words "delete the file" — never `git rm`, which the Dev's hook denies; the
+    orchestrator's `git add -A` stages the deletion (`.squad/team.md`, *Git and GitHub*);
   - for a repetition check (a flakiness loop): a run count one Tester launch finishes, 30 to 50 separate runs of the
     test command, or one run with the repeat loop inside a single process; the Tester's row states the completed and
     the failed count;

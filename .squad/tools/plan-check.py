@@ -190,7 +190,7 @@ REMOVED_LABEL = re.compile(r"^\s*(?:[-*]\s+)?(?:deleted|removed|dropped)\b", re.
 REMOVED_STATEMENT = re.compile(r"\b(?:is|are|gets?|was|were|be)\s+(?:deleted|removed|dropped)\b", re.I)
 DECLARATION_KEYWORDS = {"func", "def", "fn", "public", "private", "protected", "internal", "static", "const",
                         "readonly", "final", "async", "export", "function", "type", "class", "struct", "record",
-                        "interface", "enum", "var", "let", "val", "abstract", "override"}
+                        "interface", "enum", "var", "let", "val", "abstract", "override", "sealed", "partial", "virtual"}
 TOP_ITEM = re.compile(r"^(?:[-*]|\d+[.)])\s+")
 AMENDMENT_COLUMNS = ("criterion", "change", "reason", "step", "decided by")
 PRODUCT_MANAGER = "product manager"
@@ -215,7 +215,9 @@ MANUAL_MEMBERS = ("Reviewer", "Security")
 NON_REVIEW_MEMBERS = ("Lead", "Dev", "Developer", "Tester", "Code Officer", "Devil's Advocate", "Orchestrator")
 # A `manual:` check the Tester runs over an input that must stay out of the repository (Censio#125): the Tester runs it
 # after step 6, as the one exception to NON_REVIEW_MEMBERS.
-PRIVATE_INPUT = re.compile(r"\b(?:private|never committed|not committed|outside the repository|must not enter)\b", re.I)
+# It says `private`, as `.squad/routing.md` (*Criteria verified only in CI*) has it: "not committed" or "outside the
+# repository" also describes a scratch copy the Tester mutates (F1-Telemetry#780).
+PRIVATE_INPUT = re.compile(r"\bprivate\b", re.I)
 MANAGER_NAMED = re.compile(r"\bProduct Manager\b|\bPM\b")
 PROSE_MANUAL = re.compile(r"\bmanual(?:ly)?\b", re.I)
 NEGATED = re.compile(r"\b(?:no|not|without|never|none)\b[^.]{0,20}?\bmanual", re.I)

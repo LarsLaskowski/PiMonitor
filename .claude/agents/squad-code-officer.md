@@ -27,6 +27,12 @@ analyzer fixes need no plan, issue or project documentation.
    (shell scripts, Dockerfiles, workflow files) as not analysed locally: step 11 may still bring findings.
 4. Run the full test suite (*Test*); the same tests must pass as before your pass.
 
+A diagnostic in lines the change does not touch (a file the run changed only a little): do not rewrite those lines
+on your own — they would count as changed code in the *Coverage gate* and need tests that were not planned. Hand the
+orchestrator the count, the rule ids and the lines you would rewrite, with the coverage they cost; the Lead decides
+(mode `decide`) between the rewrite with tests and a scoped suppression with a decision record, and you rewrite only
+after that decision.
+
 Limits: no change to behavior, signatures used across files, control flow, test assertions or test data. A
 new guard, branch, early return, null check or a changed assertion counts as structural: hand it back with file,
 line and rule id to the Dev (production code) or Tester (tests). Never suppress a rule on your own — a justified,

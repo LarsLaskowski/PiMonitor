@@ -1,7 +1,7 @@
 {
   "repository": "LarsLaskowski/Squad-Spec-Repository-Template",
-  "tag": "v2026.12.3",
-  "commit": "db08778ac39dbe995b006ef2f57e0393103c76f6",
+  "tag": "v2026.12.4",
+  "commit": "f96ed1f3ade0242fc7463ed95a0cc3548d6e442b",
   "profile": "go",
   "profiles": [
     "go"

@@ -28,6 +28,9 @@ list items, steps and counts) are not searched, and the names in `FIGURE_NAMES` 
 product or game name with a number, such as `Anno 117`) are taken out of a documentation line before it is searched,
 so the number of a name states no figure (Censio#252).
 
+A source file whose diff is longer than a million characters (a generated data file or recording) is skipped with a
+note, so it cannot stall the stamp.
+
 The script takes no options, so nothing user-supplied reaches git, the shell or the filesystem.
 
 Usage, from anywhere inside the repository:
@@ -36,6 +39,7 @@ Usage, from anywhere inside the repository:
 Exit code 0, also with hits (they are warnings); 1 when the merge base cannot be found.
 """
 import argparse
+import functools
 import os
 import re
 import subprocess
@@ -75,6 +79,9 @@ DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
 DOCUMENT_NUMBER = re.compile(r"(?<![\w.,])(?:\d{1,3}(?:,\d{3})+(?!\d)|\d+(?:\.\d+)*)")
 STRING_EDGE = r"(?<![\w./-]){}(?![\w/-]|\.\w)"
 SNIPPET = 100
+# A file whose removed and added lines together are longer than this (a generated data file, a recording) is skipped
+# with a note: its numbers are no figure a document states, and reading them costs more than the check is worth.
+MAX_FILE_DIFF = 1_000_000
 
 
 @dataclass
@@ -187,19 +194,52 @@ def same_kind(found, value):
     return {other for other in found if is_number(other) == number}
 
 
+@functools.lru_cache(maxsize=8)
+def line_pair(before, after):
+    """(how many values of each kind only the removed line holds, the values only the added line holds by kind); read
+    once per pair, however many of its values are asked for."""
+    old, new = values([before]), values([after])
+    dropped, added = {True: 0, False: 0}, {True: [], False: []}
+    for value in old - new:
+        dropped[is_number(value)] += 1
+    for value in new - old:
+        added[is_number(value)].append(value)
+    return dropped, added
+
+
 def replacement(before, after, value):
     """The value that replaced `value` from one removed line to its added line, when it is the only one of its kind."""
-    old, new = values([before]) - values([after]), values([after]) - values([before])
-    replaced = same_kind(new, value)
-    return next(iter(replaced)) if same_kind(old, value) == {value} and len(replaced) == 1 else None
+    dropped, added = line_pair(before, after)
+    replaced = added[is_number(value)]
+    return replaced[0] if dropped[is_number(value)] == 1 and len(replaced) == 1 else None
 
 
-def locate(hunk, value):
+def first_lines(hunk):
+    """{value: index of the first removed line holding it}, read once per hunk, so a hunk with very many values stays
+    linear."""
+    first = {}
+    for index, line in enumerate(hunk.removed):
+        for value in values([line]):
+            first.setdefault(value, index)
+    return first
+
+
+def locate(hunk, value, index=None):
     """Where the hunk dropped `value` (its line on the new side) and, when a line pair shows it, the new value."""
-    index = next(i for i, line in enumerate(hunk.removed) if value in values([line]))
+    index = first_lines(hunk)[value] if index is None else index
     line = hunk.line + min(index, max(len(hunk.added) - 1, 0))
     paired = len(hunk.removed) == len(hunk.added)
     return Change(hunk.path, line, replacement(hunk.removed[index], hunk.added[index], value) if paired else None)
+
+
+def split_large(hunks):
+    """(hunks of the files to read, paths skipped): a file whose diff is longer than MAX_FILE_DIFF characters is left
+    out, so a generated data file cannot stall the stamp."""
+    size = {}
+    for hunk in hunks:
+        size[hunk.path] = size.get(hunk.path, 0) + sum(len(line) + 1 for line in hunk.removed + hunk.added)
+    skipped = [path for path in size if size[path] > MAX_FILE_DIFF]
+    return [hunk for hunk in hunks if hunk.path not in skipped], skipped
 
 
 def old_values(hunks):
@@ -212,8 +252,9 @@ def old_values(hunks):
         kept = values(line for hunk in file_hunks for line in hunk.added)
         current = current_values(path)
         for hunk in file_hunks:
-            for value in sorted(values(hunk.removed) - kept):
-                change = locate(hunk, value)
+            first = first_lines(hunk)
+            for value in sorted(first.keys() - kept):
+                change = locate(hunk, value, first[value])
                 change.still = value in current
                 changes.setdefault(value, []).append(change)
     return changes
@@ -315,7 +356,10 @@ def main():
     argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter).parse_args()
     sys.stdout.reconfigure(errors="replace")  # documentation text on a console that cannot show every character
     os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-    hunks = parse_diff(source_diff(merge_base()))
+    hunks, skipped = split_large(parse_diff(source_diff(merge_base())))
+    for path in skipped:
+        print(f"NOTE: {path} skipped: its diff is longer than {MAX_FILE_DIFF} characters; its old values are "
+              "not searched")
     changes = old_values(hunks)
     hits = find_hits(changes) if changes else []
     for path, number, line, value in hits:
