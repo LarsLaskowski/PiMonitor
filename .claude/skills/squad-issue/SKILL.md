@@ -54,7 +54,7 @@ create the follow-up issues the Lead decides on.
    prints `true`: a stamp that checks the decision records refuses a shallow clone), then start from a clean working
    tree on a new branch off the latest `main`, e.g. `fix-issue-<number>-<short-slug>`, or the branch the session
    prescribes — unless its pull request is already merged: then a new branch off `main`, without a force-push, named
-   in the intake row. Create `specs/issue-<number>/log.md` from `specs/_template/log.md`, commit and push it.
+   in the intake row. Create `specs/issue-<number>/log.md` from `specs/_template/log.md`, commit and push it. Run `milestone-list.py --issue <number>` for every issue of the request and handle an `Intake:` line as `.squad/routing.md`, step 1 says.
 
    **Several issues in one request.** Before any branch exists, launch `squad-triage` in mode `batch` with the issue
    numbers and the user's request, quoted: it proposes groups — one shared run, stacked runs, separate runs — and its
@@ -148,7 +148,7 @@ create the follow-up issues the Lead decides on.
     row), each `after merge` with a linked verification
     issue you create now, each `pending` CI row once the PR's checks have finished (step 11). Create the Next Steps
     issues now too, then triage every follow-up issue of the run so far as `squad-next.py` prints (*Milestones of
-    follow-up issues*). Post as one comment on the issue, headed "Squad working record", the matrix, not collapsed, then `plan.md` (tiers `docs` and `patch`:
+    follow-up issues*). Commit and push `log.md` first (the row just written is uncommitted, and a comment built from the committed file would lack it). Post as one comment on the issue, headed "Squad working record", the matrix, not collapsed, then `plan.md` (tiers `docs` and `patch`:
     `result.md`), `measurements.md` when the run has one and `log.md`, each in a collapsed `<details>` block — or, for
     any document but the matrix, a permalink to the last commit that contains it
     (`https://github.com/<owner>/<repo>/blob/<sha>/specs/issue-<number>/plan.md`) with a summary (for `plan.md`: tier,

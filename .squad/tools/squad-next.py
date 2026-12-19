@@ -1105,18 +1105,30 @@ def cell_paths(text):
     return [path for path in paths if "/" in path or "." in path.strip(".")]
 
 
+def literal_brace_paths(text):
+    """The words of a *Files* cell that hold a brace group, as written: a C# file such as
+    `RepositoryBase{TQueryable,TEntity}.cs` is named with its braces (F1-Telemetry#776)."""
+    words = [word.strip(".,;:()'\"") for word in (text or "").replace("`", " ").split()]
+    return [word for word in words if 0 <= word.find("{") < word.find("}")]
+
+
 def skeleton_gaps(run, group):
     """Once the Dev logged the group's skeleton: the files its skeleton task rows name that the branch has not changed,
-    committed or not (Censio#193: a report named a function its file did not hold)."""
+    committed or not (Censio#193: a report named a function its file did not hold). A brace group names one path per
+    choice, unless the file with the braces in its name is the changed one."""
     if not group or not group_rows(run, DEV, "4", group):
         return []
-    planned = {path for name, task, files in task_rows(run.tasks)
-               if name == group and re.match(r"skeleton\b", task, re.I) for path in cell_paths(files)}
     tool = stamp_tool()
     try:
         touched = tool.changed(run.root, tool.merge_base(run.root)) | set(tool.uncommitted(run.root))
     except tool.Refusal:
         return []
+    planned = set()
+    for name, task, files in task_rows(run.tasks):
+        if name == group and re.match(r"skeleton\b", task, re.I):
+            literal = [word for word in literal_brace_paths(files) if planned_path_changed(word, touched)]
+            rest = re.sub("|".join(re.escape(word) for word in literal), " ", files or "") if literal else files
+            planned.update(cell_paths(rest))
     return sorted(path for path in planned if not planned_path_changed(path, touched))
 
 

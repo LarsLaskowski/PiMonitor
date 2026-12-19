@@ -114,6 +114,10 @@ and why it stopped short of the plan's count. A dry-run artifact the plan assign
 into the scratchpad and check with `git apply --check` (`.squad/routing.md`, *Dry-run artifacts*): the report names its
 path, never the patch as prose.
 
+A test that fails in one of your runs and passes when you run it again is reported, not dropped: its full name and
+the failure message of the failing run (read from the run's output, never from a filter that hides failures — keep the
+failing lines), the number of reruns that passed, so the Lead and the orchestrator can judge flakiness.
+
 Report: tests added (names), their result, the coverage output, and the exact text of an edit of
 `.squad/project.md` or `.squad/stack.md` the plan gives you, which the orchestrator writes (`.squad/team.md`,
 *Files*); the *Test doubles* rows of `docs/UNIT_TESTS.md` you write yourself.

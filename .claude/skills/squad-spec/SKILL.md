@@ -17,7 +17,7 @@ acceptance criteria by id. You are the **orchestrator**, with the same role and 
    (`.squad/routing.md`, *Bug or feature*): a bug fix switches to `squad-issue`, a verification issue stops here; a
    closed issue: stop and report that. Several issues in one request are grouped first, as `squad-issue` step 1
    says (*Several issues in one request*). A run that waits for an outside author's agreement or the Product Manager's
-   spec approval continues on its work branch (`.squad/orchestration.md`, *Outside authors*, *Spec approval*).
+   spec approval continues on its work branch (`.squad/orchestration.md`, *Outside authors*, *Spec approval*). Run `milestone-list.py --issue <number>` for the issue and handle an `Intake:` line as `.squad/routing.md`, step 1 says.
    Otherwise fetch and branch off the latest `main` as `squad-issue` step 1 says (the branch the session prescribes
    included) and create the work folder `specs/feature-<short-slug>/` (from an issue
    `specs/feature-<number>-<short-slug>/`) with `log.md` from `specs/_template/log.md`; commit and push. Log as

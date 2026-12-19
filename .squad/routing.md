@@ -237,7 +237,7 @@ round on the same head; step 10 then only posts the working record and removes `
 
 | # | Step | Owner | Exit condition |
 | - | ---- | ----- | -------------- |
-| 1 | Intake | Orchestrator | Several issues in one request grouped (`squad-issue` step 1); branch off `main`, work folder and `log.md` created (rows appended with `squad-log.py`), committed and pushed |
+| 1 | Intake | Orchestrator | Several issues in one request grouped (`squad-issue` step 1); branch off `main`, work folder and `log.md` created (rows appended with `squad-log.py`), committed and pushed. `python3 .squad/tools/milestone-list.py --issue <number>` for every issue of the request: an `Intake:` line (the issue's milestone lies above an open one with open issues) is put to the Product Manager once, the answer logged in the intake row |
 | 2 | Plan | Lead, Devil's Advocate | Features first: `spec.md`, `plan-check.py --spec` clean, one spec challenge and, where *Spec approval* calls for it, the Product Manager's approval (`squad-spec` step 2a). Then `plan.md` from `specs/_template/plan.md` (features: and `tasks.md`), decision records `Proposed` and indexed, `plan-check.py` clean before anyone else reads it — or the `docs`/`patch` result (*Tiers*), or outcome **no change**. One plan challenge when *Plan challenge* calls for it |
 | 3 | Plan security review | Security | Whenever *Security areas touched* is not "none" (always on tier `security`), in parallel with the plan challenge. `APPROVED` → 4; `CHANGES_REQUIRED` → Lead revision and Security delta confirmation (*Loop limits*) |
 | 4 | Skeleton | Dev | Only when the plan adds or changes API: compile-only signatures built as *Skeleton* in `.squad/stack.md` describes, *Build* passes |
@@ -418,7 +418,7 @@ out, and an issue the run did not create is never touched: sorting the backlog i
 orchestrator first runs `python3 .squad/tools/milestone-list.py --issue <number>` (a feature without an issue: no
 `--issue`) and hands its output with the issues to Triage; when it prints `Milestones ever: no`, Triage is not
 launched and an Orchestrator row logs the skip. The orchestrator assigns each existing milestone Triage recommends and
-creates a new one only once the Product Manager agrees (`orchestration.md`, *New milestones*). A milestone that
+creates a new one only once the Product Manager agrees (an existing open milestone that fits comes first) (`orchestration.md`, *New milestones*). A milestone that
 lies below finished work of a higher one (`milestone-list.py` marks it: a higher milestone, open or closed,
 already has an issue closed as completed or a merged pull request) is never recommended, never `same` and never proposed new: a fix there would ship in a smaller release than
 work already done; the issue goes to the next open milestone above the released ones, or to an existing milestone that
