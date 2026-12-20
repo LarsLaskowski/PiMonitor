@@ -3,7 +3,7 @@ module github.com/larslaskowski/pimonitor
 go 1.27.5
 
 require (
-	github.com/chromedp/cdproto v0.161.5
+	github.com/chromedp/cdproto v0.162.0
 	github.com/chromedp/chromedp v0.24.8
 	gopkg.in/yaml.v3 v3.0.1
 )
