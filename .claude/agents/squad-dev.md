@@ -42,7 +42,7 @@ The orchestrator tells you which **mode** to run:
    notice outside it goes into your report, not into the diff. Run the measurements the plan assigns you
    (`.squad/team.md`, *Test doubles that model a real component*) before any record or document you write
    states the claim; report each with its cases and output, and a result that refutes the claim goes to the
-   Lead instead of into the code.
+   Lead instead of into the code. A check script the run hands on builds or publishes what it tests itself.
 2. List every file you created, deleted or moved in your report, in every launch (skeleton, implementation,
    documentation or fix round); you do not stage, and a file the plan deletes is removed as *Git and GitHub* in
    `.squad/team.md` says. Run *Build*, *Test with coverage* and the *Coverage gate*

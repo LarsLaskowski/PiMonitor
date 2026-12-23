@@ -424,6 +424,18 @@ def note_notification(current, record):
     current["messages"] += 1
 
 
+def time_round(current, record):
+    """Extend the round's duration by `record`: it starts at the last message before its first response, and only
+    messages and responses move its end. An attachment can carry the time of something older than the launch (the
+    session's own start), which inflated every launch logged late in a run (DockerUpdateGuard#702, F1-Telemetry#744)."""
+    stamp = timestamp(record)
+    if stamp is None or record.get("type") not in ("user", "assistant"):
+        return
+    if current["responses"] == 0 and (record.get("type") == "user" or current["start"] is None):
+        current["start"] = stamp
+    current["end"] = stamp
+
+
 def merged_repeats(rounds):
     """The rounds with each one that a task notification opened folded into the previous one: a notification carries
     no new task, so the agent's work after it — a report re-sent after a background wait of its own
@@ -447,13 +459,14 @@ def merged_repeats(rounds):
     return merged
 
 
-def agent_rounds(path):
+def agent_rounds(path, one_launch=False):
     """The rounds of a subagent's transcript, oldest first (see the module description), each a dict with "usage"
     (a counter of the token kinds), "models" (responses per model), "effort", "tool_uses", "start" and "end"
     (datetimes), "context" (the four kinds of its last response), "responses" and "report" (the text it handed back
     last); rounds without a response are left out, and a round whose messages before its first response are all task
     notifications is part of the one before it (`merged_repeats`; template #524: a task before or after the
-    notification makes it a round of its own)."""
+    notification makes it a round of its own). With `one_launch`, every round is part of the first: the caller knows
+    that no new task was sent (a launch that paused for something the transcript records as a plain message)."""
     rounds, seen, tools, splitter = [], set(), set(), Rounds()
     current = None
     for record in records(path):
@@ -461,17 +474,18 @@ def agent_rounds(path):
             current = new_round()
             rounds.append(current)
         note_notification(current, record)
-        stamp = timestamp(record)
-        if stamp is not None:
-            current["start"] = current["start"] or stamp
-            current["end"] = stamp
+        time_round(current, record)
         found = response_usage(record)
         if found is None:
             continue
         counted = found if not (found[0] and found[0] in seen) else None
         seen.add(found[0])
         add_response(current, record, counted, tools)
-    return merged_repeats([entry for entry in rounds if entry["responses"]])
+    answered = [entry for entry in rounds if entry["responses"]]
+    if one_launch:
+        for entry in answered[1:]:
+            entry["notified"] = True
+    return merged_repeats(answered)
 
 
 def usage_since(path, since):

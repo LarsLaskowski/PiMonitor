@@ -85,7 +85,8 @@ head (the last commit outside `specs/`). A unit criterion's tests are looked up 
 a file that names a test the plan gives, or that carries the criterion id (`docs/UNIT_TESTS.md`, *Criterion ids*)
 and is a file the criterion's row names or one the branch changes against its merge base with BASE_REF (uncommitted
 and untracked files included), makes it `pass`, since the matrix runs on a head the gates of step 7 passed on; an id
-in a test file the branch leaves alone is an earlier change's test and counts for nothing. A test name is read as a
+in a test file the branch leaves alone is an earlier change's test and counts for nothing, and when the row names
+tests of which none exists, only an id in a line the branch adds counts. A test name is read as a
 whole identifier (`…Name` and `Name…` as its end or start); one that more than `MATRIX_MAX_FILES` test files hold names
 no test of its own and lists none of them, `to record` when no other file is found. No such file makes it
 `MISSING` and the exit code 1. A *Verification without tests* line of another kind than the criterion's *Tests per
@@ -1194,10 +1195,20 @@ def changed_files():
     return {path for path in changed + untracked if path.strip()}, bool(base)
 
 
+def added_text(path, text):
+    """The lines of a changed test file that the branch adds against its merge base; an untracked file's whole text."""
+    base = git_output("merge-base", BASE_REF, "HEAD").strip() or "HEAD"
+    if not git_output("ls-files", "--", path).strip():
+        return text
+    diff = git_output("diff", "-U0", "--no-renames", base, "--", path).splitlines()
+    return "\n".join(line[1:] for line in diff if line.startswith("+") and not line.startswith("+++"))
+
+
 def carriers(criterion, verification, sources, changed):
     """The test files that carry the criterion: the ones that name one of its tests; when none does, the files its row
     names that carry its id (not as part of a longer word or number); when none of those does either, the files the
-    branch changes that carry it. The id alone is the last resort: an earlier feature's tests in a file the branch
+    branch changes that carry it. When the row names tests and none exists, the id counts only in
+    lines the branch adds. The id alone is the last resort: an earlier feature's tests in a file the branch
     touches carry the same `AC4` (Censio#137, Censio#140), and the id in a file the branch leaves alone belongs to the
     test of an earlier change."""
     _, _, names, files = verification
@@ -1205,7 +1216,10 @@ def carriers(criterion, verification, sources, changed):
     if named:
         return named
     pattern = re.compile(rf"(?<![A-Za-z0-9]){criterion}(?![0-9])")
-    with_id = [path for path, text in sources.items() if pattern.search(text)]
+    # A row that names tests none of which exists: only an id the branch itself wrote counts, never the category of an
+    # earlier change's test (Censio#315).
+    texts = {path: added_text(path, text) for path, text in sources.items()} if names else sources
+    with_id = [path for path, text in texts.items() if pattern.search(text)]
     return [path for path in with_id if path in files] or [path for path in with_id if path in changed]
 
 

@@ -242,9 +242,9 @@ round on the same head; step 10 then only posts the working record and removes `
 | 3 | Plan security review | Security | Whenever *Security areas touched* is not "none" (always on tier `security`), in parallel with the plan challenge. `APPROVED` → 4; `CHANGES_REQUIRED` → Lead revision and Security delta confirmation (*Loop limits*) |
 | 4 | Skeleton | Dev | Only when the plan adds or changes API: compile-only signatures built as *Skeleton* in `.squad/stack.md` describes, *Build* passes |
 | 5 | Tests first | Tester | Only the tests the plan names for its acceptance criteria (one or a few per criterion); they compile and **fail** on the current code or the skeleton. A plan-named test that cannot fail yet is *deferred* to step 6; other guards, pins of existing behavior, determinism and bound tests are not written |
-| 6 | Implementation + coverage | Dev, Tester | All tests green; *Coverage gate* passes; then the Dev writes the plan's doc updates, area documents included, against the code as built (`squad-dev.md`, *Documentation*). The Tester's coverage pass adds tests only for uncovered lines, a resource bound the plan names, a deferred or missing plan-named test, or a test a reviewer asks for |
+| 6 | Implementation + coverage | Dev, Tester | All tests green; *Coverage gate* passes; then the Dev writes the plan's doc updates, area documents included, against the code as built (`squad-dev.md`, *Documentation*). The Tester's coverage pass adds tests only for uncovered lines, a resource bound the plan names, a deferred or missing plan-named test, a check the plan assigns to the Tester, or a test a reviewer asks for |
 | 7 | Code check | Orchestrator, Code Officer | `main` merged first when it moved (*Merge conflicts*). The orchestrator commits and runs `gate-stamp.py`, which runs the tier's gates (`patch`: *Gates of a patch*) and `figure-check.py` (no gate) and logs them as a stamp with the head SHA: a gate result counts only as that stamp, never as a member's report. The *Sonar gate* runs in step 11 on the draft PR. A `figure-check.py` hit (documentation still stating a value the diff changed) that the Dev's last report does not confirm goes back to the Dev; the others reach the Reviewer with the gate output. The orchestrator clears a *Format check* failure itself (`squad-next.py` prints how); analyzer diagnostics and style findings that need reading launch the Code Officer (*Loop limits*), or the Tester in mode `coverage` when they are only in test files it wrote, then the stamp runs again. Exit: a passing stamp on the head |
-| 8 | Review | Reviewer (+ Security's diff review on `security`, and on an unlisted security area) | They get the code SHA and gate output of step 7's stamp (they do not re-run the gates); commits during the round may touch only `specs/` and do not make it stale. No blocking findings → 9; blocking → owner fixes (Dev: code and documentation, Tester: tests), back to 6, then a mandatory delta round — except a verbatim documentation fix (*Verbatim documentation fixes*) |
+| 8 | Review | Reviewer (+ Security's diff review on `security`, and on an unlisted security area) | They get the code SHA and gate output of step 7's stamp (they do not re-run the gates); commits during the round may touch only `specs/` and do not make it stale. No blocking findings → 9; blocking → owner fixes (Dev: code and documentation, Tester: tests; a record or plan sentence it makes untrue without verbatim text: the Lead, mode `decide`), back to 6, then a mandatory delta round — except a verbatim documentation fix (*Verbatim documentation fixes*) |
 | 9 | PR approval | Orchestrator, Lead when needed | *PR approval* below, and what *Early draft PR* adds |
 | 10 | Pull request | Orchestrator | The run's follow-up issues triaged (*Milestones of follow-up issues*), working record posted as comment, `specs/<folder>/` removed and `scope-check.py --no-specs` clean, PR opened **as a draft** (*Draft until green*; merged later with *Squash and merge*) — or, after an *Early draft PR*, only the record and the removal |
 | 11 | After the PR | Dev, Code Officer, Reviewer | *Draft until green* holds and the PR is marked ready for review; review comments worked |
@@ -288,7 +288,8 @@ thing or miss the defect) or `minor`, and the orchestrator routes by that rank:
 
 - **Only minor objections** (when step 3 runs: and Security approved): no Lead launch; the orchestrator appends them
   verbatim to `plan.md` as *Challenge notes* with `squad-notes.py`, never retyped (bookkeeping, like `log.md`). Dev
-  and Tester follow them or report a deviation; the Reviewer checks them in round 1.
+  and Tester follow them or report a deviation; the Reviewer checks them in round 1. A note that changes an
+  acceptance criterion is no such note: the Lead takes it in mode `revise` before the skeleton.
 - **Non-blocking findings of Security's `APPROVED` plan review** go verbatim into a *Security notes* section the same
   way — except a note that leaves the plan a choice ("document it, or reject") or that Security recommends to `fix
   now`: the Lead decides it in mode `revise` before the skeleton, in one launch with any major objection
@@ -296,7 +297,8 @@ thing or miss the defect) or `minor`, and the orchestrator routes by that rank:
 - **A note or minor objection whose fix is an exact edit of the challenged document itself** (`plan.md`, `spec.md`: the
   sentence as it stands and as it should read) is applied by the orchestrator when it appends the note, the way of
   *Verbatim documentation fixes* (`specs/` only, logged, no launch, no stamp). A fix that needs judgment, or one that
-  changes an acceptance criterion, is routed as above.
+  changes an acceptance criterion, is routed as above. An exact edit of a sentence of a `Proposed` decision record of
+  the change that a note shows to be wrong is applied the same way, committed and logged.
 - **A major objection:** the Lead, in mode `revise` with all objections, answers each one in the plan's
   *Challenge* section, the minor ones included.
 
@@ -394,6 +396,7 @@ to the Lead first (*Loop limits*, New scope on the open PR).
 Fixed in the same change or opened as a linked GitHub issue now — never deferred to "a later change".
 
 - A non-blocking finding with a verbatim documentation fix goes the way of *Verbatim documentation fixes*.
+- A follow-up that a note or report recommends and that is no finding goes to the Lead (mode `decide`) too.
 - On tiers `docs` and `patch` the orchestrator makes every fix a finding or the Lead orders, whichever member would own
   it on another tier: the Lead's `decide` names `orchestrator` as its owner there, and `squad-next.py` prints "fix them
   yourself" whatever owner a `FIX:` item names. A non-blocking finding there that carries the Reviewer's exact
