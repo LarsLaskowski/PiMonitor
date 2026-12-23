@@ -59,6 +59,9 @@ The orchestrator tells you which **mode** to run:
     that path, not a paraphrase of the trigger. New user-visible output gets its layout in *Approach* — heading
     level, list structure, order, when optional notes appear — or the line "layout free for the Tester, approved in
     step 9": the Tester does not decide it;
+  - a line number only when taken from a search of the current head; else name the function without one;
+  - for a guard the plan names (a check, a confirmation call), an input in *Tests per criterion* that only this guard
+    rejects, so removing it fails a test;
   - for a resource bound over an external system (a database, the network, the file system: one read at a time, a
     cap on open connections), the seam its test observes the bound through, in *Approach* beside the bound;
   - the **documentation updates**, each file with what changes in it, owned by the Dev (test documentation: the Tester),
@@ -99,7 +102,8 @@ The orchestrator tells you which **mode** to run:
   - a claim about measured or library behavior that a security property or a test double rests on: *unverified*
     with its measurement and owner (`.squad/team.md`, *Test doubles that model a real component*); a measurement
     that executes a downloaded vendor binary names the orchestrator as its owner (a member's run is denied), to
-    run before Security's plan review (`.squad/orchestration.md`, *A denied measurement*);
+    run before Security's plan review, and says whether the issue asks for that run (`.squad/orchestration.md`,
+    *A denied measurement*);
   - for a guard against bypasses (a validation or allow-list on input that a parser or tool consumes): the
     forms that parser really accepts, enumerated from its source or documentation, and the guard's behavior
     on each — not only the example the issue names;
@@ -199,7 +203,8 @@ The orchestrator tells you which **mode** to run:
   was built is the Reviewer's (step 8), and the non-blocking findings were decided there (mode `decide`). Something
   you notice outside the listed points goes into your result as a proposed linked issue, not into `NOT APPROVED` —
   unless it is wrong behavior or breaks a guarantee in `.squad/project.md`. An edit a listed point needs gets its
-  owner by file as in `decide` and a delta round: `NOT APPROVED`, or `APPROVED` on that condition.
+  owner by file as in `decide` and a delta round: `NOT APPROVED`, or `APPROVED` on that condition. After any edit of
+  `plan.md` run `python3 .squad/tools/plan-check.py <work folder>` and fix its findings before you hand back.
 
 Output format, always ending with exactly one of these lines:
 

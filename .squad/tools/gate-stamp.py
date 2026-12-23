@@ -68,7 +68,7 @@ the same terms. A review round belongs to the full stamp before it, so a verbati
 Each gate's whole output goes to a file outside the repository (`<temp>/squad-gates/<folder>-<sha>.log`, named at the
 end); the session sees each command with `pass`, or with `FAIL` and the last `GATE_TAIL_LINES` lines of its output,
 so a long test log is not carried in the orchestrator's context for the rest of the run. A gate that fails with the
-mark of a missing restore (`NETSDK1004`, `project.assets.json`, `node_modules`, the word `restore`) runs the *Restore*
+mark of a missing restore (`NETSDK1004`, `project.assets.json`, `node_modules`, `dotnet tool restore`) runs the *Restore*
 row of `stack.md` once per stamp and then runs again, so a fresh container's first stamp records no FAIL for it.
 
 `--dry-run` prints the gates and their commands without running them. `--stdin` reads the log from standard input
@@ -435,7 +435,7 @@ def output_path(name, sha):
 # What a gate prints when the packages it needs were never restored (a fresh container): the stamp then runs the
 # stack's *Restore* once and runs that gate again (F1-Telemetry#807), so a FAIL row stays a defect of the change.
 RESTORE = "Restore"
-RESTORE_HINT = re.compile(r"NETSDK1004|project\.assets\.json|\brestore\b|node_modules|Cannot find module|"
+RESTORE_HINT = re.compile(r"NETSDK1004|project\.assets\.json|dotnet tool restore|node_modules|Cannot find module|"
                           r"updates to go\.(?:mod|sum)|missing go\.sum", re.I)
 
 
@@ -801,6 +801,8 @@ def build_parser():
                         "passing stamp: Format check, decision-check.py and scope-check.py")
     parser.add_argument("--verify", action="store_true", help="exit 0 only when the head carries a passing stamp")
     parser.add_argument("--dry-run", action="store_true", help="print the gates and their commands, run nothing")
+    parser.add_argument("--next", action="store_true", help="after the stamp, print the next step as squad-next.py "
+                        "does (not with --stdin)")
     parser.add_argument("--stdin", action="store_true", help="read the log from standard input (after step 10)")
     return parser
 
@@ -830,6 +832,8 @@ def main(argv=None):
     options = parser.parse_args(argv)
     if options.verify and (options.project or options.check or options.dry_run or options.verbatim):
         parser.error("--verify reads the log only: no --project, --check, --dry-run or --verbatim with it")
+    if options.next and options.stdin:
+        parser.error("--next reads specs/<folder>/log.md: not with --stdin")
     name = folder_name(options.folder)
     if name is None:
         parser.error(f"{options.folder!r} is no work folder name (issue-12, feature-12-export)")
@@ -842,7 +846,12 @@ def main(argv=None):
         if log_path is None:
             print(f"No log.md in specs/{name} (after step 10, pipe the working-record comment's log table in with --stdin)")
             return 1
-        return dispatch(options, root, name, log_path, False)
+        code = dispatch(options, root, name, log_path, False)
+        if options.next and not (options.verify or options.dry_run):
+            sys.stdout.flush()
+            subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "squad-next.py"),
+                            name], cwd=root, check=False)
+        return code
     except Refusal as refusal:
         print(f"Gate stamp refused: {refusal}", file=sys.stderr if options.stdin else sys.stdout)
         return 1

@@ -108,6 +108,11 @@ Rules:
   more than one place, and a rebuilt file keeps the duplicate. After the edit, compare `git diff --stat` with the
   intended size and list the case or function headers (`grep -n`) to show each appears once.
 
+For each guard the plan names, check that one of your inputs is rejected by that guard alone. Before you hand back,
+search your new test files for a block of five or more lines that another of them repeats and move it to a shared
+helper. A mutated scratch tree is built by editing or copying files in it (the git guard denies `git apply` without
+`--check`).
+
 A repetition check the plan orders (a flakiness loop) runs as far as one launch finishes, a single process with the
 repeat loop inside it where the test runner has one; the report states how many runs completed and how many failed,
 and why it stopped short of the plan's count. A dry-run artifact the plan assigns you is a `.patch` file you write

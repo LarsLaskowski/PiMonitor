@@ -27,8 +27,9 @@ create the follow-up issues the Lead decides on.
   names, the base ref, the code SHA and the gate output for the head. Not the log, not the issue thread (the
   Lead and the Devil's Advocate read the issue themselves), not earlier reports in full — one line on what the
   previous member handed back is enough.
-- **Next step:** after every row of `log.md`, run `python3 .squad/tools/squad-next.py <folder>` (after step 10
-  with `--stdin` and the comment's log table): it prints the next step — its exact launch (agent, mode, model, fresh
+- **Next step:** every row is logged with the command `squad-next.py` printed, whose `--next` prints what follows, in
+  one Bash call with that row's commit and push; `python3 .squad/tools/squad-next.py <folder>` alone only to resume
+  (after step 10 after every row, with `--stdin` and the comment's log table). It prints the next step — its exact launch (agent, mode, model, fresh
   or continued, hand-over, verdict line, log command) or your own row — and the gates and review set due. Follow
   it: continue exactly the agent it names, and launch a new one where it says fresh, a fix round too.
 - **Scope:** as *Scope of a product PR* says, which `scope-check.py` enforces.
@@ -36,7 +37,8 @@ create the follow-up issues the Lead decides on.
 - **Commits:** commit and push as *Commits* and *The stop hook* say; never commit to `main`. Stage with plain
   `git add -A`: an exclusion pathspec for an ignored path makes `git add` fail and stage nothing.
 - **GitHub:** write through the GitHub MCP tools (`mcp__github__*`: issues, comments, labels, pull requests);
-  read as `.squad/team.md` (*Reading GitHub*) says.
+  read as `.squad/team.md` (*Reading GitHub*) says. A session without these tools writes with `gh api` (REST; ready for
+  review: `gh api -X POST repos/<owner>/<repo>/pulls/<n>/ccr/ready_for_review`).
 - **Pull request:** invoking this skill is the user's approval for opening the PR in step 10, once step 9
   approved it (tiers `docs` and `patch`: once the latest review round is clean).
 - **Session model:** the orchestrating session runs on Sonnet with medium effort unless the user chose otherwise,

@@ -96,7 +96,8 @@ reading that delta.
 
 **Reading GitHub.** GraphQL is blocked in the remote sessions, so `gh issue view`, `gh pr view` and `gh search`
 fail: read an issue with `gh api repos/<owner>/<repo>/issues/<n>` and `.../issues/<n>/comments`, a pull request with
-`.../pulls/<n>`. For a repository outside the session (a third-party action), where `gh api` and the GitHub MCP tools
+`.../pulls/<n>`. A member whose read is refused works from the issue text the orchestrator handed over and reports
+the refusal. For a repository outside the session (a third-party action), where `gh api` and the GitHub MCP tools
 answer 403, resolve a tag with `git ls-remote --tags https://github.com/<owner>/<repo>` and read the source in a
 shallow clone of that tag (`git clone --depth 1 --branch <tag> …`) in a scratch directory outside the working
 tree.

@@ -168,6 +168,8 @@ MANUAL_FAILED = re.compile(r"\bFAIL(?:ED|S)?\b")
 NO_MANUAL_RERUN = re.compile(r"\bNO MANUAL RERUN:")
 # The Tester's `6 Private check` row says the same in any case ("AC1 failed: ...").
 # The Tester's `6 Private check` row states `PASS` or `FAIL` in capitals per criterion; one `FAIL` fails the row.
+# A `manual:` check that names the orchestrator as the one who runs it.
+ORCHESTRATOR_NAMED = re.compile(r"\borchestrator\b", re.I)
 VERDICT_PASS = re.compile(r"\bPASS(?:ED|ES)?\b")
 MANUAL_GROUPS = 2
 CONTINUATION_CAP = 5
@@ -178,6 +180,8 @@ SPEC_APPROVAL = getattr(settings, "SPEC_APPROVAL", "lead")
 LOG_TOOL = "python3 .squad/tools/squad-log.py"
 NOTES_TOOL = ".squad/tools/squad-notes.py"
 STDIN = " --stdin < log.md > log-updated.md"
+# Appended to a printed logging command: the step that follows comes with the row (one call instead of two).
+NEXT = " --next"
 ISSUE_HANDOVER = "the issue text and the work folder"
 STAMP_TOOL = "python3 .squad/tools/gate-stamp.py"
 SUMMARY = "squad-log.py --summary"
@@ -238,6 +242,7 @@ REVIEW_HANDOVER = ("the base ref, the exact code SHA of the stamp, {record} and 
 
 # A brace group inside a path of a *Files* cell, innermost, its choices without spaces: `UI/Item{A,B}Data.cs`.
 BRACE_GROUP = re.compile(r"\{[ \t]*+([^{},\s]*+(?:[ \t]*+,[ \t]*+[^{},\s]*+)++)[ \t]*+\}")
+TYPE_PARAMETERS = re.compile(r"\{[^{}/]*+\}")
 # What ends the path around a brace group: a space always, a comma or a brace of an enclosing group (#494).
 PATH_SPACE = set(" \t\n")
 # A path that names a second file by its extension in parentheses: `X.razor(.cs)`, `X.razor(.cs, .css)`.
@@ -435,7 +440,7 @@ def spent(run, agent, chain):
 
 
 def log_command(run, step, who, continuation=""):
-    stdin = STDIN if run.after_pr else ""
+    stdin = STDIN if run.after_pr else NEXT
     hint = RESULT_HINTS.get(who, "<the result>")
     return f"  Log: {LOG_TOOL} {run.name} \"{step}\" \"{CELLS[who]}\" \"{hint}\" --agent-id <id>{continuation}{stdin}"
 
@@ -545,7 +550,7 @@ def partial_review(found, result):
 
 
 def orchestrator_log(run, step, result):
-    stdin = STDIN if run.after_pr else ""
+    stdin = STDIN if run.after_pr else NEXT
     return f"  Log: {LOG_TOOL} {run.name} \"{step}\" Orchestrator \"{result}\"{stdin}"
 
 
@@ -1123,6 +1128,8 @@ def skeleton_gaps(run, group):
         touched = tool.changed(run.root, tool.merge_base(run.root)) | set(tool.uncommitted(run.root))
     except tool.Refusal:
         return []
+    # A generic type's file carries its type parameters (`Field{TKey}.razor.cs`, Censio#320): the plain name counts.
+    touched |= {TYPE_PARAMETERS.sub("", path) for path in touched}
     planned = set()
     for name, task, files in task_rows(run.tasks):
         if name == group and re.match(r"skeleton\b", task, re.I):
@@ -1515,7 +1522,8 @@ def coverage_pass(run, tag, rows, deferred=""):
     return heading(f"step 6 — Coverage{tag}") + [
         DO + "run *Test with coverage* and the *Coverage gate* from .squad/stack.md yourself",
         "  The Tester's pass runs only when the gate fails, the Dev reports uncovered new lines, a resource bound of the "
-        "plan has no test, a deferred test or test documentation is open, or a reviewer asks for a test:"] + launch(
+        "plan has no test, a deferred test or test documentation is open, the plan assigns the Tester a check of "
+        "step 6 (a repetition run, say), or a reviewer asks for a test:"] + launch(
         run, TESTER, "coverage", f"6 Coverage{tag}", f"the reason, {rows}, {BASE_HANDOVER}") + [
         "  Otherwise: " + orchestrator_log(run, f"6 Coverage skipped{tag}", "<why>").strip()]
 
@@ -1611,6 +1619,9 @@ def code_check(run):
     found = tool.stamps(run.raw)
     last = found[-1] if found else None
     step = run.step_cell("7", "Code check")
+    if last is not None and last.group("verdict") == "PASS" and ordered_fix_pending(run) and \
+            tool.documentation_only(run.root, last.group("sha"), "HEAD"):
+        return None
     if last is not None and last.group("verdict") == "FAIL" and tool.same_code(run.root, last.group("sha")):
         return failed_gates(run, last)
     dirty = tool.uncommitted(run.root)
@@ -1618,7 +1629,7 @@ def code_check(run):
         [f"  Commit first, these files outside specs/ are uncommitted: {', '.join(dirty[:10])}"] if dirty else []) + [
         DO + "git fetch origin main and merge main when it moved (*Merge conflicts*); commit (a finished step's "
         "commit without `[skip ci]`, *Commits*); then run",
-        f"    {STAMP_TOOL} {run.name}" + (STDIN if run.after_pr else "")]
+        f"    {STAMP_TOOL} {run.name}" + (STDIN if run.after_pr else NEXT)]
     if last is not None and last.group("verdict") == "PASS" and verbatim_fix(run, last):
         lines.append("  A verbatim documentation fix since the stamp: add --verbatim (Format check, decision-check.py "
                      "and scope-check.py only; no delta round)")
@@ -1634,6 +1645,18 @@ def code_check(run):
                      f"fix (*Verbatim documentation fixes*) is logged first ({LOG_TOOL} {run.name} \"{cell}\" "
                      f"Orchestrator \"verbatim: [{tag}, verbatim] <file:line>\"), then stamped with --verbatim")
     return lines + gates_due(run)
+
+
+def ordered_fix_pending(run):
+    """True when a Lead decision after the current review round orders work of the Dev or the Tester that no row
+    followed yet: that fix round comes before a new stamp (Censio#319)."""
+    rows = [row for agent, _ in review_set(run) for row in review_rows(run, agent, reviewed_stamp_row(run))]
+    if not rows:
+        return False
+    last = max(row.index for row in rows)
+    decided = run.of(LEAD, after=last, word="decide")
+    return bool(decided) and fix_ordered(decided[-1].result) and orders_work(decided[-1]) \
+        and not orchestrator_only(decided[-1]) and not fix_logged(run, last)
 
 
 def unfixed_review_tag(run):
@@ -1799,7 +1822,17 @@ def manual_check(run):
     return heading(f"step 7 — the manual test of {what} before the review") + [f"  Plan: {line}" for line in prose[:3]] + [
         DO + "ask the Product Manager (or the stand-in the plan names) to run it on the stamped head, as the plan "
         "says, and wait; a document the run corrects is committed and stamped again before step 8",
-        f"  Log: {LOG_TOOL} {run.name} \"7 Manual test\" \"Product Manager\" \"<PASS or FAIL per criterion, then the result>\""]
+        manual_log_line(run)]
+
+
+def manual_log_line(run):
+    """The command that logs the manual test: under the orchestrator when the plan names it as the one who runs it (a
+    stand-in for the Product Manager, DockerUpdateGuard#702), else under the Product Manager."""
+    planned = plan_check().planned_verifications(plan_check().sections(run.plan or ""))
+    stand_in = any(row[0] == "manual" and ORCHESTRATOR_NAMED.search(row[1]) for row in planned.values())
+    member = "Orchestrator" if stand_in else "Product Manager"
+    return (f"  Log: {LOG_TOOL} {run.name} \"7 Manual test\" \"{member}\" "
+            "\"<PASS or FAIL per criterion, then the result>\"")
 
 
 def manual_failure(run):
@@ -1827,7 +1860,7 @@ def manual_failure(run):
     return heading(f"step 7 — the manual test again, on the stamp after the added task group (run {runs + 1})") + [
         DO + "ask the Product Manager (or the stand-in the plan names) to run it on the stamped head, as the plan "
         "says, and wait",
-        f"  Log: {LOG_TOOL} {run.name} \"7 Manual test\" \"Product Manager\" \"<PASS or FAIL per criterion, then the result>\""]
+        manual_log_line(run)]
 
 
 def manual_rework(run, decision):
@@ -2126,7 +2159,7 @@ def review_outcome(run, rows, blocking, nonblocking):
     ordered = bool(decided) and fix_ordered(decided[-1].result) and orders_work(decided[-1])
     if not blocking and not ordered:
         return None
-    if fix_logged(run, last):
+    if fix_logged(run, last) or (ordered and not blocking and not nonblocking and verbatim_covers(run, decided[-1])):
         return None
     what = "blocking findings" if blocking else "the fixes the Lead ordered"
     if ordered and not blocking and run.base_tier not in ("docs", "patch") and orchestrator_only(decided[-1]):
@@ -2144,7 +2177,9 @@ def review_outcome(run, rows, blocking, nonblocking):
         "non-blocking fixes the Lead ordered or the plan already orders), the head SHA",
         purpose="code and documentation") + launch(
         run, TESTER, "coverage", run.step_cell("8", FIX_TESTS), "the blocking findings on tests, the head SHA",
-        purpose="tests") + verbatim
+        purpose="tests") + verbatim + [
+        "  A finding that makes a sentence of a decision record or of plan.md untrue and gives no verbatim text: "
+        f"--launch {LEAD} decide, which corrects it"]
 
 
 def fix_logged(run, last):
@@ -2161,6 +2196,19 @@ def orchestrator_only_fixes(run):
                    "launch") + [
         DO + "make them yourself (the Code Officer's only through its launch), commit, log the row below, run the gate "
         "stamp again, then a delta round", orchestrator_log(run, run.step_cell("8", "Fix"), "<what was changed>")]
+
+
+def verbatim_covers(run, decision):
+    """True when verbatim rows after the Lead decision name a finding for every item its `FIX:` gives the
+    orchestrator, and it gives no one else work: those need no `8 Fix` row and no delta round
+    (DockerUpdateGuard#711). The count does not say which findings the rows name, so the caller asks only when the
+    round has no non-blocking finding left open."""
+    if not orchestrator_only(decision):
+        return False
+    items = [item for item in fix_items(decision.result) if FIX_OWNER.match(item)]
+    if any(FIX_OWNER.match(item).group(1).lower() != ORCHESTRATOR for item in items):
+        return False
+    return sum(verbatim_findings(run, decision.index)[:2]) >= len(items)
 
 
 def orders_work(decision):

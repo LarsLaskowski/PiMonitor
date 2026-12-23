@@ -249,12 +249,16 @@ to a file outside the documentation.
 
 ## A denied measurement
 
+A planned run of a downloaded vendor binary that a maintainer's issue itself asks for needs no further leave: run it
+and log it, naming the issue. One the issue does not ask for waits for the Product Manager's one-time leave for that
+download, asked before it runs.
+
 When `squad-security` in mode `plan` reports a required measurement as not run because a download or tool was
 denied (e.g. a vendor release binary refused by the permission classifier), the orchestrator asks the Product
 Manager once for exactly that download, runs the measurement itself once it is allowed, writes each command with
 its quoted output into `measurements.md` at once, and passes the measured result with the plan to the Lead (mode
 `revise`). A plan that names the orchestrator as the owner of such a measurement (*Lead*, mode `plan`) has it run
-once the Product Manager allows that one download, before Security's plan review. Security re-runs the review in
+before Security's plan review, with the leave above. Security re-runs the review in
 round 2 against the revised plan and the measurement. Not run is never approved, and the denial alone is no reason
 to skip the measurement.
 
