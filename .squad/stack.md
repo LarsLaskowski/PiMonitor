@@ -82,7 +82,7 @@ Sonar rules not reported locally, with how to avoid them while writing code:
 
 The `css:*`, `javascript:*` and `Web:*` rules have no local check on purpose: Stylelint and ESLint would bring a Node
 toolchain into a repository that has none (`docs/ARCHITECTURE.md`, *Web dashboard*; decision 0050, option 3), and
-neither covers the `Web:*` rules for a plain HTML page.
+of the `Web:*` rules an ESLint plugin for plain HTML pages is known to cover only `Web:S6822`.
 
 Changed shell scripts (`*.sh`), GitHub workflows (`.github/workflows/*.yml`) and Dockerfiles are checked with
 `shellcheck`, `actionlint` and `hadolint`; the SessionStart hook installs the three as pinned, checksum-verified
