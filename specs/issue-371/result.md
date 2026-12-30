@@ -2,9 +2,9 @@
 
 ## Tier
 
-**`docs`**. The only file that changes is `.squad/stack.md`, as documentation: no command the pipeline runs changes, and *Security areas* is untouched. There is no `plan.md`. This text goes verbatim into `specs/issue-371/result.md`.
+**`patch/security`**, raised from `docs` in step 7 (*Amendments*). `.squad/stack.md` changes as documentation: no command the pipeline runs changes, and *Security areas* is untouched. `internal/collector/memory.go` is reformatted with `gofmt`, which changes whitespace only. There is no `plan.md`. The diff is 30 changed lines outside `specs/` (14 in `stack.md`, 16 in `memory.go`), exactly `PATCH_MAX_LINES`.
 
-- **Security areas touched:** none.
+- **Security areas touched:** *Parsing of local input* (`/proc/meminfo` in `internal/collector`), by path only: the parsing is unchanged.
 - **Decision record:** none. The Node toolchain question is already answered by `docs/ARCHITECTURE.md` (*Web dashboard*: "no bundler, no npm toolchain") and by option 3 of decision 0050, which was rejected for adding "a second toolchain and package manager in a Go repository". This change applies that line and contradicts no record.
 
 ## Decision
@@ -57,21 +57,31 @@ toolchain into a repository that has none (`docs/ARCHITECTURE.md`, *Web dashboar
 neither covers the `Web:*` rules for a plain HTML page.
 ```
 
+**File `internal/collector/memory.go`, function `memAndSwapFromFields`.** Run `gofmt -w internal/collector/memory.go`. It removes one tab of indentation from the 8 lines after `return Memory{` (8 added, 8 removed). Nothing else changes. No new test: `TestMemAndSwapFromFields` covers the statement.
+
 **Documentation sweep:** no other document needs an edit. `docs/UNIT_TESTS.md`, `docs/CONTRIBUTING.md` and `AGENTS.md` only point to the *Analyzer gate*, and decisions 0047 and 0054 refer to this list without enumerating it. No changelog entry, because nothing changes for users.
 
 ## Acceptance criteria
 
-All are checked by reading the diff in the Reviewer's round.
+All are checked in Security's diff round, AC4 and AC5 with the commands they name.
 
 - **AC1:** The *Analyzer gate* section of `.squad/stack.md` names `css:S4666`, `javascript:S7773`, `javascript:S7778` and `javascript:S3776`, each with what it flags and how to avoid it.
 - **AC2:** Every rule in the issue's table is in that section. The existing entries for `Web:S6822`, `Web:S6843` and `Web:S6819` are unchanged.
 - **AC3:** The section says why these rules have no local check, pointing to `docs/ARCHITECTURE.md` and decision 0050.
-- **AC4:** Outside `specs/`, the diff changes only `.squad/stack.md`: no Node dependency, no template-managed file. Check: `python3 .squad/tools/scope-check.py --tier docs`.
+- **AC4:** Outside `specs/`, the diff changes only `.squad/stack.md` and `internal/collector/memory.go`: no Node dependency, no template-managed file. Check: `python3 .squad/tools/scope-check.py --tier patch`.
+- **AC5:** `gofmt -l .` lists no file, and `git diff -w origin/main -- internal/collector/memory.go` is empty.
 
-**Gates:** `scope-check.py --tier docs` and *Format check*, then one Reviewer round against `result.md`.
+**Gates:** the documentation and production code rows of *Gates of a patch* (*Format check*, *Analyzer gate*, *Test with coverage*, *Coverage gate*) and `scope-check.py --tier patch`, then one round of Security in mode `diff` against `result.md`, which reads AC1 to AC5.
 
-**For the pull request description:** say that the issue's first proposal, the local linters, was evaluated and not adopted, and why. The user can then object before the merge.
+## Amendments
 
-**Follow-up issues:** none.
+| Criterion | Change | Reason |
+| --- | --- | --- |
+| AC4 | allows `internal/collector/memory.go` and checks with `--tier patch` | *Format check* covers the whole repository and fails on this file, which is already unformatted on `main` |
+| AC5 | added | states the reformatting and that it changes whitespace only |
+
+**For the pull request description:** say that the issue's first proposal, the local linters, was evaluated and not adopted, and why. The user can then object before the merge. Also say that `memory.go` is reformatted, without a change in behavior.
+
+**Follow-up issues:** one, a `gofmt` check in CI (the step 7 decision).
 
 RESULT: DONE

@@ -118,14 +118,14 @@ func memAndSwapFromFields(fields map[string]uint64) (Memory, Swap) {
 	}
 
 	return Memory{
-			TotalBytes:     memTotal,
-			AvailableBytes: memAvailable,
-			UsedPercent:    memUsedPct,
-		}, Swap{
-			TotalBytes:  swapTotal,
-			UsedBytes:   swapUsed,
-			UsedPercent: swapUsedPct,
-		}
+		TotalBytes:     memTotal,
+		AvailableBytes: memAvailable,
+		UsedPercent:    memUsedPct,
+	}, Swap{
+		TotalBytes:  swapTotal,
+		UsedBytes:   swapUsed,
+		UsedPercent: swapUsedPct,
+	}
 }
 
 // MemoryCollector reads RAM and swap usage from /proc/meminfo.
