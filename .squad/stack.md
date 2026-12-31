@@ -69,6 +69,20 @@ Sonar rules not reported locally, with how to avoid them while writing code:
   `<img>`/`<svg>`): give an element a role only where no native element fits. The deliberate exception,
   `role="img"` on the two sparkline canvases in `internal/web/assets/index.html` (a run-time drawing that `<img>`
   cannot hold), is ignored for that file in `sonar-project.properties` (decision 0054).
+- `css:S4666` (duplicate selector): before adding a rule to `internal/web/assets/style.css`, search the file for its
+  selector and extend the existing block instead of writing a second one in the same context (top level, or the same
+  `@media` condition); do not list a selector twice in one rule either.
+- `javascript:S7773` (global number function or value): write `Number.parseFloat`, `Number.parseInt`, `Number.isNaN`,
+  `Number.isFinite` and `Number.NaN`, not the globals. `Number.isNaN` and `Number.isFinite` do not convert their
+  argument, so convert a string first.
+- `javascript:S7778` (consecutive calls that one call can replace): pass all values to one `push(…)`,
+  `classList.add(…)` or `classList.remove(…)` instead of calling it several times in a row on the same object.
+- `javascript:S3776` (cognitive complexity of a function above 15; `gocognit` covers Go only): move a branch of a
+  render function that builds its own rows into a helper, as `upsOkRows` in `internal/web/assets/app.js` does.
+
+The `css:*`, `javascript:*` and `Web:*` rules have no local check on purpose: Stylelint and ESLint would bring a Node
+toolchain into a repository that has none (`docs/ARCHITECTURE.md`, *Web dashboard*; decision 0050, option 3), and
+of the `Web:*` rules an ESLint plugin for plain HTML pages is known to cover only `Web:S6822`.
 
 Changed shell scripts (`*.sh`), GitHub workflows (`.github/workflows/*.yml`) and Dockerfiles are checked with
 `shellcheck`, `actionlint` and `hadolint`; the SessionStart hook installs the three as pinned, checksum-verified
