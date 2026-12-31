@@ -171,9 +171,11 @@ the current head:
 - no commit for a known failure or finding is still to be pushed, and after a fix in the squad skills the
   re-approval of step 9 has passed on this head.
 
-Each failure is fixed on the branch as step 11 describes, and the check starts again on the new head. When a check
-fails for reasons outside the change (red on the base branch too), or the code analysis cannot be read, the PR stays
-a draft and the user is told what blocks it. A merge or close of the pull request ends the watching, never the run:
+Each failure is fixed on the branch as step 11 describes, and the check starts again on the new head. A failed job
+in code the diff does not touch is re-run once; a pass on the re-run is logged as a step-11 row and a follow-up issue
+filed for the flaky test or script. Never push an empty commit or skip a test to clear it. When a check fails for
+reasons outside the change (red on the base branch too, or again on the re-run), or the code analysis cannot be read,
+the PR stays a draft and the user is told what blocks it. A merge or close of the pull request ends the watching, never the run:
 the orchestrator logs it as a step-11 row (`11 Merged`) and runs step 12 at once, whether or not the PR was ready.
 
 The orchestrator never turns a ready PR back into a draft; review comments and later CI failures are worked as before.
@@ -221,7 +223,11 @@ When a manual check of step 9 needs an artifact the Product Manager cannot build
 orchestrator builds it from the branch head and hands it over; the log row names the artifact and its commit. A
 container image in a cloud session without a running Docker daemon: start one with `dockerd --iptables=false
 --bridge=none &`, build with `docker build --network host --provenance=false --sbom=false --build-arg
-HTTPS_PROXY="$HTTPS_PROXY" -f <Dockerfile> -t <name>:pr .`, and hand over `docker save <name>:pr -o <name>-pr.tar`
+HTTPS_PROXY="$HTTPS_PROXY" -f <Dockerfile> -t <name>:pr .`. A stage that reaches the network through the session's
+proxy gets its CA as a build secret, `--secret id=ca,src=/root/.ccr/ca-bundle.crt`, through a Dockerfile derived on
+standard input (`-f -`) whose network step mounts it (`RUN --mount=type=secret,id=ca,required=true`, the CA path in
+the toolchain's own variable; *Image build check* in `.squad/stack.md`); the repository's Dockerfile stays unchanged
+and no layer holds the CA. Hand over `docker save <name>:pr -o <name>-pr.tar`
 (loaded on the target with `docker load -i`); stop the daemon afterwards.
 
 ## Verbatim documentation fixes
@@ -239,7 +245,8 @@ change and nothing else, and the log row says `rewrapped`.
 
 No launch, no build, no confirming delta round: a blocking finding resolved this way makes its round clean, and the
 text is read again only by a delta round due for another change. An edit beyond the proposed text, or a fix the
-reviewer cannot state verbatim, is an ordinary fix for its owner with a delta round. A decision record's wording is
+reviewer cannot state verbatim, is an ordinary fix for its owner with a delta round. Of two verbatim fixes for one
+sentence, the one that restates the plan's wording applies. A decision record's wording is
 fixed this way too, without a Lead launch, but a fix that changes a behavior statement an acceptance criterion or a
 guarantee in `.squad/project.md` relies on, or a record's decision (the option it takes or why), is not applied: the
 reviewer says so, and the Lead decides (mode `decide`). Trailing whitespace and a blank line at the end of a file
@@ -261,6 +268,10 @@ its quoted output into `measurements.md` at once, and passes the measured result
 before Security's plan review, with the leave above. Security re-runs the review in
 round 2 against the revised plan and the measurement. Not run is never approved, and the denial alone is no reason
 to skip the measurement.
+
+A measurement other than a run of a downloaded vendor binary belongs to a member. One the plan names the
+orchestrator for is logged as a `2 Measurement <id>` row of the Orchestrator, and its result goes into *Verified
+facts* by the Lead (mode `revise`).
 
 A measurement a member reports without the command it ran and its quoted output is unverified, whatever the report
 calls it: the orchestrator treats it as not run, never as a result, and the measurement stays with the owner the plan

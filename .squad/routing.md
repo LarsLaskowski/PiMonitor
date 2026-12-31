@@ -289,11 +289,16 @@ thing or miss the defect) or `minor`, and the orchestrator routes by that rank:
 - **Only minor objections** (when step 3 runs: and Security approved): no Lead launch; the orchestrator appends them
   verbatim to `plan.md` as *Challenge notes* with `squad-notes.py`, never retyped (bookkeeping, like `log.md`). Dev
   and Tester follow them or report a deviation; the Reviewer checks them in round 1. A note that changes an
-  acceptance criterion is no such note: the Lead takes it in mode `revise` before the skeleton.
+  acceptance criterion (`changes AC<n>`) is no such note: the Lead takes it in mode `revise` before the skeleton. A
+  note asking for a change of the challenged document that supplies its content but no exact edit is written in by
+  the orchestrator with the note; a verification script of the plan (a file in the work folder) a note changes is the
+  orchestrator's to update with the counts `plan.md` states, unless it needs a test or production change.
 - **Non-blocking findings of Security's `APPROVED` plan review** go verbatim into a *Security notes* section the same
   way — except a note that leaves the plan a choice ("document it, or reject") or that Security recommends to `fix
   now`: the Lead decides it in mode `revise` before the skeleton, in one launch with any major objection
-  (`squad-next.py` names the launch).
+  (`squad-next.py` names the launch). When every `fix now` note is an exact edit of `plan.md` marked `verbatim`
+  that changes no criterion, the orchestrator applies them and neither the Lead's revision nor a Security delta
+  confirmation runs.
 - **A note or minor objection whose fix is an exact edit of the challenged document itself** (`plan.md`, `spec.md`: the
   sentence as it stands and as it should read) is applied by the orchestrator when it appends the note, the way of
   *Verbatim documentation fixes* (`specs/` only, logged, no launch, no stamp). A fix that needs judgment, or one that
@@ -348,9 +353,10 @@ user is told so.
   criterion to the Product Manager. A decision that keeps the measured result (the Product Manager approved amending
   the criterion, only documents change) carries `NO MANUAL RERUN: <why>`, and the manual test does not run again.
 - **Dev ↔ Tester disagreements:** if the Dev believes a step-5 test's expectation is wrong, the Lead decides
-  (the test is never changed silently). A defect the Dev reproduces without changing the test (a failing fixture
-  or helper, not a disputed expectation) goes to the Tester as a fix round once the orchestrator has verified
-  the reproduction. Neither counts against a loop limit.
+  (the test is never changed silently). A test-side defect that leaves the expectation unchanged (a fixture, a
+  helper, a selector), reproduced in a scratch worktree where reproducing it means editing the test, goes to the
+  Tester as a fix round (`--launch squad-tester fix`) once the orchestrator has verified the reproduction. Neither
+  counts against a loop limit.
 - **Code check needs a structural change** (or breaks build/tests): the Code Officer's edit is reverted and the item
   goes to the Dev (tests: the Tester), then the code check runs again; not counted against a loop limit.
 - **Coverage gate fails:** Dev and Tester iterate; lines no unit test can cover go to the Lead, also branch

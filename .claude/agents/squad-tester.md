@@ -54,6 +54,10 @@ Mode `tests-first`:
    For a feature, the criteria are `spec.md`'s and their tests the plan's *Tests per criterion*: every field
    and value a criterion names, and the scenarios and edge cases it lists, are asserted by a test; name one no
    test asserts in your report.
+   A new test that fails before its assertions run (a timeout, a `NotImplementedException`) proves nothing about its
+   expected values: compare every expected literal with the criterion or the production message it quotes, and say in
+   the report that you did. A new test that waits on a notice, a timer or another thread is run repeatedly under CPU
+   load before you hand it back.
 2. Build and run the new tests: they compile (against the Dev's skeleton for new API) and fail on the current
    code; report which fail and why any test cannot fail yet. Confirming that failure is all this mode checks:
    never implement the feature to see your tests pass, not even in a scratch copy (*Rules*); a test is checked

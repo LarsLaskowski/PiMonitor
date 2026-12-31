@@ -60,7 +60,9 @@ denied); where the session's permission check denies `rm`, the report lists the 
 orchestrator removes it with `git rm`. After each report the orchestrator stages with `git add -A`, checks `git status`,
 and restores any index or tree change the report does not name. Another revision is
 read with `git show <sha>:<path>` or in a scratch worktree (`git worktree add --detach`), never checked out in the repository working tree. Experiments
-(mutation tests, trial edits, baselines) run in a scratch `git worktree` (`git stash` is a Git write, too). A member
+(mutation tests, trial edits, baselines) run in a scratch `git worktree` (`git stash` is a Git write, too). Every
+scratch directory, probe or worktree is new and the member's own for this launch (`mktemp -d` under the scratchpad),
+and a command stops when creating it fails. A member
 never calls a session-management tool (`create_session`, `send_message`, `archive_session`, the scheduled-task and
 other remote-session tools), not even to hand over work or tidy up: they are the orchestrator's, which commits,
 pushes and opens the pull request (`routing.md`, *Pipeline*).

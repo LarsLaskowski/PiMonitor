@@ -42,7 +42,7 @@ The orchestrator tells you which **mode** to run:
   its *Challenge notes* in a *Challenge* section of the spec (its template's comment) and fold the notes into it,
   fix a spec defect you find while planning in the spec itself (named in your result), and set its status to
   `Approved by Lead` (`Approved by Product Manager` when the orchestrator passes on the Product Manager's approval
-  or an escalation settled it).
+  or an escalation settled it). An open question you answer is marked exactly `Answered:` (`Answered: (Lead) …`).
   Investigate the code yourself (a bug's root cause: the template's *Problem / root cause*). Check **every factual
   claim** of the issue against the code, plan from what the code actually does, and name a related defect you
   find on the way. Check by reading: run a tool or an experiment in a scratch copy only where reading cannot
@@ -50,8 +50,13 @@ The orchestrator tells you which **mode** to run:
   verification, with its cases, and leave running it to its owner. Size the plan to the change: `PLAN_MAX_WORDS`
   (`squad_settings.py`) gives each tier a ceiling for its largest changes, not a target. Measure a size against its
   limit with the script that checks it (`plan-check.py`, `config-check.py`, `decision-check.py`), never with
-  `wc -w`. The plan states:
+  `wc -w`; an area document's size comes from `plan-check.py`'s `Area size:` line. The plan states:
   - the **tier** with a one-sentence justification and *Security areas touched* (*Tiers*);
+  - a synchronous path the change makes asynchronous: "other tests are unaffected" is *unverified*, and step 6 has
+    the Tester run the whole affected test project in a scratch worktree with a delay injected right after the new
+    yield point;
+  - `--project NAME=VALUE` in a `patch` result gives the value the placeholder takes, not the path it builds
+    (`Project=Server`, not `Server.Tests`, where *Test (project)* runs `tests/<Project>.Tests`);
   - every factual claim the plan rests on in *Verified facts*, with its evidence and status (the template);
   - for a bug fix, acceptance criteria the Tester can turn into unit tests, and for every criterion its tests, or
     its kind and check, in *Tests per criterion* (the template). A criterion that words a condition for
@@ -203,7 +208,7 @@ The orchestrator tells you which **mode** to run:
   was built is the Reviewer's (step 8), and the non-blocking findings were decided there (mode `decide`). Something
   you notice outside the listed points goes into your result as a proposed linked issue, not into `NOT APPROVED` —
   unless it is wrong behavior or breaks a guarantee in `.squad/project.md`. An edit a listed point needs gets its
-  owner by file as in `decide` and a delta round: `NOT APPROVED`, or `APPROVED` on that condition. After any edit of
+  owner by file as in `decide` and a delta round: `NOT APPROVED` (never `APPROVED` on a condition). After any edit of
   `plan.md` run `python3 .squad/tools/plan-check.py <work folder>` and fix its findings before you hand back.
 
 Output format, always ending with exactly one of these lines:
@@ -212,7 +217,8 @@ Output format, always ending with exactly one of these lines:
   `RESULT: DECIDED — <option>` (decide; on review findings `FIX: <Dev|Tester|orchestrator|Code Officer> — <change>` per `;`-separated item (one for a reviewing member starts with its name and names neither the Dev nor the Tester: `Reviewer — re-checks AC7`) and `ISSUE:
   <each linked issue>` after the dash, `FIX:` in capitals whenever you order a change: `squad-next.py` sends the fix
   round on that word, so a declined fix never writes it; on a failed manual test whose result stands,
-  `NO MANUAL RERUN: <why>` as *Loop limits* says),
+  `NO MANUAL RERUN: <why>` as *Loop limits* says; a point you accept without ordering a change is no item, and
+  everything for the log stands inside `<option>` before the first `FIX:`, with no other text to append),
   `RESULT: APPROVED` / `RESULT: NOT APPROVED — <reasons>` (approve-pr), or
 - `RESULT: ESCALATE — <one question for the Product Manager, the options, your recommendation>`
   (*Escalation to the Product Manager*).

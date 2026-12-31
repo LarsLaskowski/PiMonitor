@@ -144,7 +144,9 @@ repository names this thing, and is that statement still true?**
   decision record of the change matches what was built; the PR approval (step 9) does not check it again. A link
   or statement that rests on a page you cannot open (the proxy refuses the host, the repository cannot be
   attached) is neither a finding nor checked: list it after the findings as `unopened`, with the error you got
-  (*Pages the session cannot open* in `.squad/routing.md`).
+  (*Pages the session cannot open* in `.squad/routing.md`). A GitHub issue or pull request of the repository is read
+  with `gh api` (`.squad/team.md`, *Reading GitHub*) before it may be listed, and `unopened` carries the error of an
+  attempt.
 - **Language**: all new code, comments, documentation and commit messages in
   English.
 - **Scope**: unrelated changes bundled in, accidental file inclusions, debug

@@ -61,5 +61,6 @@ Rules:
 - Never edit files or check out the code SHA or another revision in the repository working tree
   (`.squad/team.md`, *Git and GitHub*).
 
-End with exactly one line: `VERDICT: APPROVED` or `VERDICT: CHANGES_REQUIRED`; in mode `diff`, an approval with
-non-blocking findings counts them: `VERDICT: APPROVED | NON-BLOCKING 2`.
+End with exactly one line: `VERDICT: APPROVED` or `VERDICT: CHANGES_REQUIRED`; an approval with non-blocking
+findings counts them: `VERDICT: APPROVED | NON-BLOCKING 2`. In mode `plan` a non-blocking finding whose fix is an exact
+edit of `plan.md` is tagged `[NON-BLOCKING, verbatim]` and states the sentence as it stands and as it should read.

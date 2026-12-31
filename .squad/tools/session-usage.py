@@ -369,7 +369,7 @@ class Rounds:
 def new_round():
     return {"usage": collections.Counter(), "models": collections.Counter(), "effort": None, "tool_uses": 0,
             "start": None, "end": None, "context": 0, "responses": 0, "report": None, "notified": False,
-            "messages": 0}
+            "messages": 0, "opened": ""}
 
 
 def add_response(current, record, found, tools):
@@ -422,6 +422,10 @@ def note_notification(current, record):
     notified = opened_by_notification(record)
     current["notified"] = notified and (current["notified"] or not current["messages"])
     current["messages"] += 1
+    content = record["message"].get("content")
+    texts = [content] if isinstance(content, str) else [block.get("text") for block in content_blocks(record)]
+    text = " ".join(" ".join(text for text in texts if isinstance(text, str)).split())
+    current["opened"] = current["opened"] or text[:80]
 
 
 def time_round(current, record):
