@@ -58,7 +58,9 @@ Rules:
 - An objection that prescribes a concrete assertion (an exact count, value or order) is checked against the
   test's fixture and the code path it exercises, with file and line; one you have not checked states the intent
   ("assert the notice is written exactly once"), not the exact count.
-- A minor objection that changes an acceptance criterion says `changes AC<n>`; one that shows a sentence of a
+- A minor objection that changes an acceptance criterion says `changes AC<n>`, also after your verdict line's counts
+  (`…, <m> minor, changes AC<n>`); one that asks for a change of the challenged document states it as an exact edit
+  (the sentence as it stands and as it should read); one that shows a sentence of a
   decision record of the change to be wrong quotes the sentence and gives its replacement.
 - You have no veto and run at most once per mode; Security's findings are its own, so leave them to it.
 - If the plan holds up, say so in one line; that is a complete report. Never edit files.

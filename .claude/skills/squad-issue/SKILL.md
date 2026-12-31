@@ -51,7 +51,8 @@ create the follow-up issues the Lead decides on.
 
 1. **Intake.** Read the issue in full, including comments and labels, and decide bug or feature first (*Bug or
    feature*): a feature switches to `squad-spec`, a verification issue stops here. A closed issue: stop and report
-   that. Note the reported environment (versions, image tag or release, host OS, configuration). Run
+   that. Note the reported environment (versions, image tag or release, host OS, configuration),
+   and ask at once for each precondition of `.squad/stack.md` that needs the user's approval. Run
    `git fetch origin main --tags` (`git fetch --unshallow --tags origin` when `git rev-parse --is-shallow-repository`
    prints `true`: a stamp that checks the decision records refuses a shallow clone), then start from a clean working
    tree on a new branch off the latest `main`, e.g. `fix-issue-<number>-<short-slug>`, or the branch the session
@@ -115,8 +116,9 @@ create the follow-up issues the Lead decides on.
    acceptable only when the bug genuinely needs a live external system — then the PR says so.
 6. **Implement and cover.** For a change without production or test code this is the Dev's edits and the
    Tester's share the plan names (*Changes without production or test code*). Otherwise launch `squad-dev` in mode
-   `implement` with the plan and the test names. If the Dev disputes a test, launch `squad-lead` in mode `decide` (a
-   fresh agent: `squad-next.py`'s step-6 output names the launch); the Tester changes a test only if the Lead says so.
+   `implement` with the plan and the test names. If the Dev disputes a test's expectation, launch `squad-lead` in mode `decide` (a
+   fresh agent: `squad-next.py`'s step-6 output names the launch); the Tester changes a test only if the Lead says so
+   (a test-side defect: *Loop limits*, Dev ↔ Tester).
    Run *Test with coverage* and the *Coverage gate* yourself. Launch `squad-tester` in mode `coverage`, with the
    reason, only for what the *Pipeline* row 6 names or open test documentation (also when the gate passes); otherwise
    log why the pass is skipped. Repeat until the gate passes. Then continue the Dev's `implement` agent for the
@@ -145,7 +147,8 @@ create the follow-up issues the Lead decides on.
 9. **PR approval.** Run *PR approval* (`.squad/routing.md`). A `squad-lead` launch in mode `approve-pr` gets the
    base ref, the gate output, the review outcome and the open points one by one (after the PR also the finished
    check-run list).
-10. **Pull request.** With a `plan.md`, run `python3 .squad/tools/plan-check.py <folder> --matrix` and fill in its
+10. **Pull request.** With a `plan.md` (tiers `docs` and `patch`, which have none: a table of `result.md`'s
+    acceptance criteria with each check's result stands for the matrix), run `python3 .squad/tools/plan-check.py <folder> --matrix` and fill in its
     results: each `to record` from the log (the check, a manual test the matrix did not read from its `7 Manual test`
     row), each `after merge` with a linked verification
     issue you create now, each `pending` CI row once the PR's checks have finished (step 11). Create the Next Steps

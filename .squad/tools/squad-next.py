@@ -102,7 +102,7 @@ CELLS = {LEAD: "Lead", ADVOCATE: "Devil's Advocate", SECURITY: "Security", TESTE
          OFFICER: "Code Officer", REVIEWER: "Reviewer", TRIAGE: "Triage", ORCHESTRATOR: "Orchestrator",
          MANAGER: "Product Manager"}
 MODES = {LEAD: ("spec", "plan", "revise", "decide", "approve-pr"), ADVOCATE: ("spec", "plan"),
-         SECURITY: ("plan", "diff"), TESTER: ("tests-first", "coverage"), DEV: ("skeleton", "implement", "fix"),
+         SECURITY: ("plan", "diff"), TESTER: ("tests-first", "coverage", "fix"), DEV: ("skeleton", "implement", "fix"),
          OFFICER: ("code-check",), REVIEWER: ("review",), TRIAGE: ("batch", "follow-up")}
 # Continuing a member (.squad/orchestration.md): always fresh / the member's last agent / its last agent of the mode.
 FRESH = "fresh"
@@ -147,6 +147,15 @@ WAITS = re.compile(r"\bwaits? for\b|\bposted for agreement\b", re.I)
 CHECKLIST = re.compile(r"^\s*(?:re-)?approved by checklist\b", re.I)
 # A step-5 Tester row names its deferred tests after `Deferred:` (`Deferred: none` without one).
 DEFERRED = re.compile(r"\bDeferred:\s*(?P<names>[^\n|]*)", re.I)
+# An orchestrator item that orders new work (a follow-up row, an added record) is no verbatim finding.
+NEW_WORK = re.compile(r"\bfollow-?up\b|\borchestrator\W+(?:add|create|record|log)\s+(?:an?|the)\s+(?:new\s+)?"
+                      r"(?:decision\s+)?(?:row|record|issue|entry)\b", re.I)
+# A Dev item a verbatim row can have applied: it says `verbatim` or names a Markdown file.
+DOCUMENT_ITEM = re.compile(r"\bverbatim\b|\.md\b", re.I)
+# A full stop that ends the list of deferred tests; a dot inside a name (`tests.test_a`) does not.
+SENTENCE_END = re.compile(r"\.(?=\s|$)")
+# A Devil's Advocate row whose minor objection changes a criterion (`changes AC3`): it goes to the Lead (*Plan challenge*).
+CHANGES_CRITERION = re.compile(r"\bchanges\s+AC\d", re.I)
 # A Dev row that removed the code a deferred test was deferred for (`removed the fallback branch of test_a`).
 REMOVED = re.compile(r"\b(?:remov|delet|drop)", re.I)
 # A step-11 Orchestrator row that the PR was merged or closed: the watching ends, step 12 runs at once.
@@ -195,16 +204,19 @@ VERDICT_FORMATS = {
     REVIEWER: "`VERDICT: APPROVE on <sha>` or `VERDICT: BLOCKING <n> | NON-BLOCKING <m> on <sha>` (<sha>: all 40 "
               "characters of `git rev-parse` of the head it reviewed; `NON-BLOCKING <m> (<k> plan)` when <k> of them "
               "only ask for what the plan already orders)",
-    ADVOCATE: "`VERDICT: NO OBJECTIONS` or `VERDICT: OBJECTIONS <n> major, <m> minor`",
-    SECURITY: "`VERDICT: APPROVED` or `VERDICT: CHANGES_REQUIRED` (mode diff, approved with non-blocking findings: "
+    ADVOCATE: "`VERDICT: NO OBJECTIONS` or `VERDICT: OBJECTIONS <n> major, <m> minor` (followed by `, changes AC<k>` "
+              "for each minor objection that changes a criterion)",
+    SECURITY: "`VERDICT: APPROVED` or `VERDICT: CHANGES_REQUIRED` (approved with non-blocking findings: "
               "`VERDICT: APPROVED | NON-BLOCKING <n>`)",
 }
 # Triage's result line per mode (`squad-triage.md`), read back like a verdict.
 TRIAGE_FORMATS = {"follow-up": "`RESULT: MILESTONES <n> same, <m> existing, <k> new`", "batch": "`RESULT: GROUPS <n>`"}
 TRIAGE_RESULT = re.compile(r"RESULT: (?:MILESTONES \d+ same, \d+ existing, \d+ new|GROUPS \d+)\b", re.I)
+DECIDE_ROW = "the Lead's decide row"
 DECIDE_FORMAT = ("`RESULT: DECIDED — <option>`; on review findings `FIX: <Dev|Tester|orchestrator|Code Officer> — "
                  "<change>` per `;`-separated item (an item for a reviewing member starts with its name and names neither "
-                 "the Dev nor the Tester: `Reviewer — re-checks AC7`) and `ISSUE: <each linked issue>` after the dash, "
+                 "the Dev nor the Tester: `Reviewer — re-checks AC7`; an accepted point that orders no change is no "
+                 "item) and `ISSUE: <each linked issue>` after the dash, "
                  "`FIX:` in capitals whenever it orders a change")
 FIX_OWNER = re.compile(r"^\s*(?:FIX:\s*)?(dev|tester|orchestrator|code officer)\b", re.I)
 # An item of a `FIX:` line addressed to a member who reviews rather than changes (Censio#45: "Reviewer re-applies AC7
@@ -859,10 +871,15 @@ def open_plan_verdicts(run, before=None):
     revised = max([row.index for row in run.of(LEAD, {run.plan_step, "2", "3"})
                    if re.search(r"revise|decide", row.step, re.I) and (before is None or row.index < before)] + [-1])
     challenge = [row for row in run.of(ADVOCATE, {run.plan_step, "2"}) if row.index > revised
-                 and (objections(row) or (0, 0))[0]]
+                 and needs_lead(row)]
     rejected = [row for row in run.of(SECURITY, {"3"}) if row.index > revised
                 and security_verdict(row) == "CHANGES_REQUIRED"]
     return challenge + rejected
+
+
+def needs_lead(row):
+    """True when a Devil's Advocate row carries a major objection or one that changes a criterion."""
+    return bool((objections(row) or (0, 0))[0] or CHANGES_CRITERION.search(row.result))
 
 
 def challenge_and_security(run):
@@ -904,10 +921,26 @@ def revision(run, challenge, reviews, security_due):
     revisions = plan_revisions(run)
     answered = [row for row in revisions if reviews and row.index > reviews[-1].index]
     rejected = bool(security) and security[-1] == "CHANGES_REQUIRED" and not answered
-    major_open = bool(verdict[0]) and not [row for row in revisions if row.index > challenge[-1].index]
-    return lead_revision(run, rejected, security.count("CHANGES_REQUIRED"), major_open) or \
-        security_notes_due(run, reviews) or fix_now_revision(run, reviews, revisions) or \
-        confirmation(run, security_due and bool(answered), verdict, challenge)
+    changes = bool(challenge) and needs_lead(challenge[-1])
+    major_open = changes and not [row for row in revisions if row.index > challenge[-1].index]
+    found = lead_revision(run, rejected, security.count("CHANGES_REQUIRED"), major_open)
+    if found:
+        return found
+    found = security_notes_due(run, reviews) or fix_now_revision(run, reviews, revisions)
+    if found:
+        return found + challenge_notes_due(run, verdict, challenge)
+    return confirmation(run, security_due and bool(answered), verdict, challenge)
+
+
+def challenge_notes_due(run, verdict, challenge):
+    """The append of minor objections beside a step for Security's notes: no later step prints it (DockerUpdateGuard#721)."""
+    later = {run.plan_step, "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"}
+    if not challenge or verdict[0] or not verdict[1] or needs_lead(challenge[-1]) or \
+            notes_settled(run, run.plan, later, challenge[-1]):
+        return []
+    return ["  First: append the minor objections verbatim to plan.md as *Challenge notes* with "
+            f"`python3 {NOTES_TOOL} {run.name} challenge --agent-id <the Devil's Advocate's id>`, and log "
+            f"\"{run.plan_step} Challenge notes\""]
 
 
 # A Security note that recommends the fix in this change ends `Recommendation: fix now`; `Recommendation: issue` files it.
@@ -969,15 +1002,49 @@ def security_notes_due(run, reviews):
         "before the skeleton; squad-next.py prints both"]
 
 
+NOTE_ITEM = re.compile(r"^(?:\d+[.)]\s|[-*]\s|\**\[)")
+
+
+def note_items(notes):
+    """The top-level items of a *Security notes* section: a numbered or bulleted line, or one opening with a tag."""
+    items = []
+    for line in notes.splitlines():
+        if NOTE_ITEM.match(line):
+            items.append(line)
+        elif items:
+            items[-1] += "\n" + line
+    return items
+
+
+def verbatim_fix_now(notes):
+    """True when every *Security notes* entry that recommends `fix now` states an exact edit (`[NON-BLOCKING,
+    verbatim]`) that changes no criterion: the orchestrator applies them itself (*Plan challenge*)."""
+    asked = [item for item in note_items(notes) if fix_now_asked(item)]
+    return bool(asked) and all(NONBLOCKING_TAG.search(EMPHASIS.sub("", item)) or NONBLOCKING_TAG.search(item)
+                               for item in asked) and not any(CHANGES_CRITERION.search(item) for item in asked)
+
+
 def fix_now_revision(run, reviews, revisions):
     """The Lead's revision for the *Security notes* of an approved plan review that recommend `fix now`, before the
     skeleton: the notes are appended to `plan.md` and the Lead would otherwise never see them (Censio#38)."""
     answers = [row.index for row in revisions if re.search("security notes", row.step, re.I)]
+    # A delta confirmation of that revision asks again only for notes of its own (DockerUpdateGuard#760), once.
     approved = [row for row in reviews if security_verdict(row) == "APPROVED"
-                and not any(index < row.index for index in answers)]
-    if not approved or not fix_now_asked(run.section("Security notes")) or any(
-            row.index > approved[-1].index for row in revisions):
+                and (not any(index < row.index for index in answers)
+                     or (len(answers) < 2 and plan_notes_count(row)))]
+    notes = run.section("Security notes")
+    if approved and answers and note_items(notes):
+        # Only the notes the delta round appended: the older ones are answered.
+        notes = "\n".join(note_items(notes)[-(plan_notes_count(approved[-1]) or 1):])
+    if not approved or not fix_now_asked(notes) or any(row.index > approved[-1].index for row in revisions):
         return None
+    if verbatim_fix_now(notes):
+        if any(row.who == ORCHESTRATOR and re.search(r"notes applied", row.step, re.I) and
+               row.index > approved[-1].index for row in run.rows):
+            return None
+        return heading("step 3 — apply Security's verbatim `fix now` notes: no Lead revision, no delta confirmation") + [
+            DO + "apply each exact edit of the *Security notes* to plan.md (*Plan challenge*); commit",
+            orchestrator_log(run, "3 Security notes applied", "verbatim fix-now notes applied to plan.md")]
     return heading(f"step {run.plan_step} — Lead revision for Security's `fix now` notes") + launch(
         run, LEAD, "revise", f"{run.plan_step} Plan revise (security notes)", "the *Security notes* of plan.md that "
         "recommend `fix now`: it writes each into the plan, or decides to file it as an issue and says why")
@@ -1250,7 +1317,8 @@ def deferred_tests(run, group):
     """The deferred tests the group's last step-5 Tester row names after `Deferred:` (Censio#137), or ''."""
     row = deferred_row(run, group)
     found = DEFERRED.search(squad_log().ANY_TRAILER.sub("", row.result)) if row else None
-    names = found.group("names").strip().rstrip(";,.") if found else ""
+    listed = SENTENCE_END.split(found.group("names"), maxsplit=1)[0] if found else ""
+    names = listed.strip().rstrip(";,.")
     return "" if not names or re.match(r"none\b", names, re.I) else names
 
 
@@ -1287,7 +1355,8 @@ def coverage_ended(run, group):
     if deferred_tests(run, group) and not deferral_settled(run, group):
         tests_first = deferred_row(run, group).index
         return any(row.index > tests_first for row in group_rows(run, TESTER, "6", group))
-    if group_rows(run, TESTER, "6", group) or [row for row in run.of(ORCHESTRATOR, {"6"}, word="coverage")
+    if [row for row in group_rows(run, TESTER, "6", group) if not re.search(r"tester tasks", row.step, re.I)] or \
+            [row for row in run.of(ORCHESTRATOR, {"6"}, word="coverage")
                                                if GROUP.search(row.step) and in_group(row, group)]:
         return True
     implemented = group_rows(run, DEV, "6", group, word="implement")
@@ -1313,7 +1382,7 @@ def code_steps(run):
         found = decided_fix(run, group, tag) or group_step(run, group, skeleton, docs_only)
         if found:
             return found
-    return documentation(run)
+    return documentation(run) or (None if review_begun else orchestrator_tasks(run))
 
 
 def code_free_steps(run):
@@ -1355,27 +1424,35 @@ def tester_named(run):
     return bool(re.search(r"\btester\b", plan_check().strip_comments(text), re.I))
 
 
+def skeleton_and_tests(run, group, skeleton, tag, rows):
+    """Steps 4 and 5 of a standard or security group."""
+    if skeleton and not group_rows(run, DEV, "4", group) and not skeleton_skipped(run, group):
+        return heading(f"step 4 — Skeleton{tag}") + launch(
+            run, DEV, "skeleton", f"4 Skeleton{tag}", f"the body the *Skeleton* section of .squad/stack.md names, "
+            f"quoted in the prompt; the planned signatures and the test call sites the plan assigns to the Dev "
+            f"({rows})") + [
+            "  Not due when the plan states it adds no API (its *Signatures* names only private members): " +
+            orchestrator_log(run, f"4 Skeleton skipped{tag}", "skipped — <where the plan says it adds no API>").strip()]
+    if not tests_first_ended(run, group):
+        return heading(f"step 5 — Tests first{tag}") + skeleton_gap_lines(run, group) + launch(
+            run, TESTER, "tests-first", f"5 Tests first{tag}", f"{rows}, the tests of *Tests per criterion*, "
+            f"{BASE_HANDOVER}") + [THEN + "confirm yourself that the new tests compile and fail on the current "
+                                   "code; log its `Deferred: <test names>` line (`Deferred: none`) in the row",
+                                   "  Not due when the group adds no production behaviour (a limit change that "
+                                   "was not due, say): " + orchestrator_log(
+                                       run, f"5 Tests first skipped{tag}", "skipped — <why>").strip()]
+    return None
+
+
 def group_step(run, group, skeleton, docs_only=False):
     tag = f" ({group})" if group else ""
     rows = "the group's task rows and spec.md" if group else "the plan"
     if docs_only:
         return documentation_group(run, group, tag)
     if run.base_tier in ("standard", "security"):
-        if skeleton and not group_rows(run, DEV, "4", group) and not skeleton_skipped(run, group):
-            return heading(f"step 4 — Skeleton{tag}") + launch(
-                run, DEV, "skeleton", f"4 Skeleton{tag}", f"the body the *Skeleton* section of .squad/stack.md names, "
-                f"quoted in the prompt; the planned signatures and the test call sites the plan assigns to the Dev "
-                f"({rows})") + [
-                "  Not due when the plan states it adds no API (its *Signatures* names only private members): " +
-                orchestrator_log(run, f"4 Skeleton skipped{tag}", "skipped — <where the plan says it adds no API>").strip()]
-        if not tests_first_ended(run, group):
-            return heading(f"step 5 — Tests first{tag}") + skeleton_gap_lines(run, group) + launch(
-                run, TESTER, "tests-first", f"5 Tests first{tag}", f"{rows}, the tests of *Tests per criterion*, "
-                f"{BASE_HANDOVER}") + [THEN + "confirm yourself that the new tests compile and fail on the current "
-                                       "code; log its `Deferred: <test names>` line (`Deferred: none`) in the row",
-                                       "  Not due when the group adds no production behaviour (a limit change that "
-                                       "was not due, say): " + orchestrator_log(
-                                           run, f"5 Tests first skipped{tag}", "skipped — <why>").strip()]
+        found = skeleton_and_tests(run, group, skeleton, tag, rows)
+        if found:
+            return found
     trivial = trivial_tests_first(run, group, tag, rows)
     if trivial:
         return trivial
@@ -1385,6 +1462,9 @@ def group_step(run, group, skeleton, docs_only=False):
                 run, TESTER, "coverage", f"6 Coverage{tag}", f"{rows}, the tests of *Tests per criterion*, "
                 f"{BASE_HANDOVER}")
         return None
+    early = tester_tasks(run, group, tag, rows)
+    if early:
+        return early
     if not implement_ended(run, group):
         return heading(f"step 6 — Implement{tag}") + launch(
             run, DEV, "implement", f"6 Implement{tag}", f"{rows}, the test names (the deferred ones marked), "
@@ -1412,9 +1492,23 @@ def decide_rows(run, group):
     return found
 
 
+def split_items(text):
+    """The `;`-separated items of `text`; a `;` inside parentheses splits nothing (Censio#371)."""
+    items, depth, start = [], 0, 0
+    for index, char in enumerate(text):
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth = max(depth - 1, 0)
+        elif char == ";" and not depth:
+            items.append(text[start:index])
+            start = index + 1
+    return items + [text[start:]]
+
+
 def fix_items(result):
     """The `;`-separated items of the `FIX:` part of a Lead decision (up to its `ISSUE:`)."""
-    return result[result.index("FIX:"):].split("ISSUE:")[0].split(";")
+    return split_items(result[result.index("FIX:"):].split("ISSUE:")[0])
 
 
 def unowned_items(result):
@@ -1434,7 +1528,7 @@ def fix_owners(fix):
     """(Dev, Tester) that the items of a `FIX:` line name as owners: the first words of an item, `FIX: Dev — x; Tester —
     y` (`DECIDE_FORMAT`). A line that names no owner is the Dev's; one that names only the orchestrator or the Code
     Officer is neither's."""
-    names = {match.group(1).lower() for item in fix.split(";") if (match := FIX_OWNER.match(item))}
+    names = {match.group(1).lower() for item in split_items(fix) if (match := FIX_OWNER.match(item))}
     return "dev" in names or not names, "tester" in names
 
 
@@ -1481,9 +1575,21 @@ def fix_owner_missing(run, decision, tag):
 def decide_pointer(run, tag):
     """Where a step-6 question for the Lead goes: a disputed test or lines reported as not unit-testable are a Lead
     `decide`, a fresh launch the orchestrator would otherwise make without this tool (Censio#180)."""
-    return (f"  A disputed test or lines reported as not unit-testable: the Lead in mode decide, step \"6 Decide{tag}\" — "
+    return ("  A test-side defect that leaves its expectation unchanged (selector, fixture, helper) goes to the Tester "
+            "once you reproduced it in a scratch worktree.\n"
+            f"  A disputed expectation or lines reported as not unit-testable: the Lead in mode decide, step \"6 Decide{tag}\" — "
             f"`python3 .squad/tools/squad-next.py {run.name} --launch squad-lead decide` prints the launch (a fresh "
             "agent, never a continuation of the spec or plan agent)")
+
+
+def tester_tasks(run, group, tag, rows):
+    """The Tester rows tasks.md puts before the Dev's in a group whose tests-first step was skipped (a measurement,
+    Censio#356): step 6 launches the Tester for them first."""
+    if run.base_tier not in ("standard", "security") or not group or not tester_first(run, group) or \
+            group_rows(run, TESTER, "5", group) or group_rows(run, TESTER, "6", group) or implement_ended(run, group):
+        return None
+    return heading(f"step 6 — the Tester's tasks{tag} that tasks.md puts before the Dev's") + launch(
+        run, TESTER, "coverage", f"6 Tester tasks{tag}", f"{rows}: the Tester's rows, {BASE_HANDOVER}")
 
 
 def documentation_group(run, group, tag):
@@ -1530,13 +1636,43 @@ def coverage_pass(run, tag, rows, deferred=""):
 
 def documentation(run):
     body = run.section("Documentation updates")
-    if none_text(body) or run.of(DEV, {"6"}, word="document") or run.of(ORCHESTRATOR, {"6"}, word="document"):
+    if none_text(body) or run.of(DEV, {"6"}, word="document") or run.of(ORCHESTRATOR, {"6"}, word="document") or \
+            documentation_task_group(run):
         return None
     return heading("step 6 — Documentation updates the plan lists, once the code is green") + launch(
         run, DEV, "implement", "6 Documentation", "the plan's *Documentation updates* (squad-dev.md, *Documentation*); "
         "test documentation goes to the Tester in mode coverage", rule=SAME) + [
         "  Already written in the implementation: " + orchestrator_log(run, "6 Documentation", "written in <step>").strip(),
         THEN + "run *Test* again"]
+
+
+def documentation_task_group(run):
+    """True when a group whose Dev rows name documentation files alone has a Dev row of step 6 (Censio#356)."""
+    check = plan_check()
+    cells = {}
+    for header, rows in check.tables(run.tasks or ""):
+        index, owner, files = (check.column(header, name) for name in ("group", "owner", "files"))
+        for row in rows:
+            if files is not None and "dev" in check.owners(check.cell_at(row, owner)):
+                cells.setdefault(check.cell_at(row, index), []).append(check.cell_at(row, files))
+    return any(group and all(documentation_cell(cell) for cell in found) and group_rows(run, DEV, "6", group)
+               for group, found in cells.items())
+
+
+def orchestrator_tasks(run):
+    """The open tasks.md rows of the Orchestrator, which no launch names (Censio#353)."""
+    check = plan_check()
+    found = []
+    for header, rows in check.tables(run.tasks or ""):
+        number, task, owner, done = (check.column(header, name) for name in ("#", "task", "owner", "done"))
+        for row in rows:
+            if done is not None and "orchestrator" in check.owners(check.cell_at(row, owner)) and \
+                    "x" not in check.cell_at(row, done).lower():
+                found.append(f"{check.cell_at(row, number) if number is not None else ''} {check.cell_at(row, task)}")
+    if not found or run.after_pr:
+        return None
+    return heading("step 6 — your open tasks.md rows") + [f"  {line.strip()}" for line in found] + [
+        DO + "do them and mark each done ([x]) in tasks.md, commit"]
 
 
 def matrix_check(run):
@@ -1607,7 +1743,28 @@ def gates_due(run):
     if tool.TEST_PROJECT in gates:
         lines.append("  *Test (project)*: pass the test project of the changed code as --project NAME=VALUE (the "
                      "placeholder in .squad/stack.md), or *Test* runs instead")
-    return lines
+    return lines + image_build_due(run)
+
+
+def image_build_due(run):
+    """The *Image build check* line when the diff changes an input of the image build (`IMAGE_BUILD_INPUTS`) and
+    .squad/stack.md has that check (DockerUpdateGuard#291)."""
+    path = os.path.join(run.root, ".squad", "stack.md")
+    if not os.path.isfile(path):
+        return []
+    with open(path, encoding="utf-8-sig") as handle:
+        if "image build check" not in handle.read().lower():
+            return []
+    tool = stamp_tool()
+    code, base = tool.git(run.root, "merge-base", tool.BASE_REF, "HEAD")
+    if code != 0:
+        return []
+    code, changed = tool.git(run.root, "diff", "--name-only", base.strip())
+    patterns = getattr(settings, "IMAGE_BUILD_INPUTS", ("Dockerfile*",))
+    hits = [name for name in changed.splitlines() if code == 0 and any(
+        fnmatch.fnmatch(name.rsplit("/", 1)[-1], pattern) or fnmatch.fnmatch(name, pattern) for pattern in patterns)]
+    return [f"  Also due: the *Image build check* of .squad/stack.md, the diff changes an input of the image build "
+            f"({', '.join(hits[:5])}); run it before the review"] if hits else []
 
 
 def code_check(run):
@@ -1620,7 +1777,7 @@ def code_check(run):
     last = found[-1] if found else None
     step = run.step_cell("7", "Code check")
     if last is not None and last.group("verdict") == "PASS" and ordered_fix_pending(run) and \
-            tool.documentation_only(run.root, last.group("sha"), "HEAD"):
+            (tool.documentation_only(run.root, last.group("sha"), "HEAD") or partly_fixed(run)):
         return None
     if last is not None and last.group("verdict") == "FAIL" and tool.same_code(run.root, last.group("sha")):
         return failed_gates(run, last)
@@ -1656,7 +1813,39 @@ def ordered_fix_pending(run):
     last = max(row.index for row in rows)
     decided = run.of(LEAD, after=last, word="decide")
     return bool(decided) and fix_ordered(decided[-1].result) and orders_work(decided[-1]) \
-        and not orchestrator_only(decided[-1]) and not fix_logged(run, last)
+        and not orchestrator_only(decided[-1]) and (not fix_logged(run, last) or bool(open_owners(run, last, decided[-1])))
+
+
+def partly_fixed(run):
+    """True when a fix row of the current round exists while an ordered fix is still open."""
+    rows = [row for agent, _ in review_set(run) for row in review_rows(run, agent, reviewed_stamp_row(run))]
+    return bool(rows) and fix_logged(run, max(row.index for row in rows))
+
+
+def ordered_owners(decision):
+    """The members (`DEV`, `TESTER`, `OFFICER`) the items of a Lead decision's `FIX:` name as owners."""
+    names = {match.group(1).lower() for item in fix_items(decision.result) if (match := FIX_OWNER.match(item))}
+    return [agent for agent, name in ((DEV, "dev"), (TESTER, "tester"), (OFFICER, "code officer")) if name in names]
+
+
+def open_owners(run, last, decision):
+    """The ordered owners without a row after the review row `last`; an orchestrator `8 Fix` or `11 Fix` row closes all
+    (Vandox#519: the Tester's row alone named the stamp while the Dev's ordered fix was open)."""
+    if run.base_tier in ("docs", "patch") or unowned_items(decision.result) or any(
+            row.index > last and row.who == ORCHESTRATOR and re.match(r"(?:8|11) Fix\b", row.step, re.I)
+            for row in run.rows):
+        return []
+    applied = applied_verbatim(run, decision)
+    return [agent for agent in ordered_owners(decision) if not run.of(agent, after=last)
+            and not (agent == DEV and applied)]
+
+
+def applied_verbatim(run, decision):
+    """True when verbatim rows after the decision cover every Dev item of its `FIX:`, each a documentation edit."""
+    items = [item for item in fix_items(decision.result)
+             if (match := FIX_OWNER.match(item)) and match.group(1).lower() == "dev"]
+    return bool(items) and all(DOCUMENT_ITEM.search(item) for item in items) and \
+        sum(verbatim_findings(run, decision.index)[:2]) >= len(items)
 
 
 def unfixed_review_tag(run):
@@ -2143,9 +2332,8 @@ def blocking_rounds(run):
     return count
 
 
-def review_outcome(run, rows, blocking, nonblocking):
-    last = max(row.index for row in rows)
-    decided = run.of(LEAD, after=last, word="decide")
+def decision_due(run, blocking, nonblocking, decided):
+    """The Lead launch a review round needs before its fix round, or None."""
     if blocking and blocking_rounds(run) >= 3 and not decided:
         return heading("step 8 — blocking findings after two delta rounds (*Loop limits*, Review ↔ Dev)") + launch(
             run, LEAD, "decide", run.step_cell("8", "Decide (loop limit)"), "the open blocking findings: accept with "
@@ -2156,14 +2344,34 @@ def review_outcome(run, rows, blocking, nonblocking):
             "  All others in one Lead launch, before the round's fix round:"] + launch(
             run, LEAD, "decide", run.step_cell("8", "Decide"), "the round's non-blocking findings (and, for context, "
             "its blocking ones)")
+    return None
+
+
+def review_outcome(run, rows, blocking, nonblocking):
+    last = max(row.index for row in rows)
+    decided = run.of(LEAD, after=last, word="decide")
+    found = decision_due(run, blocking, nonblocking, decided)
+    if found:
+        return found
     ordered = bool(decided) and fix_ordered(decided[-1].result) and orders_work(decided[-1])
     if not blocking and not ordered:
         return None
+    still = open_owners(run, last, decided[-1]) if ordered else []
+    if still and fix_logged(run, last):
+        return heading("step 8 — the Lead's decision orders another fix that is still open: before step 7") + \
+            fix_launches(run, "8", still, DECIDE_ROW)
     if fix_logged(run, last) or (ordered and not blocking and not nonblocking and verbatim_covers(run, decided[-1])):
         return None
+    return fix_round(run, blocking, ordered, decided)
+
+
+def fix_round(run, blocking, ordered, decided):
+    """The printed fix round of a review round: who fixes what."""
     what = "blocking findings" if blocking else "the fixes the Lead ordered"
     if ordered and not blocking and run.base_tier not in ("docs", "patch") and orchestrator_only(decided[-1]):
-        return orchestrator_only_fixes(run)
+        return orchestrator_only_fixes(run, decided[-1])
+    own = "  Made a fix yourself: log it first, " + orchestrator_log(run, run.step_cell("8", "Fix"), "<what was "
+                                                                    "changed>").strip()
     if run.base_tier in ("docs", "patch"):
         return heading(f"step 8 — {what} (tiers docs and patch)") + [
             DO + "fix them yourself whichever member the Lead names, commit and run the gate stamp again; then a delta "
@@ -2171,7 +2379,10 @@ def review_outcome(run, rows, blocking, nonblocking):
     verbatim = ["  A fix marked verbatim: apply it yourself (*Verbatim documentation fixes*), then " + verbatim_row(run)]
     if not blocking:
         return heading("step 8 — the Lead ordered fixes: their owner, then steps 6–7 and a mandatory delta round") + \
-            owner_fixes(run, "8", "the Lead's decide row") + verbatim
+            owner_fixes(run, "8", DECIDE_ROW) + verbatim + [own]
+    if ordered and "loop limit" in decided[-1].step.lower() and ordered_owners(decided[-1]):
+        return heading("step 8 — the fixes the loop-limit decision orders, then steps 6–7 and a delta round") + \
+            fix_launches(run, "8", ordered_owners(decided[-1]), DECIDE_ROW) + verbatim + [own]
     return heading("step 8 — blocking findings to their owner, then steps 6–7 and a mandatory delta round") + launch(
         run, DEV, "fix", run.step_cell("8", "Fix"), "the blocking findings on code and documentation (and the "
         "non-blocking fixes the Lead ordered or the plan already orders), the head SHA",
@@ -2179,23 +2390,37 @@ def review_outcome(run, rows, blocking, nonblocking):
         run, TESTER, "coverage", run.step_cell("8", FIX_TESTS), "the blocking findings on tests, the head SHA",
         purpose="tests") + verbatim + [
         "  A finding that makes a sentence of a decision record or of plan.md untrue and gives no verbatim text: "
-        f"--launch {LEAD} decide, which corrects it"]
+        f"--launch {LEAD} decide, which corrects it", own] + fix_launches(
+        run, "8", [OFFICER] if decided and OFFICER in ordered_owners(decided[-1]) else [], DECIDE_ROW)
 
 
 def fix_logged(run, last):
     """True when a Dev or Tester row, or an orchestrator `8 Fix` or `11 Fix` row (never a verbatim row: other findings
     may be open), follows the review row `last`."""
-    return any(row.index > last and (row.who in (DEV, TESTER) or (
+    return any(row.index > last and (row.who in (DEV, TESTER) or (row.who == OFFICER and "fix" in row.step.lower()) or (
         row.who == ORCHESTRATOR and re.match(r"(?:8|11) Fix\b", row.step, re.I)))
                for row in run.rows)
 
 
-def orchestrator_only_fixes(run):
+def fix_launches(run, number, agents, source):
+    """The fix launches for the members a Lead row (`source`) orders."""
+    specs = {DEV: ("fix", "Fix", "code and documentation"), TESTER: ("coverage", FIX_TESTS, "tests"),
+             OFFICER: ("code-check", "Fix style", "format and analyzer findings")}
+    lines = []
+    for agent in agents:
+        mode, cell, what = specs[agent]
+        lines += launch(run, agent, mode, run.step_cell(number, cell), f"the fixes {source} orders on {what}, "
+                        f"{BASE_HANDOVER}")
+    return lines
+
+
+def orchestrator_only_fixes(run, decision):
     """The step-8 lines for a Lead decision whose fixes are the orchestrator's or the Code Officer's alone (#535)."""
     return heading("step 8 — the Lead ordered fixes for the orchestrator or the Code Officer alone: no Dev or Tester "
                    "launch") + [
         DO + "make them yourself (the Code Officer's only through its launch), commit, log the row below, run the gate "
-        "stamp again, then a delta round", orchestrator_log(run, run.step_cell("8", "Fix"), "<what was changed>")]
+        "stamp again, then a delta round", orchestrator_log(run, run.step_cell("8", "Fix"), "<what was changed>")] + \
+        fix_launches(run, "8", [OFFICER] if OFFICER in ordered_owners(decision) else [], DECIDE_ROW)
 
 
 def verbatim_covers(run, decision):
@@ -2206,7 +2431,7 @@ def verbatim_covers(run, decision):
     if not orchestrator_only(decision):
         return False
     items = [item for item in fix_items(decision.result) if FIX_OWNER.match(item)]
-    if any(FIX_OWNER.match(item).group(1).lower() != ORCHESTRATOR for item in items):
+    if any(FIX_OWNER.match(item).group(1).lower() != ORCHESTRATOR or NEW_WORK.search(item) for item in items):
         return False
     return sum(verbatim_findings(run, decision.index)[:2]) >= len(items)
 
@@ -2315,8 +2540,10 @@ def pull_request(run):
     early = run.of(ORCHESTRATOR, {"7"}, word="draft")
     lines += triage_lines(run, "10 Triage", "this run created")
     return heading("step 10 — Pull request") + lines + [
-        DO + "post the working record (the matrix, plan.md, log.md; a feature also spec.md and tasks.md) as one comment "
-        "(a part too long for it as a permalink, the log table then from this row on: squad-issue step 10), "
+        DO + ("post the working record (result.md, log.md) and a Test Plan table of result.md's acceptance criteria with "
+              "each check's result as one comment " if run.base_tier in ("docs", "patch") else
+              "post the working record (the matrix, plan.md, log.md; a feature also spec.md and tasks.md) as one comment ")
+        + "(a part too long for it as a permalink, the log table then from this row on: squad-issue step 10), "
         f"git rm -r specs/{run.name}/, scope-check.py --no-specs, commit \"Remove squad working record\", push, and "
         + ("update the early draft PR" if early else "open the PR as a draft (create-pr step 8, without its review loop)"),
         f"  Log (into the comment's log table): {LOG_TOOL} {run.name} \"10 Pull request\" Orchestrator \"<PR url>\" "
@@ -2428,6 +2655,10 @@ def launch_only(run, agent, mode):
         known = "; ".join(f"{a}: {', '.join(m)}" for a, m in MODES.items())
         raise ValueError(f"unknown agent or mode {agent} {mode} ({known})")
     step = MODE_STEPS[mode]
+    rule = None
+    if agent == TESTER and mode == "fix":
+        # A fix round continues the Tester's last agent in mode coverage (*Loop limits*): no mode of its own.
+        mode, step, rule = "coverage", "7 Fix tests", LAST
     if agent == SECURITY and mode == "plan":
         step = "3 Plan security delta"
     if agent == ADVOCATE:
@@ -2438,7 +2669,7 @@ def launch_only(run, agent, mode):
         step = f"{'11' if run.after_pr else '<step>'} {step.split(' ', 1)[-1]}"
     return [run_header(run)] + cap_warnings(run) + [f"Launch {agent} in mode {mode}:"] + launch(
         run, agent, mode, step, "only what it needs (squad-issue: the plan or task rows, the test names, the base ref, "
-        "the code SHA, the gate output for the head)")
+        "the code SHA, the gate output for the head)", rule=rule)
 
 
 def read_log(options, root, name):

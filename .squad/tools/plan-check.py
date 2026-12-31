@@ -341,12 +341,16 @@ def check_placeholders(name, text, errors):
             errors.append(f"{name}: template placeholder left: {line.strip()}")
 
 
+# `Answered:`, also with who answered: `Answered (Lead):`, `Answered by the Lead:` (Censio#347).
+ANSWERED = re.compile(r"\bAnswered(?: \([^)\n]*\)| by [^:\n]{1,40})?:")
+
+
 def check_open_questions(questions, errors):
     """Every top-level question is answered somewhere in its item (continuation lines and sub-items included)."""
     if NONE.match(questions or ""):
         return
     if questions and not any(TOP_ITEM.match(line) for line in questions.splitlines()):
-        if "Answered:" not in questions:
+        if not ANSWERED.search(questions):
             errors.append("spec.md: *Open questions* holds a question without `Answered:` (or write \"none\")")
         return
     items, current = [], None
@@ -357,7 +361,7 @@ def check_open_questions(questions, errors):
         elif current is not None and line.strip():
             current.append(line)
     for item in items:
-        if not NONE.match(item[0]) and "Answered:" not in "\n".join(item):
+        if not NONE.match(item[0]) and not ANSWERED.search("\n".join(item)):
             errors.append(f"spec.md: open question without `Answered:`: {item[0].strip()}")
 
 
@@ -744,6 +748,9 @@ def check_verification_kinds(parts, errors):
     without production or test code, which writes no test, a *Tests per criterion* cell that names no kind names
     tests the test files already hold — `check (below)` would read as a test name."""
     conflicts = verification_conflicts(parts)
+    for criterion, first, other in row_conflicts(parts):
+        errors.append(f"plan.md: {criterion} has *Tests per criterion* rows of two kinds, {first[0]} ({first[1]}) and "
+                      f"{other[0]} ({other[1]}): keep one kind")
     for criterion, row, line in conflicts:
         errors.append(f"plan.md: {criterion} is verified as {row[0]} under *Tests per criterion* ({row[1]}) and as "
                       f"{line[0]} under *Verification without tests* ({line[1]}): keep one")
@@ -893,6 +900,18 @@ def check_early_pr(plan, warnings):
                         "`Early draft PR: no — <why>` where it declines (the template's bare `: no` line counts as "
                         "unset next to such prose; `.squad/routing.md`, *Early draft PR*), the only form squad-next.py "
                         "reads")
+
+
+def area_sizes(plan):
+    """One line per area document the plan's *Areas* names, with its measured size: the figure a plan states comes from
+    here, not from an estimate (Censio#389)."""
+    paths = sorted({path for line in sections(plan).get("Areas", "").splitlines() for path in AREA_PATH.findall(line)})
+    lines = []
+    for path in (path for path in paths if os.path.isfile(path)):
+        before = base_words(path)
+        on_base = "" if before is None else f", {before} on the merge base"
+        lines.append(f"Area size: {path} has {len(read(path, []).split())} words{on_base} (limit {AREA_MAX_WORDS})")
+    return lines
 
 
 def check_area_sizes(plan, warnings):
@@ -1080,6 +1099,10 @@ MATRIX_MAX_FILES = 3
 SOURCE_FILE = re.compile(r"^[\w./-]*\w\.(?:cs|vb|fs|go|py|ts|tsx|js|jsx|mjs|cjs|java|kt|rs|rb|sh|ps1|swift)$")
 
 
+# A code span read as a test name is an identifier, possibly shortened with an ellipsis: `{}` or `[1]` is a value.
+TEST_IDENTIFIER = re.compile("\u2026?[^\\W\\d]\\w*\u2026?")
+
+
 def test_names(text):
     """The test names of a *Test(s)* cell: its listed code spans when it has any (prose around them is no name), else
     its comma-separated parts; a qualified name (`ExportTests.Writes`, a Go subtest `TestParse/empty`) by the name a
@@ -1090,19 +1113,25 @@ def test_names(text):
     parts = spans if spans else re.split(r"[,;]", text)
     names = []
     for part in parts:
+        # A quoted code span is an input value of the row, not a test name (`"v1.44"`, DockerUpdateGuard#749).
+        if spans and part.strip().strip("`").strip().startswith(('"', "'")):
+            continue
         name = part.strip().strip("`'\"").strip()
         if SOURCE_FILE.match(name):
             names.append(name)
             continue
-        name = re.sub(r"\([^()]*\)$", "", name)
-        name = name.replace("...", "\u2026").strip()
-        if name and " " not in name:
-            name = name.split("/")[0].rsplit(".", 1)[-1]
-        if name.strip("\u2026") == "":
-            continue
-        if name and not (spans and " " in name):
+        name = bare_name(name)
+        if name.strip("\u2026") and not (spans and not TEST_IDENTIFIER.fullmatch(name)):
             names.append(name)
     return names
+
+
+def bare_name(name):
+    """A test name without its call parentheses or qualifier, a `...` as one ellipsis."""
+    name = re.sub(r"\([^()]*\)$", "", name).replace("...", "\u2026").strip()
+    if name and " " not in name:
+        name = name.split("/")[0].rsplit(".", 1)[-1]
+    return name
 
 
 def row_verification(text, paths):
@@ -1120,8 +1149,8 @@ def cell_at(row, index):
     return row[index] if index is not None and len(row) > index else ""
 
 
-def test_rows(parts):
-    """{criterion: (kind, tests or check, test names, test files)} of the plan's *Tests per criterion*."""
+def criterion_rows(parts):
+    """{criterion: [(kind, tests or check, test names, test files) of each of its *Tests per criterion* rows]}."""
     planned = {}
     for header, rows in tables(parts.get(TESTS_PER_CRITERION), keep=True):
         header = [cell(name) for name in header]
@@ -1130,8 +1159,37 @@ def test_rows(parts):
         files = column(header, "test file", "test files", "file", "files")
         for row in rows:
             verification = row_verification(cell_at(row, test), file_list(cell_at(row, files)))
-            planned.update(dict.fromkeys(ids(row[0], "AC"), verification))
+            for criterion in ids(row[0], "AC"):
+                planned.setdefault(criterion, []).append(verification)
     return planned
+
+
+def merged(rows):
+    """One verification for the rows of a criterion: a row that names no verification ("none" on tier `trivial`)
+    yields to the others; rows of the first one's kind join their cells, test names and files (DockerUpdateGuard#171,
+    Censio#353). A row of another kind is reported by `row_conflicts`."""
+    stated = [row for row in rows if row[0] != "review"] or rows
+    same = [row for row in stated if row[0] == stated[0][0]]
+    texts, names, files = [], [], []
+    for _, text, row_names, row_files in same:
+        texts += [text] if text not in texts else []
+        names += [name for name in row_names if name not in names]
+        files += [path for path in row_files if path not in files]
+    return same[0][0], "; ".join(texts), names, files
+
+
+def test_rows(parts):
+    """{criterion: (kind, tests or check, test names, test files)} of the plan's *Tests per criterion*."""
+    return {criterion: merged(rows) for criterion, rows in criterion_rows(parts).items()}
+
+
+def row_conflicts(parts):
+    """[(criterion, its first verification, one of another kind)] among its *Tests per criterion* rows."""
+    conflicts = []
+    for criterion, rows in criterion_rows(parts).items():
+        stated = [row for row in rows if row[0] != "review"]
+        conflicts += [(criterion, stated[0], row) for row in stated[1:] if row[0] != stated[0][0]][:1]
+    return conflicts
 
 
 def without_tests_rows(parts):
@@ -1195,9 +1253,8 @@ def changed_files():
     return {path for path in changed + untracked if path.strip()}, bool(base)
 
 
-def added_text(path, text):
+def added_text(path, text, base):
     """The lines of a changed test file that the branch adds against its merge base; an untracked file's whole text."""
-    base = git_output("merge-base", BASE_REF, "HEAD").strip() or "HEAD"
     if not git_output("ls-files", "--", path).strip():
         return text
     diff = git_output("diff", "-U0", "--no-renames", base, "--", path).splitlines()
@@ -1218,8 +1275,10 @@ def carriers(criterion, verification, sources, changed):
     pattern = re.compile(rf"(?<![A-Za-z0-9]){criterion}(?![0-9])")
     # A row that names tests none of which exists: only an id the branch itself wrote counts, never the category of an
     # earlier change's test (Censio#315).
-    texts = {path: added_text(path, text) for path, text in sources.items()} if names else sources
-    with_id = [path for path, text in texts.items() if pattern.search(text)]
+    with_id = [path for path, text in sources.items() if pattern.search(text)]
+    if names and with_id:
+        base = git_output("merge-base", BASE_REF, "HEAD").strip() or "HEAD"
+        with_id = [path for path in with_id if pattern.search(added_text(path, sources[path], base))]
     return [path for path in with_id if path in files] or [path for path in with_id if path in changed]
 
 
@@ -1274,7 +1333,19 @@ def prose_manual_checks(plan):
             and MANAGER_NAMED.search(line) and not NEGATED.search(line)]
 
 
-def matrix_row(criterion, planned, settled, sources, head, changed=frozenset()):
+def unit_row_results(criterion, rows, sources, changed):
+    """(the test files of every unit row, the first row none carries or None). With several rows, a row that names test
+    files takes the criterion id only from them: another row's test would carry it too."""
+    found = []
+    for row in rows:
+        carried = carriers(criterion, row, sources, frozenset() if len(rows) > 1 and row[3] else changed)
+        if not carried:
+            return found, row
+        found += [path for path in carried if path not in found]
+    return found, None
+
+
+def matrix_row(criterion, planned, settled, sources, head, changed=frozenset(), rows=()):
     """(the row's cells, whether it is MISSING)."""
     if criterion in settled:
         return [criterion, settled[criterion], "\u2014", RESULTS[settled[criterion]]], False
@@ -1287,14 +1358,17 @@ def matrix_row(criterion, planned, settled, sources, head, changed=frozenset()):
         return [criterion, kind, check, f"to record: {manual_owner(check)}'s verdict row of step 8"], False
     if kind != "unit":
         return [criterion, kind, check, RESULTS[kind]], False
-    found = carriers(criterion, planned[criterion], sources, changed)
-    if found:
+    units = [row for row in rows if row[0] == "unit"] or [planned[criterion]]
+    found, lacking = unit_row_results(criterion, units, sources, changed)
+    if not lacking:
         return [criterion, kind, check, f"pass on `{head}`: {', '.join(found)}"], False
+    names = lacking[2]
     _, ambiguous = named_carriers(names, sources)
     if ambiguous:
         return [criterion, kind, check, f"to record: {', '.join(ambiguous)} is in more than {MATRIX_MAX_FILES} test "
                                         "files, no test of its own: the result of the named test"], False
-    return [criterion, kind, check, f"MISSING: no test file names {', '.join(names)}, and none its row names or the "
+    listed = ", ".join(names) or "a test of the row"
+    return [criterion, kind, check, f"MISSING: no test file names {listed}, and none its row names or the "
                                     f"branch changes carries {criterion}"], True
 
 
@@ -1303,10 +1377,16 @@ def conflict_row(criterion, row, line):
     return [criterion, line[0], line[1], f"CONFLICT: *Tests per criterion* verifies it as {row[0]}; the Lead keeps one"]
 
 
+def doubled_row(criterion, first, other):
+    """The matrix row of a second *Tests per criterion* row of another kind than the criterion's first one."""
+    return [criterion, other[0], other[1], f"CONFLICT: another *Tests per criterion* row verifies it as {first[0]}; "
+                                           "the Lead keeps one kind"]
+
+
 # A `7 Manual test` row of log.md (`| <date> | 7 Manual test | <member> | <result> |`) and a criterion's verdict in
 # its result (`AC9 PASS`, `AC9: FAIL – …`, as `squad-next.py` asks for it): the matrix takes the Product Manager's
 # result from the log, which no line of plan.md can state (Vandox#523).
-MANUAL_STEP = re.compile(r"7\b.*\bmanual test\b", re.I)
+MANUAL_STEP = re.compile(r"7\s+manual test\b", re.I)
 CELL_SEPARATOR = re.compile(r"(?<!\\)\|")
 MANUAL_ID = re.compile(r"\bAC\d+\b")
 MANUAL_VERDICT = r"\b{}\b[\s:*`=\u2013\u2014-]*\b(PASS|FAIL)(?:ED|ES|S)?\b"
@@ -1355,6 +1435,8 @@ def matrix_table(folder):
         criteria, settled = check_spec(spec, errors)
     planned = planned_verifications(parts)
     conflicts = verification_conflicts(parts)
+    doubled = row_conflicts(parts)
+    per_row = criterion_rows(parts)
     sources = test_sources({path for _, _, _, paths in planned.values() for path in paths})
     changed, based = changed_files()
     head = git_output("log", "-1", "--format=%h", "--", ".", ":(exclude)specs").strip() or "the working tree"
@@ -1363,15 +1445,16 @@ def matrix_table(folder):
     missing = 0
     manual = manual_results(folder)
     for criterion in sorted(criteria | set(settled), key=criterion_number):
-        cells, absent = matrix_row(criterion, planned, settled, sources, head, changed)
+        cells, absent = matrix_row(criterion, planned, settled, sources, head, changed, per_row.get(criterion, ()))
         cells = with_manual_result(cells, manual)
         missing += absent
-        rows = [cells] + [conflict_row(*conflict) for conflict in conflicts if conflict[0] == criterion]
+        rows = [cells] + [conflict_row(*conflict) for conflict in conflicts if conflict[0] == criterion] \
+            + [doubled_row(*conflict) for conflict in doubled if conflict[0] == criterion]
         lines += ["| " + " | ".join(value.replace("|", "\\|") for value in row) + " |" for row in rows]
     if not based:
         lines += ["", f"Note: no merge base with {BASE_REF} (fetch it): a criterion id counted only in the test files "
                   "its row names and the uncommitted or untracked ones"]
-    return lines, missing, len(conflicts)
+    return lines, missing, len(conflicts) + len(doubled)
 
 
 def matrix(folder):
@@ -1414,6 +1497,17 @@ def print_matrix(folder):
     return 1 if failures else 0
 
 
+def print_plan_notes(folder):
+    """The area sizes and the plan-challenge verdict of plan.md, when the folder has one."""
+    plan = read(os.path.join(folder, PLAN), [])
+    if not plan:
+        return
+    for line in area_sizes(plan):
+        print(line)
+    due, reason = challenge_verdict(plan)
+    print(f"Plan challenge: {'due' if due else 'not due'} — {reason}")
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     spec_only, matrix_only = "--spec" in argv, "--matrix" in argv
@@ -1432,10 +1526,8 @@ def main(argv=None):
         print(f"WARNING: {line}")
     for line in errors:
         print(line)
-    plan = None if spec_only else read(os.path.join(folder, PLAN), [])
-    if plan:
-        due, reason = challenge_verdict(plan)
-        print(f"Plan challenge: {'due' if due else 'not due'} — {reason}")
+    if not spec_only:
+        print_plan_notes(folder)
     print("PASS" if not errors else f"FAIL: {len(errors)} finding(s) — back to the Lead (mode `revise`)")
     return 0 if not errors else 1
 

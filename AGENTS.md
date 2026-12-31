@@ -33,8 +33,11 @@ for how it fits together.
 - **Commits and pushes to a feature branch are always allowed** without asking (squad members never commit
   or push: `.squad/team.md`, *Git and GitHub*): commit finished work and push it to the current feature
   branch (creating that branch off `main` if needed), so nothing is lost when a session ends. Force-pushing
-  or otherwise rewriting published history, deleting branches, and creating tags (a `v*` tag may trigger a
-  release) still need explicit user approval.
+  or otherwise rewriting published history, deleting branches, and creating other tags still need explicit
+  user approval.
+- **Only the Product Manager creates releases, by hand.** No agent (orchestrator, member or plain session)
+  creates or pushes a release tag (`v*`) or a GitHub release, not even with approval: it prepares the release
+  (documentation, release notes, checks) and hands over.
 - **Pull requests are only opened by the squad or by the user.** The `squad-issue` and `squad-spec`
   skills open a PR once it is approved (`.squad/routing.md`, *PR approval*); outside the squad, a PR is
   opened only when the user explicitly asks for one (e.g. by running the `create-pr` skill). Never open a PR

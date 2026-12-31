@@ -352,6 +352,29 @@ def fill_placeholders(commands, projects):
     return filled
 
 
+def missing_project(root, templates, projects):
+    """(value, path) of the first `--project` value whose filled path in *Test (project)* does not exist, or None: a
+    value that repeats what the command adds (`Server.Tests` in `tests/<Project>.Tests`) fails the gate, not the code
+    (Censio#377)."""
+    for value, path in filled_paths(templates, projects):
+        if not any(mark in path for mark in "*?$") and not os.path.exists(os.path.join(root, path)):
+            return value, path
+    return None
+
+
+def filled_paths(templates, projects):
+    """(value, path) for every `--project` value filled into a path token of *Test (project)* that holds its one
+    placeholder."""
+    for template in templates:
+        for token in re.split(r"[\s\"']+", template):
+            names = PLACEHOLDER.findall(token)
+            if "/" not in token or len(names) != 1 or names[0] not in projects:
+                continue
+            for value in projects[names[0]]:
+                path = token.replace(f"<{names[0]}>", value)
+                yield value, path[:-len("/...")] if path.endswith("/...") else path.rstrip("/")
+
+
 def gate_commands(name, commands, projects):
     """(label, commands) of one gate: *Test (project)* falls back to *Test* without a filled command."""
     if name == TEST_PROJECT:
@@ -384,6 +407,10 @@ def plan_run(root, context, options):
     with open(os.path.join(root, STACK), encoding="utf-8-sig") as handle:
         commands = stack_commands(handle.read())
     projects = parse_projects(options.project)
+    missing = missing_project(root, commands.get(TEST_PROJECT, []), projects) if TEST_PROJECT in gates else None
+    if missing:
+        raise Refusal(f"--project {missing[0]!r}: {missing[1]} does not exist; give the name *{TEST_PROJECT}* in "
+                      f"{STACK} fills in, without what the command adds around it")
     run = [(label, checked(label, found)) for label, found in (gate_commands(name, commands, projects)
                                                                for name in gates)]
     run += [(f"{CHECK} {command}", [command]) for command in options.check]
@@ -514,6 +541,36 @@ def run_gates(run, root, stream, full=None):
     return results
 
 
+# Files that change what the formatter reports about files the branch leaves alone.
+FORMAT_CONFIG = re.compile(r"(?:^|/)(?:\.editorconfig|\.prettierrc[^/]*|prettier\.config\.[^/]+|\.prettierignore|"
+                           r"\.gitattributes|package(?:-lock)?\.json|dotnet-tools\.json|go\.mod|stack\.md|"
+                           r"[^/]+\.globalconfig|Directory\.[^/]+)$")
+FORMAT = "Format"
+
+
+def unformatted_on_base(root, stream, full):
+    """The files that fail *Format check* although the branch never touched them, or None when the failure may be the
+    change's own (PiMonitor#371). The tree is clean here: *Format* runs, the files it rewrote are the ones that fail,
+    and they are restored. None when one of them is a file the branch changes, when *Format* or the check after it
+    fails, or when the branch changes a formatter configuration."""
+    with open(os.path.join(root, STACK), encoding="utf-8-sig") as handle:
+        commands = stack_commands(handle.read())
+    formatting = commands.get(FORMAT, [])
+    if not formatting or any(TODO in command or PLACEHOLDER.search(command) for command in formatting):
+        return None
+    own = set(changed(root, merge_base(root)))
+    if any(FORMAT_CONFIG.search(path) for path in own):
+        return None
+    try:
+        clean = all(run_command(command, root, stream, full) for command in formatting)
+        _, out = git(root, "-c", QUOTE_PATHS, "diff", "--name-only", "--no-renames", *OUTSIDE_SPECS)
+        files = [path for path in out.splitlines() if path.strip()]
+        clean = clean and all(run_command(command, root, stream, full) for command in commands.get(FORMAT_CHECK, []))
+    finally:
+        git(root, "checkout", "-q", *OUTSIDE_SPECS)
+    return files if clean and files and not own & set(files) else None
+
+
 def figure_hits(root, stream):
     """The number of hits of figure-check.py (its warnings, also printed), or None when it did not run."""
     done = subprocess.run(["python3", os.path.join(SQUAD_TOOLS, FIGURE)], cwd=root, capture_output=True,
@@ -606,6 +663,18 @@ def project_warnings(root, stream):
     print(done.stdout + done.stderr, file=stream or sys.stdout, end="", flush=True)
 
 
+def excuse_inherited_format(root, name, sha, results, stream):
+    """(results, inherited files): a failed *Format check* passes when only files the branch never touched are
+    unformatted."""
+    if (FORMAT_CHECK, "FAIL") not in results:
+        return results, None
+    with open(output_path(name, sha), "a", encoding="utf-8") as full:
+        inherited = unformatted_on_base(root, stream, full)
+    if inherited:
+        results = [(label, PASSED if label == FORMAT_CHECK else status) for label, status in results]
+    return results, inherited
+
+
 def stamp_command(options, root, name, log_path, after_pr, stream=None):
     """Run the gates and append the stamp row; the exit code."""
     if not options.dry_run:
@@ -622,14 +691,17 @@ def stamp_command(options, root, name, log_path, after_pr, stream=None):
         return 0
     sha = head(root)
     results = run_logged(run, root, name, sha, stream)
+    results, inherited = excuse_inherited_format(root, name, sha, results, stream)
     hits = figure_hits(root, stream) if figure else None
     if context.get("project"):
         project_warnings(root, stream)
     if head(root) != sha and not same_code(root, sha):
         results.append(("HEAD", f"moved to {head(root)} while the gates ran"))
     verdict = "PASS" if all(status == PASSED for _, status in results) else "FAIL"
-    row = squad_log().append_row(log_path, AFTER_PR_STEP if after_pr else STAMP_STEP, ORCHESTRATOR,
-                                 stamp_text(verdict, sha, context["tier"], results, hits, options.verbatim))
+    text = stamp_text(verdict, sha, context["tier"], results, hits, options.verbatim)
+    if inherited:
+        text += f" · already unformatted before the change: {', '.join(inherited[:10])}"
+    row = squad_log().append_row(log_path, AFTER_PR_STEP if after_pr else STAMP_STEP, ORCHESTRATOR, text)
     print(row)
     print(f"Gate stamp: {verdict} on {sha[:12]}" + (" — commit this row without `[skip ci]`: CI and the code "
                                                      "analysis run on the stamped code" if verdict == "PASS" else

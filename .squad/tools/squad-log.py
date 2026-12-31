@@ -1046,7 +1046,7 @@ def transcript_launch(parser, root, args, path):
     agent = transcript_agent(parser, args, reader.agent_type(found))
     if args.round is not None and not 1 <= args.round <= len(rounds):
         parser.error(f"agent '{args.agent_id}' ran {len(rounds)} round(s): --round {args.round} names none of them")
-    check_rounds(parser, args, args.round or len(rounds))
+    check_rounds(parser, args, args.round or len(rounds), rounds[-1].get("opened"))
     last = rounds[(args.round or len(rounds)) - 1]
     expected, overridden = expected_launch(root, path, agent)
     model = max(last["models"], key=last["models"].get)
@@ -1076,7 +1076,7 @@ def round_one_command(args):
     return " ".join(["python3 .squad/tools/squad-log.py", *(shlex.quote(word) for word in words if word)])
 
 
-def check_rounds(parser, args, count):
+def check_rounds(parser, args, count, opened=None):
     """A new row of an agent with several rounds is a continuation, one of an agent with one round a fresh launch;
     with `--round N`, the round logged is the N-th (`count`), so round 1 is the fresh launch."""
     if args.amend_last or args.replace_last:
@@ -1087,7 +1087,8 @@ def check_rounds(parser, args, count):
                      f"first with --round 1:\n  {round_one_command(args)}\nthen its latest with --continued; when "
                      "its earlier round is logged, log this one with --continued, or --continued-from \"<step>\" "
                      "when it is not the member's last fresh launch. When you sent it no further task (it paused for "
-                     "its own background work, or handed back and was then notified), add --one-launch instead")
+                     "its own background work, or handed back and was then notified), add --one-launch instead"
+                     + (f"\nThe last round was opened by: {opened!r}" if opened else ""))
     if count == 1 and continued:
         parser.error(f"agent '{args.agent_id}' ran one round: a fresh launch, logged without --continued or "
                      "--continued-from")
@@ -1187,7 +1188,7 @@ def refused_row(root, path, args):
     finding by its tag (`squad-next.py` would count it as one blocking finding), and a step-6 coverage skip while the
     group's step-5 Tester row names deferred tests (only the Tester's pass ends that coverage step)."""
     step = cell(args.step)
-    if re.match(r"7\b", step) and re.search(r"manual test", step, re.I) and not SKIPPED.search(step) \
+    if re.match(r"7\s+manual test\b", step, re.I) and not SKIPPED.search(step) \
             and args.member not in ("Product Manager", "Orchestrator"):
         return (f"a `7 Manual test` row is the Product Manager's: write it with the member cell `Product Manager`, not "
                 f"`{args.member}` (a wrong member cell cannot be replaced later, `squad-next.py` reads this one)")
