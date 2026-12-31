@@ -565,7 +565,8 @@ next to its packaging files, so installing from a release never needs anything e
 [Deployment](areas/deployment.md#release-archive). There is no Docker image and no database — the only artifacts
 are the binary and the packaging files it ships next to.
 
-**CI** (`.github/workflows/ci.yml`) runs `go build ./...`, `go vet ./...`,
+**CI** (`.github/workflows/ci.yml`) runs a `gofmt -l .` check (it lists every unformatted Go file and
+fails when there is one), `go build ./...`, `go vet ./...`,
 `go test ./... -race -cover`, and `golangci-lint run` on every push/PR to `main`. The test jobs
 include the browser tests of `internal/web`, which run the dashboard scripts and stylesheet in the runner's
 Chrome and fail when it is missing (`CI` is set; locally they skip,
